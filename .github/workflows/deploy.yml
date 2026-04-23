@@ -84,7 +84,7 @@ jobs:
             <h1>🦀 dioxus-apps</h1>
             <ul>
               <li>
-                <a href="./lotus-explorer/">🌸 LOTUS Wikidata Explorer</a>
+                <a href="./lotus-explorer/">🪷 LOTUS Wikidata Explorer</a>
                 <p class="desc">Natural product compound × taxon × reference browser</p>
               </li>
               <li>
