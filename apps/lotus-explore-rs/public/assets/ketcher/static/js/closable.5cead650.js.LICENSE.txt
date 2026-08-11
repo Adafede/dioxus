@@ -25,6 +25,11 @@ object-assign
  */
 
 /**
+ * @license
+ * Lodash lodash.com/license | Underscore.js 1.8.3 underscorejs.org/LICENSE
+ */
+
+/**
  * @license React
  * react-dom-client.production.js
  *
@@ -102,8 +107,6 @@ object-assign
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
-
-/** @license URI.js v4.4.1 (c) 2011 Gary Court. License: http://github.com/garycourt/uri-js */
 
 /**!
  * url-search-params-polyfill
