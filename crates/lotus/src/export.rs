@@ -164,14 +164,21 @@ pub fn build_upstream_export_url(query: &str, format: ExportFormat) -> String {
 /// Sanitizes a filename for safe browser download.
 ///
 /// Removes control characters and replaces path separators and quotes with
-/// underscores.  Delegates to [`upload::sanitize_filename`].
-///
-/// This function exists so callers that already depend on `lotus` don't also
-/// need to pull in the `upload` crate just for one helper.
+/// underscores. No external crate required.
 #[inline]
 #[must_use]
 pub fn sanitize_download_filename(input: &str) -> String {
-    upload::sanitize_filename(input)
+    let mut out = String::with_capacity(input.len());
+    for c in input.trim().chars() {
+        if c.is_control() {
+            continue;
+        }
+        match c {
+            '/' | '\\' | '"' | '\'' | '\n' | '\r' => out.push('_'),
+            _ => out.push(c),
+        }
+    }
+    out.trim_matches('.').trim().to_string()
 }
 
 #[cfg(test)]
