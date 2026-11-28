@@ -100,7 +100,7 @@ cargo llvm-cov nextest --locked \\
 [tasks."cov-summary"]
 cwd = "${REPO_ROOT}"
 description = "Print the coverage summary table without writing HTML."
-script = "cargo llvm-cov nextest --locked --summary-only --workspace"
+script = "cargo llvm-cov nextest --workspace --all-features --locked --no-tests=pass --summary-only"
 
 # Mutation testing is the standard `./mk mutants` gate: mk's bounded runner
 # over MUTANTS_PACKAGES (mk.local), with nextest, the timeouts and the
