@@ -110,16 +110,29 @@ pub fn render_recalibration_diagnostic_histogram(
             .draw()?;
 
         let before_style = filled_rgba(MS1_BEFORE_RGB, 0.5);
-        chart.draw_series(hist_before.iter().enumerate().map(|(i, &count)| {
-            let x = usize_to_f64(i).mul_add(bin_width, error_min);
-            Rectangle::new([(x, 0), (bin_width.mul_add(0.45, x), count)], before_style)
-        }))?;
+        chart
+            .draw_series(hist_before.iter().enumerate().map(|(i, &count)| {
+                let x = usize_to_f64(i).mul_add(bin_width, error_min);
+                Rectangle::new([(x, 0), (bin_width.mul_add(0.45, x), count)], before_style)
+            }))?
+            .label("MS2 before")
+            .legend(move |(x, y)| Rectangle::new([(x, y - 5), (x + 12, y + 5)], before_style));
 
         let after_style = filled_rgba(AFTER_RGB, 0.6);
-        chart.draw_series(hist_after.iter().enumerate().map(|(i, &count)| {
-            let x = bin_width.mul_add(0.45, usize_to_f64(i).mul_add(bin_width, error_min));
-            Rectangle::new([(x, 0), (bin_width.mul_add(0.45, x), count)], after_style)
-        }))?;
+        chart
+            .draw_series(hist_after.iter().enumerate().map(|(i, &count)| {
+                let x = bin_width.mul_add(0.45, usize_to_f64(i).mul_add(bin_width, error_min));
+                Rectangle::new([(x, 0), (bin_width.mul_add(0.45, x), count)], after_style)
+            }))?
+            .label("MS2 after")
+            .legend(move |(x, y)| Rectangle::new([(x, y - 5), (x + 12, y + 5)], after_style));
+
+        chart
+            .configure_series_labels()
+            .position(SeriesLabelPosition::UpperRight)
+            .background_style(WHITE.mix(0.85))
+            .border_style(BLACK.mix(0.2))
+            .draw()?;
         root.present()?;
     }
     Ok(buffer)

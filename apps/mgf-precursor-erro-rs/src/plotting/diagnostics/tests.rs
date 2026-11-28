@@ -117,3 +117,17 @@ fn render_histogram_equal_width_bars_and_legend_xml_escape() -> Result<(), PlotE
     assert!(escaped.contains("T&lt;1&gt;"), "got: {escaped}");
     Ok(())
 }
+
+#[test]
+fn render_histogram_embeds_before_and_after_series_legend() -> Result<(), PlotError> {
+    let svg = render_recalibration_diagnostic_histogram(&[-5.0, 2.0, 4.0], &[-0.5, 0.2, 0.4], 10)?;
+    assert!(
+        svg.contains("MS2 before"),
+        "expected MS2 before legend label in SVG"
+    );
+    assert!(
+        svg.contains("MS2 after"),
+        "expected MS2 after legend label in SVG"
+    );
+    Ok(())
+}
