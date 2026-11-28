@@ -37,6 +37,8 @@ pub(super) fn InputPanel(
         signals.drag_active.set(false);
     };
     let on_drop = move |evt: Event<DragData>| {
+        evt.prevent_default();
+        signals.drag_active.set(false);
         attempt_import(&evt.data().files(), &signals);
     };
     let submit_pasted = move |_| {
