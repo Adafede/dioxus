@@ -178,6 +178,9 @@ pub(crate) fn locate_repeat_in_scaffold(
             scaffold_atoms: n,
         });
     }
+    if target.len() != unit_size {
+        return Err(CxError::RepeatNotFound);
+    }
     let ctx = SearchCtx {
         scaffold,
         target,
