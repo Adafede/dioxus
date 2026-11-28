@@ -201,4 +201,139 @@ mod cases {
         assert_eq!(ds.rows[0].category, "");
         assert_eq!(ds.rows[0].main_class, "FA01");
     }
+
+    #[test]
+    fn split_dataset_with_positive_cap_balances_and_prevents_leakage() {
+        use std::collections::HashSet;
+        use std::fmt::Write as _;
+
+        let mut tsv = "SMILES\tCATEGORY\tMAIN_CLASS\tSUB_CLASS\n".to_string();
+        let mut class_a_smiles = HashSet::new();
+        for i in 1..=20 {
+            let smi = format!("{}O", "C".repeat(i));
+            class_a_smiles.insert(smi.clone());
+            let _ = writeln!(tsv, "{smi}\tFatty Acyls [FA]\tFA01\t");
+            let _ = writeln!(tsv, "{}N\tGlycerolipids [GL]\tGL01\t", "C".repeat(i));
+        }
+
+        let dataset = parse_lmsd_tsv(&tsv).unwrap();
+        let config = SplitConfig {
+            min_positive: 1,
+            max_negatives: 50,
+            neg_ratio: 1.0,
+            seed: 42,
+            ..Default::default()
+        };
+
+        let capped_a = split_dataset_with_positive_cap(&dataset, &config, Some(5));
+        let capped_b = split_dataset_with_positive_cap(&dataset, &config, Some(5));
+        assert_eq!(
+            capped_a.classes, capped_b.classes,
+            "capped split must be deterministic for fixed seed"
+        );
+
+        let fa = capped_a
+            .classes
+            .iter()
+            .find(|c| c.level == Level::MainClass && c.label == "FA01")
+            .unwrap();
+        assert_eq!(fa.positive_count(), 5, "positives must be capped at 5");
+        assert_eq!(
+            fa.negative_count(),
+            5,
+            "negatives must scale against capped positive count for 1:1 balance"
+        );
+        assert!(
+            fa.negative.iter().all(|s| !class_a_smiles.contains(s)),
+            "negatives must exclude all 20 original positives before capping"
+        );
+
+        let uncapped = split_dataset_with_positive_cap(&dataset, &config, None);
+        assert_eq!(
+            uncapped.classes,
+            split_dataset(&dataset, &config).classes,
+            "None cap must match uncapped split_dataset"
+        );
+    }
+
+    #[test]
+    fn main_and_subclass_splits_populate_category() {
+        let dataset = Dataset {
+            rows: vec![
+                DatasetRow {
+                    smiles: "CC".to_string(),
+                    category: "Fatty Acyls [FA]".to_string(),
+                    main_class: "CustomMain".to_string(),
+                    subclass: "SubA".to_string(),
+                },
+                DatasetRow {
+                    smiles: "CCC".to_string(),
+                    category: String::new(),
+                    main_class: "FA01".to_string(),
+                    subclass: "SubB".to_string(),
+                },
+                DatasetRow {
+                    smiles: "CCCC".to_string(),
+                    category: String::new(),
+                    main_class: "UnknownMain".to_string(),
+                    subclass: "SubC".to_string(),
+                },
+            ],
+        };
+        let config = SplitConfig {
+            min_positive: 1,
+            ..Default::default()
+        };
+        let result = split_dataset(&dataset, &config);
+
+        let custom_main = result
+            .classes
+            .iter()
+            .find(|c| c.level == Level::MainClass && c.label == "CustomMain")
+            .unwrap();
+        assert_eq!(
+            custom_main.category, "Fatty Acyls [FA]",
+            "observed TSV CATEGORY must populate MainClass split"
+        );
+
+        let custom_sub = result
+            .classes
+            .iter()
+            .find(|c| c.level == Level::Subclass && c.label == "SubA")
+            .unwrap();
+        assert_eq!(
+            custom_sub.category, "Fatty Acyls [FA]",
+            "observed TSV CATEGORY must populate Subclass split"
+        );
+
+        let inferred_main = result
+            .classes
+            .iter()
+            .find(|c| c.level == Level::MainClass && c.label == "FA01")
+            .unwrap();
+        assert_eq!(
+            inferred_main.category, "Fatty Acyls",
+            "empty TSV CATEGORY must fall back to category_of_main"
+        );
+
+        let inferred_sub = result
+            .classes
+            .iter()
+            .find(|c| c.level == Level::Subclass && c.label == "SubB")
+            .unwrap();
+        assert_eq!(
+            inferred_sub.category, "Fatty Acyls",
+            "empty TSV CATEGORY on Subclass must fall back to category_of_main"
+        );
+
+        let unknown_main = result
+            .classes
+            .iter()
+            .find(|c| c.level == Level::MainClass && c.label == "UnknownMain")
+            .unwrap();
+        assert_eq!(
+            unknown_main.category, "",
+            "unknown main class with empty TSV CATEGORY must remain empty"
+        );
+    }
 }

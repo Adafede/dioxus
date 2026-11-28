@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smarts-evoliposuction project
 
-//! Download `LMSD.sdf.zip` from LIPID MAPS and convert to unique TSV using [`sdf`].
+//! Download `LMSD.sdf.zip` from LIPID MAPS and convert to LMSD TSV using [`sdf`].
 
 mod sdf;
 
@@ -17,8 +17,8 @@ pub const LIPIDMAPS_LMSD_URL: &str = "https://www.lipidmaps.org/files/?file=LMSD
 /// Extract and convert the first entry of a zip archive to LMSD-format TSV.
 ///
 /// `zip_path` should point to a `.sdf.zip` file. The function reads the
-/// first `.sdf` entry, extracts the 19 LMSD columns, deduplicates by
-/// non-empty `SMILES+LM_ID`, and returns the TSV text plus the record count.
+/// first `.sdf` entry, extracts the 19 LMSD columns, retains records with
+/// non-empty `SMILES` and `LM_ID`, and returns the TSV text plus the record count.
 ///
 /// On native targets this uses the [`zip`] crate for extraction.
 ///

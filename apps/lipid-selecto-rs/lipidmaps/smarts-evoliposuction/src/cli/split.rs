@@ -6,20 +6,10 @@
 use std::fs;
 use std::path::Path;
 
-use rand::SeedableRng;
-use rand::rngs::StdRng;
-use rand::seq::SliceRandom;
 use smarts_evoliposuction::{
-    CliError, Level, ManifestRow, SplitConfig, SplitResult, parse_lmsd_tsv, split_dataset,
-    write_manifest,
+    CliError, Level, ManifestRow, SplitConfig, SplitResult, parse_lmsd_tsv,
+    split_dataset_with_positive_cap, write_manifest,
 };
-
-pub(crate) fn cap_and_shuffle(smiles: &[String], cap: usize, rng: &mut StdRng) -> Vec<String> {
-    let mut items = smiles.to_vec();
-    items.shuffle(rng);
-    items.truncate(cap);
-    items
-}
 
 pub(crate) fn split_step(
     input: &Path,
@@ -45,11 +35,11 @@ pub(crate) fn split_step(
         max_negatives,
         ..SplitConfig::default()
     };
-    let result = split_dataset(&dataset, &config);
+    let result = split_dataset_with_positive_cap(&dataset, &config, Some(smiles_cap));
     log_split_summary(&result);
 
     fs::create_dir_all(output_dir)?;
-    let manifest_rows = write_split_files(output_dir, &result, smiles_cap, max_negatives)?;
+    let manifest_rows = write_split_files(output_dir, &result)?;
     write_manifest(&manifest_path, &manifest_rows)?;
     eprintln!(
         "[OK] Manifest & {} SMILES files written to {}",
@@ -73,20 +63,14 @@ fn log_split_summary(result: &SplitResult) {
 fn write_split_files(
     output_dir: &Path,
     result: &SplitResult,
-    smiles_cap: usize,
-    max_negatives: usize,
 ) -> Result<Vec<ManifestRow>, CliError> {
     let mut manifest_rows = Vec::with_capacity(result.classes.len());
-    let mut rng = StdRng::seed_from_u64(42);
 
     for split in &result.classes {
-        let positive = cap_and_shuffle(&split.positive, smiles_cap, &mut rng);
-        let negative = cap_and_shuffle(&split.negative, max_negatives, &mut rng);
-
         let pos_path = output_dir.join(format!("{}_positive.smiles", split.slug));
         let neg_path = output_dir.join(format!("{}_negative.smiles", split.slug));
-        fs::write(&pos_path, positive.join("\n"))?;
-        fs::write(&neg_path, negative.join("\n"))?;
+        fs::write(&pos_path, split.positive.join("\n"))?;
+        fs::write(&neg_path, split.negative.join("\n"))?;
 
         manifest_rows.push(ManifestRow {
             level: split.level.to_string(),
@@ -97,8 +81,8 @@ fn write_split_files(
             slug: split.slug.clone(),
             positive_path: pos_path.to_string_lossy().to_string(),
             negative_path: neg_path.to_string_lossy().to_string(),
-            positive_count: positive.len().to_string(),
-            negative_count: negative.len().to_string(),
+            positive_count: split.positive.len().to_string(),
+            negative_count: split.negative.len().to_string(),
         });
     }
 

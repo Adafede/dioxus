@@ -84,6 +84,7 @@ struct SplitSpec<'a> {
 
 struct SplitEmitter<'a> {
     config: &'a SplitConfig,
+    max_positives: Option<usize>,
     slug_owner: HashMap<String, String>,
     rng: StdRng,
     classes: Vec<ClassSplit>,
@@ -91,9 +92,10 @@ struct SplitEmitter<'a> {
 }
 
 impl<'a> SplitEmitter<'a> {
-    fn new(config: &'a SplitConfig) -> Self {
+    fn new(config: &'a SplitConfig, max_positives: Option<usize>) -> Self {
         Self {
             config,
+            max_positives,
             slug_owner: HashMap::new(),
             rng: StdRng::seed_from_u64(config.seed),
             classes: Vec::new(),
@@ -117,6 +119,7 @@ impl<'a> SplitEmitter<'a> {
                 continue;
             }
             let slug = dedupe_slug(spec.slug_base, &spec.owner_key, &mut self.slug_owner);
+            // Exclude every member of the uncapped positive pool so capped-out positives never leak into negatives.
             let pos_set: HashSet<&str> = spec.positives.iter().copied().collect();
             let neg_pool: Vec<&str> = spec
                 .neg_pool_source
@@ -124,9 +127,14 @@ impl<'a> SplitEmitter<'a> {
                 .copied()
                 .filter(|s| !pos_set.contains(s))
                 .collect();
-            let target = target_negative_count(spec.positives.len(), self.config);
+            let positive = match self.max_positives {
+                Some(cap) if spec.positives.len() > cap => {
+                    sample_strs(&spec.positives, cap, &mut self.rng)
+                }
+                _ => spec.positives.into_iter().map(str::to_string).collect(),
+            };
+            let target = target_negative_count(positive.len(), self.config);
             let negative = sample_strs(&neg_pool, target, &mut self.rng);
-            let positive = spec.positives.into_iter().map(str::to_string).collect();
 
             self.classes.push(ClassSplit {
                 level: spec.level,
@@ -142,11 +150,34 @@ impl<'a> SplitEmitter<'a> {
     }
 }
 
+fn resolve_main_category<'a>(main: &str, main_to_cat: &HashMap<&'a str, &'a str>) -> &'a str {
+    if let Some(&cat) = main_to_cat.get(main) {
+        return cat;
+    }
+    match category_of_main(main) {
+        "Other" => "",
+        cat => cat,
+    }
+}
+
 /// Build deterministic `CATEGORY`, `MAIN_CLASS`, and `SUB_CLASS` splits without intermediate string clones.
 #[must_use]
 pub fn split_dataset(dataset: &Dataset, config: &SplitConfig) -> SplitResult {
-    let (all_smiles, by_cat, by_main, by_sub) = index_dataset(dataset);
-    let mut emitter = SplitEmitter::new(config);
+    split_dataset_with_positive_cap(dataset, config, None)
+}
+
+/// Build deterministic `CATEGORY`, `MAIN_CLASS`, and `SUB_CLASS` splits with an optional cap on positives per class.
+///
+/// When `max_positives` is `Some(cap)`, full unique class membership still governs `min_positive` filtering
+/// and negative-pool exclusion, while sampled negative counts scale against the capped positive count.
+#[must_use]
+pub fn split_dataset_with_positive_cap(
+    dataset: &Dataset,
+    config: &SplitConfig,
+    max_positives: Option<usize>,
+) -> SplitResult {
+    let (all_smiles, by_cat, by_main, by_sub, main_to_cat) = index_dataset(dataset);
+    let mut emitter = SplitEmitter::new(config, max_positives);
 
     let mut cat_keys: Vec<&str> = by_cat.keys().copied().collect();
     cat_keys.sort_by_key(|c| (category_rank(c), *c));
@@ -180,7 +211,7 @@ pub fn split_dataset(dataset: &Dataset, config: &SplitConfig) -> SplitResult {
                 level: Level::MainClass,
                 label: main.to_string(),
                 owner_key: main.to_string(),
-                category: "",
+                category: resolve_main_category(main, &main_to_cat),
                 main_class: main,
                 subclass: "",
                 slug_base: slugify(main),
@@ -204,7 +235,7 @@ pub fn split_dataset(dataset: &Dataset, config: &SplitConfig) -> SplitResult {
                     level: Level::Subclass,
                     label: sub.to_string(),
                     owner_key: format!("{main}/{sub}"),
-                    category: "",
+                    category: resolve_main_category(main, &main_to_cat),
                     main_class: main,
                     subclass: sub,
                     slug_base: format!("{}_{}", slugify(main), slugify(sub)),
@@ -229,6 +260,7 @@ type SplitIndex<'a> = (
     HashMap<&'a str, Vec<&'a str>>,
     HashMap<&'a str, Vec<&'a str>>,
     HashMap<(&'a str, &'a str), Vec<&'a str>>,
+    HashMap<&'a str, &'a str>,
 );
 
 fn push_unique<'a, K: Eq + Hash + Copy>(
@@ -251,6 +283,7 @@ fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
     let mut seen_cat: HashMap<&str, HashSet<&str>> = HashMap::new();
     let mut seen_main: HashMap<&str, HashSet<&str>> = HashMap::new();
     let mut seen_sub: HashMap<(&str, &str), HashSet<&str>> = HashMap::new();
+    let mut main_to_cat: HashMap<&str, &str> = HashMap::new();
 
     for row in &dataset.rows {
         let smi = row.smiles.as_str();
@@ -259,6 +292,9 @@ fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
         }
         if !row.category.is_empty() {
             push_unique(&mut by_cat, &mut seen_cat, row.category.as_str(), smi);
+            main_to_cat
+                .entry(row.main_class.as_str())
+                .or_insert(row.category.as_str());
         }
         push_unique(&mut by_main, &mut seen_main, row.main_class.as_str(), smi);
         if !row.subclass.is_empty() {
@@ -266,7 +302,7 @@ fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
             push_unique(&mut by_sub, &mut seen_sub, key, smi);
         }
     }
-    (all_smiles, by_cat, by_main, by_sub)
+    (all_smiles, by_cat, by_main, by_sub, main_to_cat)
 }
 
 fn sample_strs(pool: &[&str], k: usize, rng: &mut StdRng) -> Vec<String> {
