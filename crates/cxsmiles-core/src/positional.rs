@@ -136,9 +136,13 @@ fn build_targets(
 ) -> Vec<AttachmentTarget> {
     let mut targets = Vec::with_capacity(comp_defs.iter().map(Vec::len).sum());
     for (cdefs, positions) in comp_defs.iter().zip(comp_positions) {
+        if cdefs.is_empty() {
+            continue;
+        }
+        let anchor = targets.len();
         targets.push(AttachmentTarget::Variable(positions));
-        if cdefs.len() != 1 {
-            targets.push(AttachmentTarget::Fixed(targets.len() - 1));
+        for _ in 1..cdefs.len() {
+            targets.push(AttachmentTarget::Fixed(anchor));
         }
     }
     targets
@@ -364,4 +368,50 @@ pub(crate) fn boundary_edges(comp: &[u32], matched: &[bool], mol: &Molecule) -> 
 
 pub(crate) fn is_matched(matched: &[bool], a: u32) -> bool {
     matched.get(u32_to_usize(a)) == Some(&true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dummy_def() -> FloatingDef {
+        FloatingDef {
+            atoms: Vec::new(),
+            bonds: Vec::new(),
+            attachment: 0,
+            attach_order: BondOrder::Single,
+            split: false,
+        }
+    }
+
+    #[test]
+    fn build_targets_handles_zero_one_two_and_three_defs() {
+        let comp_defs = vec![
+            vec![],
+            vec![dummy_def()],
+            vec![dummy_def(), dummy_def()],
+            vec![dummy_def(), dummy_def(), dummy_def()],
+        ];
+        let comp_positions = vec![vec![9], vec![0, 1], vec![2, 3], vec![4, 5]];
+
+        let targets = build_targets(&comp_defs, comp_positions);
+        let expected_len: usize = comp_defs.iter().map(Vec::len).sum();
+        assert_eq!(
+            targets.len(),
+            expected_len,
+            "target count must match total floating definitions"
+        );
+        assert_eq!(
+            targets,
+            vec![
+                AttachmentTarget::Variable(vec![0, 1]),
+                AttachmentTarget::Variable(vec![2, 3]),
+                AttachmentTarget::Fixed(1),
+                AttachmentTarget::Variable(vec![4, 5]),
+                AttachmentTarget::Fixed(3),
+                AttachmentTarget::Fixed(3),
+            ],
+            "zero defs emit nothing and N>=2 defs anchor to the component's Variable target"
+        );
+    }
 }

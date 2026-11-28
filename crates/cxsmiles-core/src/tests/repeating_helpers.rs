@@ -194,6 +194,13 @@ fn repeat_size_and_budget_guards_refuse_invalid_or_pathological_inputs() {
         err_whole.to_string().contains("could not locate"),
         "{err_whole}"
     );
+
+    let err_short_target = locate_repeat_in_scaffold(&m16, &[6], 4)
+        .expect_err("mismatched target multiset length must fail immediately");
+    assert!(
+        err_short_target.to_string().contains("could not locate"),
+        "short target multiset returns RepeatNotFound: {err_short_target}"
+    );
 }
 
 #[test]
