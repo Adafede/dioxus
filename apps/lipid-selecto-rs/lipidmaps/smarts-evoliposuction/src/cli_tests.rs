@@ -10,19 +10,20 @@
     reason = "panic is used for unexpected clap command variants"
 )]
 
+use std::collections::HashSet;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use clap::Parser;
-use rand::SeedableRng;
-use rand::rngs::StdRng;
 use smarts_evoliposuction::{
     EvolutionResult, ManifestRow, ParseCounts, ResultsOpenMode, already_done, open_results_writer,
+    read_manifest,
 };
 use tempfile::tempdir;
 
 use super::cli::ordering::order_rows_for_evolution;
 use super::cli::report::process_evolution_result;
-use super::cli::split::cap_and_shuffle;
+use super::cli::split::split_step;
 use super::cli::{Args, Command};
 
 #[test]
@@ -129,18 +130,44 @@ fn order_rows_for_evolution_orders_by_level_then_avg_smiles_len_then_slug() {
 }
 
 #[test]
-fn cap_and_shuffle_respects_cap_and_seed() {
-    let items: Vec<String> = (0..10).map(|i| format!("C{}", "C".repeat(i))).collect();
-    let mut rng_a = StdRng::seed_from_u64(42);
-    let mut rng_b = StdRng::seed_from_u64(42);
-
-    let out_a = cap_and_shuffle(&items, 4, &mut rng_a);
-    let out_b = cap_and_shuffle(&items, 4, &mut rng_b);
-    assert_eq!(out_a.len(), 4);
-    assert_eq!(out_a, out_b);
-    for item in &out_a {
-        assert!(items.contains(item));
+fn split_step_balances_capped_splits_and_populates_categories() {
+    let dir = tempdir().unwrap();
+    let tsv_path = dir.path().join("lmsd.tsv");
+    let out_dir = dir.path().join("splits");
+    let mut tsv = "SMILES\tCATEGORY\tMAIN_CLASS\tSUB_CLASS\n".to_string();
+    let mut fa_smiles = HashSet::new();
+    for i in 1..=25 {
+        let smi = format!("{}O", "C".repeat(i));
+        fa_smiles.insert(smi.clone());
+        let _ = writeln!(tsv, "{smi}\tFatty Acyls [FA]\tFA01\tFA0101");
+        let _ = writeln!(tsv, "{}N\tGlycerolipids [GL]\tGL01\tGL0101", "C".repeat(i));
     }
+    std::fs::write(&tsv_path, &tsv).unwrap();
+
+    split_step(&tsv_path, &out_dir, 4, 50).unwrap();
+
+    let rows = read_manifest(&out_dir.join("manifest.csv")).unwrap();
+    let fa_main = rows
+        .iter()
+        .find(|r| r.level == "main_class" && r.label == "FA01")
+        .unwrap();
+    assert_eq!(fa_main.positive_count, "4");
+    assert_eq!(fa_main.negative_count, "4");
+    assert_eq!(fa_main.category, "Fatty Acyls [FA]");
+
+    let fa_neg_text = std::fs::read_to_string(&fa_main.negative_path).unwrap();
+    for neg in fa_neg_text.lines() {
+        assert!(
+            !fa_smiles.contains(neg),
+            "uncapped FA01 positive {neg} leaked into negatives"
+        );
+    }
+
+    let gl_main = rows
+        .iter()
+        .find(|r| r.level == "main_class" && r.label == "GL01")
+        .unwrap();
+    assert_eq!(gl_main.category, "Glycerolipids [GL]");
 }
 
 #[test]
