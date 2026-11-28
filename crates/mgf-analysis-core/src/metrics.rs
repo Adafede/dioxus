@@ -120,11 +120,13 @@ impl ErrorBucket {
     }
 }
 
-/// Dual-heap streaming exact median tracker.
+/// Dual-heap streaming exact median and running-RMS tracker.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MedianTracker {
     lower: BinaryHeap<OrderedF64>,
     upper: BinaryHeap<Reverse<OrderedF64>>,
+    count: usize,
+    mean_sq: f64,
 }
 
 impl MedianTracker {
@@ -133,6 +135,9 @@ impl MedianTracker {
         if !value.is_finite() {
             return;
         }
+        self.count += 1;
+        let n = crate::numeric::usize_to_f64(self.count);
+        self.mean_sq += (value * value - self.mean_sq) / n;
         if self.lower.peek().is_none_or(|entry| value <= entry.0) {
             self.lower.push(OrderedF64(value));
         } else {
@@ -161,6 +166,16 @@ impl MedianTracker {
             let lower = self.lower.peek().map_or(0.0, |entry| entry.0);
             let upper = self.upper.peek().map_or(0.0, |entry| entry.0.0);
             lower.midpoint(upper)
+        }
+    }
+
+    /// Returns the root-mean-square of all pushed finite values, or `0.0` when empty.
+    #[must_use]
+    pub(crate) fn rms(&self) -> f64 {
+        if self.count == 0 {
+            0.0
+        } else {
+            self.mean_sq.max(0.0).sqrt()
         }
     }
 }

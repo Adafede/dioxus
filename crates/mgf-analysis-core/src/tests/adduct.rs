@@ -319,4 +319,19 @@ fn normalize_adduct_label_and_term_masses() {
     assert_eq!(parse_charge_value(Some("0"), None), None);
     assert_eq!(normalize_adduct_label("[M-H]--"), "[M-H]--");
     assert_eq!(normalize_adduct_label("[M+2H]+"), "[M+2H]+");
+    assert_eq!(normalize_adduct_label("M+H]+"), "M+H]+");
+    assert_eq!(normalize_adduct_label("xM+H]+"), "xM+H]+");
+    assert_eq!(normalize_adduct_label("[M+H"), "[M+H");
+
+    assert_eq!(parse_adduct_polarity(Some("M+H2O")), None);
+    assert_eq!(parse_adduct_polarity(Some("M+HCOONa")), None);
+    assert_eq!(
+        parse_adduct_polarity(Some("M+H-H2O")),
+        Some(Polarity::Positive)
+    );
+    assert_eq!(parse_adduct_polarity(Some("M+H")), Some(Polarity::Positive));
+    assert_eq!(
+        parse_adduct_polarity(Some("M+FA")),
+        Some(Polarity::Negative)
+    );
 }

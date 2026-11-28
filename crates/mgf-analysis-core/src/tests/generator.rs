@@ -68,3 +68,38 @@ fn generate_recalibrated_mgf_preserves_block_boundaries_global_params_and_separa
         "unterminated EOF block must not get synthetic END IONS: {unterm_out:?}"
     );
 }
+
+#[test]
+fn generate_recalibrated_mgf_ignores_non_finite_or_negative_peak_lines() {
+    let input = "\
+BEGIN IONS
+TITLE=bad_peaks
+PEPMASS=500.0000
+NaN 100.0
+Inf 50.0
+-10.0 50.0
+150.0 -5.0
+150.0 NaN
+500.0100 200.0
+200.0000 50.0
+END IONS";
+    let out = generate_recalibrated_mgf(input, CalibrationModel::tof(1.0));
+    assert!(out.contains("NaN 100.0\n"), "NaN m/z passed through: {out}");
+    assert!(out.contains("Inf 50.0\n"), "Inf m/z passed through: {out}");
+    assert!(
+        out.contains("-10.0 50.0\n"),
+        "negative m/z passed through: {out}"
+    );
+    assert!(
+        out.contains("150.0 -5.0\n"),
+        "negative intensity passed through: {out}"
+    );
+    assert!(
+        out.contains("150.0 NaN\n"),
+        "NaN intensity passed through: {out}"
+    );
+    assert!(
+        out.contains("199.99 50\n"),
+        "valid fragment recalibrated: {out}"
+    );
+}

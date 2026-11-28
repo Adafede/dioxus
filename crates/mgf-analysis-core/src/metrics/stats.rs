@@ -36,13 +36,13 @@ pub struct PrecursorStats {
     pub abs_error_da_mean: f64,
     /// Median absolute error (Da).
     pub abs_error_da_median: f64,
-    /// Root-mean-square error (Da).
+    /// Root-mean-square error (Da), accumulated from running mean-square.
     pub abs_error_da_rms: f64,
     /// Mean absolute error (ppm).
     pub abs_error_ppm_mean: f64,
     /// Median absolute error (ppm).
     pub abs_error_ppm_median: f64,
-    /// Root-mean-square error (ppm).
+    /// Root-mean-square error (ppm), accumulated from running mean-square.
     pub abs_error_ppm_rms: f64,
     /// Spectra with `<= 0.1 mDa` absolute error.
     pub within_0_1_mda: usize,

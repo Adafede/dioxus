@@ -61,6 +61,16 @@ impl AdductFamily {
                 .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
         }
 
+        fn has_adduct_term(body: &str, targets: &[&str]) -> bool {
+            body.split(['+', '-']).any(|raw| {
+                let tok = raw.trim();
+                let symbol = parse::split_leading_count(tok).map_or(tok, |(_, sym)| sym);
+                targets
+                    .iter()
+                    .any(|target| symbol.eq_ignore_ascii_case(target))
+            })
+        }
+
         let trimmed = label.trim();
         let compact: Cow<'_, str> = if trimmed.contains(' ') {
             Cow::Owned(trimmed.replace(' ', ""))
@@ -68,6 +78,13 @@ impl AdductFamily {
             Cow::Borrowed(trimmed)
         };
         let s = compact.as_ref();
+        let body = if s.starts_with('[')
+            && let Some(end) = s.find(']')
+        {
+            s.get(1..end).unwrap_or(s)
+        } else {
+            s
+        };
         if has_ascii_ci(s, "[M+H]") || has_ascii_ci(s, "[M+2H]") {
             Self::Protonated
         } else if has_ascii_ci(s, "[M-H]") || has_ascii_ci(s, "[M-2H]") {
@@ -77,9 +94,9 @@ impl AdductFamily {
             || has_ascii_ci(s, "[M+NH4]")
         {
             Self::AlkaliAmmonium
-        } else if has_ascii_ci(s, "MG") || has_ascii_ci(s, "CA") || has_ascii_ci(s, "FE") {
+        } else if has_adduct_term(body, &["MG", "CA", "FE"]) {
             Self::MetalComplex
-        } else if has_ascii_ci(s, "CL") || has_ascii_ci(s, "BR") {
+        } else if has_adduct_term(body, &["CL", "BR"]) {
             Self::Halide
         } else {
             Self::Other
@@ -208,13 +225,26 @@ pub(crate) fn normalize_adduct_label(adduct: &str) -> &str {
     if trimmed.is_empty() {
         return "unknown";
     }
-    let (body, suffix) = trimmed.find(']').map_or((trimmed, ""), |idx| {
-        let body = trimmed.get(1..idx).unwrap_or("");
-        let suffix = trimmed.get(idx + 1..).unwrap_or("");
-        (body, suffix)
-    });
-    let body = body.trim().trim_matches(|ch| ch == '[' || ch == ']').trim();
-    let suffix = suffix.trim();
+    let (body, suffix) = if trimmed.contains('[') || trimmed.contains(']') {
+        let Some(idx) = trimmed.find(']') else {
+            return trimmed;
+        };
+        if !trimmed.starts_with('[') || idx <= 1 {
+            return trimmed;
+        }
+        let Some(body) = trimmed.get(1..idx) else {
+            return trimmed;
+        };
+        let Some(suffix) = trimmed.get(idx + 1..) else {
+            return trimmed;
+        };
+        if body.contains('[') || suffix.contains('[') || suffix.contains(']') {
+            return trimmed;
+        }
+        (body.trim(), suffix.trim())
+    } else {
+        (trimmed, "")
+    };
 
     for &(canonical_body, valid_suffixes, normalized) in CANONICAL_ADDUCTS {
         if body.eq_ignore_ascii_case(canonical_body) && valid_suffixes.contains(&suffix) {
