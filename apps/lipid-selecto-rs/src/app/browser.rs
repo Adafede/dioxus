@@ -56,6 +56,7 @@ pub(super) fn load_example_dataset(mut ctx: UploadCtx) {
 fn begin_new_upload(mut ctx: UploadCtx) -> u64 {
     let next_gen = ctx.generation.advance();
     ctx.adduct_filter.set(String::new());
+    ctx.analysis.set(None);
     next_gen
 }
 
@@ -105,6 +106,7 @@ async fn run_source<S: ChunkSource>(
             Ok(None) => break,
             Err(err) => {
                 if !is_stale(ctx, expected_gen) {
+                    ctx.analysis.set(None);
                     ctx.status.set(format!("Error reading file: {err}"));
                     ctx.busy.set(false);
                 }
@@ -123,6 +125,7 @@ async fn run_source<S: ChunkSource>(
     }
     let mut blocks = extractor.finish();
     if blocks.is_empty() {
+        ctx.analysis.set(None);
         ctx.status
             .set("No valid entries found in the file.".to_string());
         ctx.busy.set(false);

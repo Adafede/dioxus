@@ -110,7 +110,11 @@ impl SpectrumBlock {
             "CHARGE" => self.charge = Some(value.to_string()),
             "ADDUCT" => self.adduct = Some(value.to_string()),
             "IONMODE" => self.ion_mode = Some(value.to_ascii_lowercase()),
-            "PEPMASS" | "PRECURSOR_MZ" => self.precursor_mz = parse_leading_float(value),
+            "PEPMASS" | "PRECURSOR_MZ" => {
+                if let Some(parsed) = parse_leading_float(value) {
+                    self.precursor_mz = Some(parsed);
+                }
+            }
             "TITLE" => self.title = Some(value.to_string()),
             "NAME" | "SCANS" if self.title.is_none() => self.title = Some(value.to_string()),
             _ => {}
