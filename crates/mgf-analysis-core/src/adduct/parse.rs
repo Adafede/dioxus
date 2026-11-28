@@ -68,18 +68,34 @@ pub(crate) fn parse_unbracketed_polarity(adduct: &str) -> Option<Polarity> {
     {
         return Some(Polarity::Negative);
     }
-    if compact.contains("+H")
-        || compact.contains("+NA")
-        || compact.contains("+2NA")
-        || compact.contains("+K")
-        || compact.contains("+NH4")
-        || compact.contains("+MG")
-        || compact.contains("+CA")
-        || compact.contains("+FE")
+    let mut start = 0usize;
+    let mut is_plus = false;
+    for (idx, byte) in compact.bytes().enumerate() {
+        if matches!(byte, b'+' | b'-') {
+            if is_plus
+                && let Some(token) = compact.get(start..idx)
+                && is_positive_adduct_term(token)
+            {
+                return Some(Polarity::Positive);
+            }
+            start = idx + 1;
+            is_plus = byte == b'+';
+        }
+    }
+    if is_plus
+        && let Some(token) = compact.get(start..)
+        && is_positive_adduct_term(token)
     {
         return Some(Polarity::Positive);
     }
     None
+}
+
+fn is_positive_adduct_term(token: &str) -> bool {
+    let Some((_, symbol)) = split_leading_count(token) else {
+        return false;
+    };
+    matches!(symbol, "H" | "NA" | "K" | "NH4" | "MG" | "CA" | "FE")
 }
 
 /// Resolves ion [`Polarity`] from `CHARGE=` signs or fallback `IONMODE=`.
@@ -107,7 +123,7 @@ pub(crate) fn parse_polarity_tokens(
     }
 }
 
-fn split_leading_count(trimmed: &str) -> Option<(Option<f64>, &str)> {
+pub(super) fn split_leading_count(trimmed: &str) -> Option<(Option<f64>, &str)> {
     let digits_end = trimmed
         .bytes()
         .position(|b| !b.is_ascii_digit())

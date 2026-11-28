@@ -47,7 +47,9 @@ impl PrecursorStats {
         self.abs_error_ppm_median_tracker.push(measurement.abs_ppm);
         self.observed_precursor_median = self.observed_precursor_median_tracker.median();
         self.abs_error_da_median = self.abs_error_da_median_tracker.median();
+        self.abs_error_da_rms = self.abs_error_da_median_tracker.rms();
         self.abs_error_ppm_median = self.abs_error_ppm_median_tracker.median();
+        self.abs_error_ppm_rms = self.abs_error_ppm_median_tracker.rms();
 
         self.update_error_buckets(measurement.abs_error_da * 1000.0, measurement.abs_ppm);
         self.update_high_error_smiles(&measurement);
@@ -85,13 +87,7 @@ impl PrecursorStats {
         self.observed_precursor_mean +=
             (pepmass_header - self.observed_precursor_mean) / total_spectra;
         self.abs_error_da_mean += (abs_error_da - self.abs_error_da_mean) / total_spectra;
-        let da_sq = self.abs_error_da_rms * self.abs_error_da_rms;
-        self.abs_error_da_rms =
-            (da_sq + (abs_error_da * abs_error_da - da_sq) / total_spectra).sqrt();
-
         self.abs_error_ppm_mean += (abs_ppm - self.abs_error_ppm_mean) / total_spectra;
-        let ppm_sq = self.abs_error_ppm_rms * self.abs_error_ppm_rms;
-        self.abs_error_ppm_rms = (ppm_sq + (abs_ppm * abs_ppm - ppm_sq) / total_spectra).sqrt();
     }
 
     fn update_error_buckets(&mut self, abs_error_mda: f64, abs_ppm: f64) {

@@ -38,6 +38,19 @@ fn adduct_family_covers_all_categories() {
     );
     assert_eq!(AdductFamily::from_label("[M+Cl]-"), AdductFamily::Halide);
     assert_eq!(AdductFamily::from_label("[M+Br]-"), AdductFamily::Halide);
+    assert_eq!(
+        AdductFamily::from_label("[M+2Ca]4+"),
+        AdductFamily::MetalComplex
+    );
+    assert_eq!(AdductFamily::from_label("[M+2Br]2-"), AdductFamily::Halide);
+    assert_eq!(
+        AdductFamily::from_label("[M+FormicAcid-H]-"),
+        AdductFamily::Other
+    );
+    assert_eq!(
+        AdductFamily::from_label("[M+AceticAcid-H]-"),
+        AdductFamily::Other
+    );
     assert_eq!(AdductFamily::from_label("[M+CH3COO]-"), AdductFamily::Other);
 }
 
@@ -196,5 +209,68 @@ fn error_unit_buckets_and_sorted_warning_ties_are_deterministic() {
         stats.sorted_unrecognized_adducts(),
         vec![("[M+A]+", 3), ("[M+B]+", 3)],
         "tied adduct counts sort lexicographically"
+    );
+}
+
+#[test]
+fn rms_accumulation_preserves_precision_over_long_streams() {
+    let mut const_stats = PrecursorStats::default();
+    let da_val = 0.000_123_456_789;
+    let ppm_val = 1.234_567_89;
+    for _ in 0..10_000 {
+        const_stats.record_error(ErrorMeasurement {
+            abs_error_da: da_val,
+            abs_ppm: ppm_val,
+            adduct_family: AdductFamily::Protonated,
+            ppm_error: ppm_val,
+            signed_error_da: da_val,
+            pepmass_header: 500.0,
+            ms2_precursor_peak: Some(500.0),
+            smiles: None,
+            calculated_mass: Some(500.0),
+            expected_mass: Some(500.0),
+            formula: None,
+        });
+    }
+    super::assert_close(
+        const_stats.abs_error_da_rms,
+        da_val,
+        1e-16,
+        "constant stream Da RMS must not drift",
+    );
+    super::assert_close(
+        const_stats.abs_error_ppm_rms,
+        ppm_val,
+        1e-13,
+        "constant stream ppm RMS must not drift",
+    );
+
+    let mut mixed_stats = PrecursorStats::default();
+    for val in [1.0, 2.0, 3.0] {
+        mixed_stats.record_error(ErrorMeasurement {
+            abs_error_da: val,
+            abs_ppm: val * 10.0,
+            adduct_family: AdductFamily::Protonated,
+            ppm_error: val * 10.0,
+            signed_error_da: val,
+            pepmass_header: 500.0,
+            ms2_precursor_peak: Some(500.0),
+            smiles: None,
+            calculated_mass: Some(500.0),
+            expected_mass: Some(500.0),
+            formula: None,
+        });
+    }
+    super::assert_close(
+        mixed_stats.abs_error_da_rms,
+        (14.0_f64 / 3.0).sqrt(),
+        1e-14,
+        "mixed stream Da RMS",
+    );
+    super::assert_close(
+        mixed_stats.abs_error_ppm_rms,
+        (1400.0_f64 / 3.0).sqrt(),
+        1e-12,
+        "mixed stream ppm RMS",
     );
 }

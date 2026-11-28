@@ -7,8 +7,16 @@ use crate::numeric::da_to_ppm;
 
 pub(super) fn parse_fragment_prefix(line: &str) -> Option<(f64, f64)> {
     let mut fields = line.split_whitespace();
-    let mz = fields.next()?.parse::<f64>().ok()?;
-    let intensity = fields.next()?.parse::<f64>().ok()?;
+    let mz = fields
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0)?;
+    let intensity = fields
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v >= 0.0)?;
     Some((mz, intensity))
 }
 
