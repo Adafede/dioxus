@@ -6,12 +6,14 @@ This document explains the SMARTS classification rules compiled into
 - **Runtime classification (`lmsd_classes` in `crates/lipid-core/src/chemical_class/lmsd.rs`)**:
   86 LIPID MAPS Structure Database (LMSD) main classes across all 8 LIPID MAPS
   categories (`FA`, `GL`, `GP`, `SP`, `ST`, `PR`, `SL`, `PK`).
-- **Coarse family reference rules (`#[cfg(test)]` in
-  `crates/lipid-core/src/chemical_class/defaults.rs`)**: 22 broad family-level SMARTS patterns
-  covering the 8 categories, used in unit tests for coarse lipid class
-  comparisons.
+- **Acyclic broad-family SMARTS and formula fallback (`crates/lipid-core/src/lipids/classify.rs`)**:
+  broad structural checks for acyclic `FA`, `GL`, `GP`, and `SP` lipids, plus a
+  conservative molecular-formula fallback when SMILES is absent or unparsable.
 
-## Coarse Family Overview (`crates/lipid-core/src/chemical_class/defaults.rs`)
+## Conceptual Family Reference Patterns
+
+The tables below summarize representative SMARTS motifs for the 8 LIPID MAPS
+categories:
 
 - **Fatty Acyls (FA)**: Saturated (`FA`), Monounsaturated (`MUFA`),
   Polyunsaturated (`PUFA`)
@@ -122,7 +124,8 @@ fallback headers when SMILES is absent.
 ### SMILES List
 
 Reads one SMILES entry per line (supporting tab/whitespace-delimited labels) and
-outputs matching lines verbatim.
+outputs matching entries as 5-column tab-separated records
+(`SMILES\tTitle\tCATEGORY\tMAIN_CLASS\t-`).
 
 ## Example Dataset
 

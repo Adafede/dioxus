@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 
 use crate::LipidFamily;
-use crate::lipids::classify::{classify_formula, classify_smiles, formula_counts};
+use crate::lipids::classify::{
+    classify_formula, classify_formula_map, classify_smiles, formula_counts,
+};
 
 fn class_of(smiles: &str) -> Option<LipidFamily> {
     classify_smiles(smiles).map(|c| c.family)
@@ -137,6 +139,20 @@ fn spectrum_formula_fallback_and_missing_annotations_work_as_expected() {
     ]));
     assert!((gp.double_bond_equivalent() - 2.5).abs() < 1e-12);
     assert_eq!(classify_formula("C7H6O2"), None);
+}
+
+#[test]
+fn extreme_formula_counts_do_not_overflow() {
+    let map = HashMap::from([
+        ("C".to_string(), u32::MAX),
+        ("H".to_string(), u32::MAX),
+        ("O".to_string(), u32::MAX),
+        ("F".to_string(), u32::MAX),
+        ("Cl".to_string(), u32::MAX),
+    ]);
+    let counts = formula_counts(&map);
+    assert_eq!(counts.halogens, u32::MAX);
+    assert_eq!(classify_formula_map(&map), None);
 }
 
 #[test]

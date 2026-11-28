@@ -122,13 +122,13 @@ pub(crate) fn classify_smiles(smiles: &str) -> Option<LipidClassification> {
 }
 
 fn classify_from_counts(counts: &ElementCounts) -> Option<LipidFamily> {
-    let carbon = counts.carbon;
-    let hydrogen = counts.hydrogen;
-    let nitrogen = counts.nitrogen;
-    let phosphorus = counts.phosphorus;
-    let oxygen = counts.oxygen;
-    let sulfur = counts.sulfur;
-    let halogens = counts.halogens;
+    let carbon = u64::from(counts.carbon);
+    let hydrogen = u64::from(counts.hydrogen);
+    let nitrogen = u64::from(counts.nitrogen);
+    let phosphorus = u64::from(counts.phosphorus);
+    let oxygen = u64::from(counts.oxygen);
+    let sulfur = u64::from(counts.sulfur);
+    let halogens = u64::from(counts.halogens);
     let db = counts.double_bond_equivalent();
     let heavy = carbon + nitrogen + oxygen + phosphorus + sulfur + halogens;
 
@@ -155,7 +155,7 @@ fn classify_from_counts(counts: &ElementCounts) -> Option<LipidFamily> {
         && halogens == 0
         && (3..=6).contains(&oxygen)
         && carbon >= 8
-        && f64::from(oxygen) / f64::from(carbon) <= 0.25
+        && f64::from(counts.oxygen) / f64::from(counts.carbon) <= 0.25
         && db >= 1.0
         && h_within_bounds
     {
@@ -167,7 +167,7 @@ fn classify_from_counts(counts: &ElementCounts) -> Option<LipidFamily> {
         && nitrogen <= 2
         && carbon >= 15
         && oxygen >= 6
-        && f64::from(oxygen) / f64::from(carbon) <= 0.6
+        && f64::from(counts.oxygen) / f64::from(counts.carbon) <= 0.6
         && h_within_bounds
     {
         return Some(LipidFamily::Glycerophospholipids);
@@ -209,7 +209,7 @@ pub(crate) fn formula_counts(
             "O" => counts.oxygen = *value,
             "P" => counts.phosphorus = *value,
             "S" => counts.sulfur = *value,
-            "F" | "Cl" | "Br" | "I" => halogens += *value,
+            "F" | "Cl" | "Br" | "I" => halogens = halogens.saturating_add(*value),
             _ => {}
         }
     }

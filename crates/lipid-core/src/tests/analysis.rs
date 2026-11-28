@@ -61,6 +61,11 @@ fn mgf_edge_cases_and_stray_end_ions() {
     assert_eq!(parsed[0].title.as_deref(), Some("edge1"));
     assert_eq!(parsed[0].ion_mode.as_deref(), Some("positive"));
     assert_eq!(parsed[0].precursor_mz, Some(299.1));
+
+    let invalid_follow = "BEGIN IONS\nTITLE=keep_pepmass\nPEPMASS=500.25 1000\nPRECURSOR_MZ=invalid\nPRECURSOR_MZ=NaN\nEND IONS\n";
+    let kept = extract_blocks(invalid_follow);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].precursor_mz, Some(500.25));
 }
 
 #[test]
