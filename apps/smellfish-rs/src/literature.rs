@@ -33,7 +33,7 @@ pub(crate) const LITERATURE: &[PaperEntry] = &[
     PaperEntry {
         title: "An algorithm to identify functional groups in organic molecules",
         doi: "10.1186/s13321-017-0225-z",
-        note: "Ertl (2017, J. Cheminform. 9). Algorithm to identify functional groups in organic molecules — provides the SMARTS patterns in group_names.txt for the motif library.",
+        note: "Ertl (2017, J. Cheminform. 9). Algorithm to identify functional groups in organic molecules — defines the functional-group notation used in ertl_source_vs_synthetic.txt and ertl_kingdom_enrichment.txt.",
     },
     PaperEntry {
         title: "Substituents of life: The most common substituent patterns present in natural products",

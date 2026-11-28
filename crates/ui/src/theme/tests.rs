@@ -14,6 +14,16 @@ fn color_scheme_light_has_values() {
     assert_ne!(ColorScheme::LIGHT.accent, ColorScheme::DARK.accent);
     assert_ne!(ColorScheme::LIGHT.bg, ColorScheme::DARK.bg);
     assert_ne!(ColorScheme::LIGHT.surface, ColorScheme::DARK.surface);
+    assert_ne!(
+        ColorScheme::LIGHT.surface,
+        ColorScheme::LIGHT.surface2,
+        "LIGHT surface2 must differ from LIGHT surface for drag-hover states"
+    );
+    assert_ne!(
+        ColorScheme::DARK.surface,
+        ColorScheme::DARK.surface2,
+        "DARK surface2 must differ from DARK surface for drag-hover states"
+    );
     assert_ne!(ColorScheme::LIGHT.text, ColorScheme::DARK.text);
     assert!(!Spacing::XL.is_empty(), "spacing scale should be non-empty");
     assert!(!Shadow::MD.is_empty(), "shadow tokens should be non-empty");
@@ -117,7 +127,11 @@ fn wcag_contrast_ratio(fg: &str, bg: &str) -> f64 {
 #[test]
 fn palette_foregrounds_meet_wcag_aa_contrast() {
     for (name, scheme) in [("LIGHT", ColorScheme::LIGHT), ("DARK", ColorScheme::DARK)] {
-        for (bg_name, bg) in [("bg", scheme.bg), ("surface", scheme.surface)] {
+        for (bg_name, bg) in [
+            ("bg", scheme.bg),
+            ("surface", scheme.surface),
+            ("surface2", scheme.surface2),
+        ] {
             for (fg_name, fg) in [
                 ("text", scheme.text),
                 ("text2", scheme.text2),
