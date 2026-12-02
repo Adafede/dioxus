@@ -13,7 +13,7 @@ const LOTUS_BINDINGS: &str = r#"{
       {
         "inchikey": {"value": "RYYVLZVUVIJVGH-UHFFFAOYSA-N"},
         "related_item": {"value": "http://www.wikidata.org/entity/Q60235"},
-        "taxon_name": {"value": "Coffea arabica"}
+        "source_taxon": {"value": "Coffea arabica"}
       },
       {
         "inchikey": {"value": "RYYVLZVUVIJVGH-UHFFFAOYSA-N"},

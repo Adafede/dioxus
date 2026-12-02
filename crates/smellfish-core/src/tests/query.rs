@@ -70,7 +70,7 @@ fn formats_values_clause_escapes_quotes_and_selects_expected_columns() {
             query.contains("OPTIONAL") && query.contains("wdt:P703"),
             "{name}"
         );
-        for col in ["?inchikey", "?related_item", "?taxon_name"] {
+        for col in ["?inchikey", "?related_item", "?source_taxon"] {
             assert!(query.contains(col), "{name} missing {col}");
         }
     }
