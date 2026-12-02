@@ -12,15 +12,7 @@ use ui::{ColorScheme, StyleBuilder};
 
 use super::download::download_filtered;
 use super::filter_controls::filter_controls_row;
-use super::types::SummaryFilters;
-
-fn section_subheading() -> String {
-    StyleBuilder::new()
-        .margin("0 0 0.5rem")
-        .font_size("1.05rem")
-        .color(ColorScheme::LIGHT.text)
-        .build()
-}
+use super::types::{SummaryFilters, section_subheading};
 
 fn checkbox_style(size: &str) -> String {
     StyleBuilder::new()

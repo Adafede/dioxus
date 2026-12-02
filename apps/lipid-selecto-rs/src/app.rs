@@ -29,7 +29,7 @@ use ui::{
 use self::classes_card::LipidClassesCard;
 use self::gallery_panel::GalleryPanel;
 use self::summary_panel::SummaryPanel;
-use self::types::SummaryFilters;
+use self::types::{DEFAULT_MASS_MAX, DEFAULT_MASS_MIN, SummaryFilters};
 
 const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     app_id: "lipid-selecto-rs",
@@ -124,10 +124,10 @@ pub fn app() -> Element {
     let generation = upload::use_upload_gen();
     let filters = SummaryFilters {
         selected_classes: use_signal(|| ClassMatchSet::all(lmsd_classes().len())),
-        mz_min: use_signal(|| 0.0f64),
-        mz_max: use_signal(|| 5000.0f64),
-        precursor_min: use_signal(|| 0.0f64),
-        precursor_max: use_signal(|| 5000.0f64),
+        mz_min: use_signal(|| DEFAULT_MASS_MIN),
+        mz_max: use_signal(|| DEFAULT_MASS_MAX),
+        precursor_min: use_signal(|| DEFAULT_MASS_MIN),
+        precursor_max: use_signal(|| DEFAULT_MASS_MAX),
         adduct_filter: use_signal(String::new),
     };
     let ctx = UploadCtx {

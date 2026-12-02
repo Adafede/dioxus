@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 use lipid_core::{Analysis, GalleryItem, build_filtered_gallery};
 use ui::{ColorScheme, StyleBuilder};
 
-use super::types::{MAX_GALLERY_ITEMS, SummaryFilters};
+use super::types::{MAX_GALLERY_ITEMS, SummaryFilters, section_subheading};
 
 fn gallery_class_badge(item: &GalleryItem) -> Element {
     let bg_color = item.primary_class_color;
@@ -123,7 +123,7 @@ pub(super) fn GalleryPanel(analysis: Signal<Option<Analysis>>, filters: SummaryF
 
     rsx! {
         div { style: StyleBuilder::new().property("margin-top", "1.25rem").build(),
-            h2 { style: StyleBuilder::new().margin("0 0 0.5rem").font_size("1.05rem").color(ColorScheme::LIGHT.text).build(),
+            h2 { style: section_subheading(),
                 "Structures matching filters ({count} shown)"
             }
             if count == 0 {

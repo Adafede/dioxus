@@ -6,7 +6,7 @@
 use dioxus::prelude::*;
 use ui::StyleBuilder;
 
-use super::types::SummaryFilters;
+use super::types::{DEFAULT_MASS_MAX, DEFAULT_MASS_MIN, SummaryFilters};
 
 pub(super) fn parse_filter_bound(raw: &str, empty_default: f64) -> Option<f64> {
     let trimmed = raw.trim();
@@ -37,6 +37,25 @@ fn bound_input(
     }
 }
 
+fn range_filter_group(
+    heading: &'static str,
+    label_style: &str,
+    min_sig: Signal<f64>,
+    max_sig: Signal<f64>,
+    width: &'static str,
+) -> Element {
+    rsx! {
+        div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.25rem").build(),
+            span { style: "{label_style}", "{heading}" }
+            div { style: StyleBuilder::new().display("flex").gap("0.3rem").align_items("center").build(),
+                { bound_input(min_sig, "min", DEFAULT_MASS_MIN, width) }
+                span { style: StyleBuilder::new().color("#94a3b8").font_size("0.9rem").build(), "–" }
+                { bound_input(max_sig, "max", DEFAULT_MASS_MAX, width) }
+            }
+        }
+    }
+}
+
 pub(super) fn filter_controls_row(filters: SummaryFilters, adduct_options: &[String]) -> Element {
     let mut adduct_filter = filters.adduct_filter;
     let label_style = StyleBuilder::new()
@@ -46,24 +65,10 @@ pub(super) fn filter_controls_row(filters: SummaryFilters, adduct_options: &[Str
         .build();
     rsx! {
         div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").gap("0.75rem").align_items("flex-end").property("margin", "0.75rem 0").build(),
+            { range_filter_group("Exact mass (Da)", &label_style, filters.mz_min, filters.mz_max, "75px") }
+            { range_filter_group("Precursor m/z", &label_style, filters.precursor_min, filters.precursor_max, "80px") }
             div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.25rem").build(),
-                span { style: "{label_style}", "Exact mass (Da)" }
-                div { style: StyleBuilder::new().display("flex").gap("0.3rem").align_items("center").build(),
-                    { bound_input(filters.mz_min, "min", 0.0, "75px") }
-                    span { style: StyleBuilder::new().color("#94a3b8").font_size("0.9rem").build(), "–" }
-                    { bound_input(filters.mz_max, "max", 5000.0, "75px") }
-                }
-            }
-            div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.25rem").build(),
-                span { style: "{label_style}", "Precursor m/z" }
-                div { style: StyleBuilder::new().display("flex").gap("0.3rem").align_items("center").build(),
-                    { bound_input(filters.precursor_min, "min", 0.0, "80px") }
-                    span { style: StyleBuilder::new().color("#94a3b8").font_size("0.9rem").build(), "–" }
-                    { bound_input(filters.precursor_max, "max", 5000.0, "80px") }
-                }
-            }
-            div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.25rem").build(),
-                span { style: "{label_style}", "adduct" }
+                span { style: "{label_style}", "Adduct" }
                 select {
                     value: "{adduct_filter.read()}",
                     onchange: move |evt| adduct_filter.set(evt.value()),

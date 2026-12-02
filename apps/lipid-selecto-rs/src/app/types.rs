@@ -5,9 +5,24 @@
 
 use dioxus::prelude::{ReadableExt, Signal};
 use lipid_core::{ClassMatchSet, FilterCriteria};
+use ui::{ColorScheme, StyleBuilder};
+
+/// Default lower mass / m/z filter bound.
+pub(super) const DEFAULT_MASS_MIN: f64 = 0.0;
+/// Default upper mass / m/z filter bound.
+pub(super) const DEFAULT_MASS_MAX: f64 = 5000.0;
 
 /// Maximum number of structure cards rendered in the interactive gallery grid.
 pub(super) const MAX_GALLERY_ITEMS: usize = 96;
+
+/// Shared subheading style for summary and gallery panels.
+pub(super) fn section_subheading() -> String {
+    StyleBuilder::new()
+        .margin("0 0 0.5rem")
+        .font_size("1.05rem")
+        .color(ColorScheme::LIGHT.text)
+        .build()
+}
 
 /// Grouped reactive filter signals shared across summary, gallery, and export panels.
 #[derive(Clone, Copy, PartialEq, Eq)]
