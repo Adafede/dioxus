@@ -59,6 +59,6 @@ pub use components::notice::{NoticeBar, NoticeTone};
 pub use components::segmented_control::{SegmentedControl, SegmentedControlItem};
 pub use components::simple_analytics_badge::SimpleAnalyticsBadge;
 pub use components::upload_zone::UploadZone;
-pub use document::DocumentHead;
+pub use document::{DocumentHead, ExternalScript};
 pub use theme::{ColorScheme, Radius, Shadow, Spacing, StyleBuilder, Theme, Typography};
 pub use webmcp::{EdamAnnotations, EdamTerm, WebMcpConfig};
