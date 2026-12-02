@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-// A build script has no `Result`-returning `main`: `panic!` (or `assert!`)
-// is the only way to fail the build with a diagnostic, which is exactly the
-// desired behavior here. Not reachable in the shipped WASM bundle.
-#![expect(clippy::panic)]
-
+use std::error::Error;
 use std::path::Path;
 
-fn main() {
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .unwrap_or_else(|err| panic!("CARGO_MANIFEST_DIR is not set: {err}"));
+fn main() -> Result<(), Box<dyn Error>> {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")?;
     let manifest_dir = Path::new(&manifest_dir);
 
     for path in [
@@ -31,10 +26,9 @@ fn main() {
         "public/lotus_1percent_scaffolds.txt",
     ] {
         let full = manifest_dir.join(required);
-        assert!(
-            full.metadata().is_ok_and(|m| m.len() > 0),
-            "missing or empty checked-in asset: {}",
-            full.display()
-        );
+        if !full.metadata().is_ok_and(|m| m.len() > 0) {
+            return Err(format!("missing or empty checked-in asset: {}", full.display()).into());
+        }
     }
+    Ok(())
 }

@@ -16,8 +16,8 @@ use crate::fragment::{
     reorder_attachment_first, reverse_match_table,
 };
 use crate::graph::{
-    atom_usize, best_match, components, matched_mask, multiset, subgraph, u32_to_usize,
-    unmatched_atoms, usize_to_u32,
+    atom_usize, best_match, components, multiset, subgraph, u32_to_usize, unmatched_components,
+    usize_to_u32, write_joined_usize,
 };
 use crate::roundtrip::{enumerate, evaluate_construct_canons};
 use crate::types::{AttachmentTarget, ConstructKind, CxResult, FloatingPart};
@@ -89,8 +89,7 @@ pub(crate) fn build_positional_with_canons(
 fn extract_scaffold(rep: &Molecule, group: &[Molecule]) -> Result<ExtractedScaffold, CxError> {
     let mcs = find_mcs(&group.iter().collect::<Vec<_>>());
     let hit = best_match(&mcs, rep)?;
-    let matched = matched_mask(&hit, rep);
-    let comps = components(&unmatched_atoms(&matched), rep);
+    let (matched, comps) = unmatched_components(&hit, rep);
     let (floating_comps, recovered) = split_floating_and_recovered(comps, &matched, rep);
     let mut keep = matched;
     for r in &recovered {
@@ -161,12 +160,7 @@ fn format_m_extension(
         let _ = write!(out, "m:{star}:");
         match target {
             AttachmentTarget::Variable(positions) => {
-                for (pi, &pos) in positions.iter().enumerate() {
-                    if pi > 0 {
-                        out.push('.');
-                    }
-                    let _ = write!(out, "{pos}");
-                }
+                write_joined_usize(&mut out, positions, '.');
             }
             AttachmentTarget::Fixed(other) => {
                 if let Some(&attach) = attach_idx.get(*other) {

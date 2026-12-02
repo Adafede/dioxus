@@ -302,61 +302,51 @@ pub fn format_csv_rows(rows: &[MoleculeRow]) -> String {
         }
         push_csv_field(&mut csv, r.ring_family.as_str());
 
-        scratch.clear();
-        for (idx, (label, count)) in r.substituents_counts.iter().enumerate() {
-            if idx > 0 {
-                scratch.push(';');
-            }
-            let _ = write!(scratch, "{label}({count})");
-        }
-        push_csv_escaped(&mut csv, &scratch);
+        push_joined_csv_with(
+            &mut csv,
+            &mut scratch,
+            &r.substituents_counts,
+            |buf, (label, count)| {
+                let _ = write!(buf, "{label}({count})");
+            },
+        );
         csv.push(',');
 
-        push_joined_csv_list(
-            &mut csv,
-            &mut scratch,
-            r.lotus_compounds.iter().map(|c| c.qid.as_str()),
-        );
+        push_joined_csv_with(&mut csv, &mut scratch, &r.lotus_compounds, |buf, c| {
+            buf.push_str(&c.qid);
+        });
         csv.push(',');
-        push_joined_csv_list(
-            &mut csv,
-            &mut scratch,
-            r.lotus_taxa.iter().map(String::as_str),
-        );
+        push_joined_csv_with(&mut csv, &mut scratch, &r.lotus_taxa, |buf, taxon| {
+            buf.push_str(taxon);
+        });
         csv.push(',');
-        push_joined_csv_list(
-            &mut csv,
-            &mut scratch,
-            r.pubchem_cids.iter().map(String::as_str),
-        );
+        push_joined_csv_with(&mut csv, &mut scratch, &r.pubchem_cids, |buf, cid| {
+            buf.push_str(cid);
+        });
         let _ = write!(csv, ",{},", r.verdict.category.csv_label());
 
-        scratch.clear();
-        for (idx, c) in r.chemist_checks.iter().enumerate() {
-            if idx > 0 {
-                scratch.push(';');
-            }
-            scratch.push_str(c.name);
-            scratch.push(':');
-            scratch.push_str(c.status.as_str());
-        }
-        push_csv_escaped(&mut csv, &scratch);
+        push_joined_csv_with(&mut csv, &mut scratch, &r.chemist_checks, |buf, check| {
+            buf.push_str(check.name);
+            buf.push(':');
+            buf.push_str(check.status.as_str());
+        });
         csv.push('\n');
     }
     csv
 }
 
-fn push_joined_csv_list<'a>(
+fn push_joined_csv_with<T>(
     out: &mut String,
     scratch: &mut String,
-    items: impl Iterator<Item = &'a str>,
+    items: impl IntoIterator<Item = T>,
+    mut write_item: impl FnMut(&mut String, T),
 ) {
     scratch.clear();
-    for (idx, item) in items.enumerate() {
+    for (idx, item) in items.into_iter().enumerate() {
         if idx > 0 {
             scratch.push(';');
         }
-        scratch.push_str(item);
+        write_item(scratch, item);
     }
     push_csv_escaped(out, scratch);
 }

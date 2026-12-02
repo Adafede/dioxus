@@ -3,6 +3,8 @@
 
 //! Const atomic/adduct masses and low-level adduct token parsing.
 
+use std::ops::ControlFlow;
+
 use super::{Polarity, parse_adduct_polarity};
 
 /// 2022 CODATA electron rest mass (Da).
@@ -68,27 +70,35 @@ pub(crate) fn parse_unbracketed_polarity(adduct: &str) -> Option<Polarity> {
     {
         return Some(Polarity::Negative);
     }
+    let mut polarity = None;
+    for_each_signed_token(&compact, false, |token, is_plus| {
+        if is_plus && is_positive_adduct_term(token) {
+            polarity = Some(Polarity::Positive);
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    polarity
+}
+
+fn for_each_signed_token(
+    body: &str,
+    initial_plus: bool,
+    mut visit: impl FnMut(&str, bool) -> ControlFlow<()>,
+) {
     let mut start = 0usize;
-    let mut is_plus = false;
-    for (idx, byte) in compact.bytes().enumerate() {
+    let mut is_plus = initial_plus;
+    for (idx, byte) in body.bytes().enumerate() {
         if matches!(byte, b'+' | b'-') {
-            if is_plus
-                && let Some(token) = compact.get(start..idx)
-                && is_positive_adduct_term(token)
-            {
-                return Some(Polarity::Positive);
+            if visit(body.get(start..idx).unwrap_or(""), is_plus).is_break() {
+                return;
             }
             start = idx + 1;
             is_plus = byte == b'+';
         }
     }
-    if is_plus
-        && let Some(token) = compact.get(start..)
-        && is_positive_adduct_term(token)
-    {
-        return Some(Polarity::Positive);
-    }
-    None
+    let _ = visit(body.get(start..).unwrap_or(""), is_plus);
 }
 
 fn is_positive_adduct_term(token: &str) -> bool {
@@ -217,14 +227,26 @@ impl AdductAccumulator {
     }
 }
 
+fn strip_adduct_brackets(normalized: &str) -> Option<&str> {
+    if !normalized.contains('[') && !normalized.contains(']') {
+        return Some(normalized);
+    }
+    let inner = normalized.strip_prefix('[')?;
+    let (body, suffix) = inner.split_once(']')?;
+    if body.is_empty()
+        || body.contains('[')
+        || suffix.contains('[')
+        || suffix.contains(']')
+        || !is_valid_adduct_suffix(suffix)
+    {
+        return None;
+    }
+    Some(body)
+}
+
 pub(crate) fn parse_adduct_mass_components(adduct: &str) -> Option<(f64, f64)> {
     let trimmed = adduct.trim();
     if trimmed.is_empty() {
-        return None;
-    }
-    if (trimmed.contains('[') || trimmed.contains(']'))
-        && (!trimmed.starts_with('[') || trimmed.find(']') <= Some(1))
-    {
         return None;
     }
     let normalized = if trimmed.contains(' ') {
@@ -232,25 +254,7 @@ pub(crate) fn parse_adduct_mass_components(adduct: &str) -> Option<(f64, f64)> {
     } else {
         trimmed.to_ascii_uppercase()
     };
-    let body = if normalized.contains('[') || normalized.contains(']') {
-        let close_idx = normalized.find(']')?;
-        if !normalized.starts_with('[') || close_idx <= 1 {
-            return None;
-        }
-        let body = normalized.get(1..close_idx)?;
-        let suffix = normalized.get(close_idx + 1..)?;
-        if body.contains('[')
-            || suffix.contains('[')
-            || suffix.contains(']')
-            || !is_valid_adduct_suffix(suffix)
-        {
-            return None;
-        }
-        body
-    } else {
-        normalized.as_str()
-    };
-
+    let body = strip_adduct_brackets(&normalized)?;
     if body.is_empty() {
         return None;
     }
@@ -264,17 +268,10 @@ pub(crate) fn parse_adduct_mass_components(adduct: &str) -> Option<(f64, f64)> {
     }
 
     let mut acc = AdductAccumulator::new();
-    let mut start = 0usize;
-    let mut sign = 1.0f64;
-
-    for (idx, byte) in body.bytes().enumerate() {
-        if matches!(byte, b'+' | b'-') {
-            acc.apply_token(body.get(start..idx).unwrap_or(""), sign);
-            start = idx + 1;
-            sign = if byte == b'+' { 1.0 } else { -1.0 };
-        }
-    }
-    acc.apply_token(body.get(start..).unwrap_or(""), sign);
+    for_each_signed_token(body, true, |token, is_plus| {
+        acc.apply_token(token, if is_plus { 1.0 } else { -1.0 });
+        ControlFlow::Continue(())
+    });
 
     (!acc.saw_unsupported_token && acc.saw_molecule_term).then_some((acc.multiplier, acc.shift))
 }

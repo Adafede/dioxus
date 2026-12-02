@@ -3,6 +3,8 @@
 
 //! Graph helpers shared by positional, repeating, and round-trip modules.
 
+use std::fmt::Write as _;
+
 use chematic::core::{AtomIdx, BondOrder, Molecule, MoleculeBuilder};
 use chematic::smarts::{
     AtomPrimitive, AtomQuery, BondPrimitive, BondQuery, QueryAtom, QueryBond, QueryMolecule,
@@ -186,4 +188,21 @@ pub(crate) fn multiset(atoms: &[u32], mol: &Molecule) -> Vec<u8> {
     let mut out = Vec::with_capacity(atoms.len());
     multiset_into(atoms, mol, &mut out);
     out
+}
+
+/// Computes the matched-atom mask of `hit` and connected components of all unmatched atoms.
+pub(crate) fn unmatched_components(hit: &Match, mol: &Molecule) -> (Vec<bool>, Vec<Vec<u32>>) {
+    let matched = matched_mask(hit, mol);
+    let comps = components(&unmatched_atoms(&matched), mol);
+    (matched, comps)
+}
+
+/// Writes `values` separated by `sep` into `out`.
+pub(crate) fn write_joined_usize(out: &mut String, values: &[usize], sep: char) {
+    for (idx, &value) in values.iter().enumerate() {
+        if idx > 0 {
+            out.push(sep);
+        }
+        let _ = write!(out, "{value}");
+    }
 }
