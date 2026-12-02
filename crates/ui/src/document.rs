@@ -19,6 +19,35 @@ fn sync_document_lang(lang: &str) {
     document().eval(format!("document.documentElement.lang = {escaped};"));
 }
 
+/// External `<script>` entry loaded by [`DocumentHead`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExternalScript {
+    /// Script source URL or relative path.
+    pub src: String,
+    /// Optional Subresource Integrity (SRI) digest, e.g. `"sha384-..."`.
+    pub integrity: Option<String>,
+}
+
+impl ExternalScript {
+    /// Creates an external script entry without an SRI digest (e.g. a same-origin asset).
+    #[must_use]
+    pub fn new(src: impl Into<String>) -> Self {
+        Self {
+            src: src.into(),
+            integrity: None,
+        }
+    }
+
+    /// Creates an external script entry pinned with an SRI `integrity` digest.
+    #[must_use]
+    pub fn with_integrity(src: impl Into<String>, integrity: impl Into<String>) -> Self {
+        Self {
+            src: src.into(),
+            integrity: Some(integrity.into()),
+        }
+    }
+}
+
 /// Properties for [`DocumentHead`].
 #[derive(Clone, Debug, Eq, Props, PartialEq)]
 pub struct DocumentHeadProps {
@@ -39,9 +68,9 @@ pub struct DocumentHeadProps {
     /// Light/dark theme colors for the `theme-color` meta tag.
     #[props(default)]
     pub theme_colors: Option<(&'static str, &'static str)>,
-    /// External JS URLs to load via `<script async src="..." crossorigin>`.
+    /// External JS scripts to load via `<script async src="..." crossorigin>` with optional SRI.
     #[props(default)]
-    pub scripts: Vec<String>,
+    pub scripts: Vec<ExternalScript>,
     /// Inline JavaScript (wrapped in an IIFE to isolate `const`/`let` scope).
     #[props(default)]
     pub inline_script: Option<String>,
@@ -138,17 +167,21 @@ fn inject_theme_meta(doc: &dyn Document, theme_colors: Option<(&'static str, &'s
     );
 }
 
-fn inject_scripts(doc: &dyn Document, scripts: &[String], inline_script: Option<&str>) {
-    for url in scripts {
-        doc.create_head_element(
-            "script",
-            &[
-                ("src", url.clone()),
-                ("async", String::new()),
-                ("crossorigin", "anonymous".to_string()),
-            ],
-            None,
-        );
+fn script_attributes(script: &ExternalScript) -> Vec<(&'static str, String)> {
+    let mut attrs = vec![
+        ("src", script.src.clone()),
+        ("async", String::new()),
+        ("crossorigin", "anonymous".to_string()),
+    ];
+    if let Some(integrity) = &script.integrity {
+        attrs.push(("integrity", integrity.clone()));
+    }
+    attrs
+}
+
+fn inject_scripts(doc: &dyn Document, scripts: &[ExternalScript], inline_script: Option<&str>) {
+    for script in scripts {
+        doc.create_head_element("script", &script_attributes(script), None);
     }
     if let Some(js) = inline_script {
         doc.create_head_element("script", &[], Some(format!("(function(){{{js}}})();")));
@@ -182,7 +215,7 @@ mod tests {
                 og_site_name: Some("Suite".to_string()),
                 canonical: Some("https://example.org/app".to_string()),
                 theme_colors: Some(("#ffffff", "#000000")),
-                scripts: vec!["https://example.org/lib.js".to_string()],
+                scripts: vec![ExternalScript::new("https://example.org/lib.js")],
                 inline_script: Some("const x = 1;".to_string()),
                 webmcp: Some(WebMcpConfig {
                     app_id: "unit_app",
@@ -216,6 +249,30 @@ mod tests {
         assert!(
             edits.contains("CreatePlaceholder") || !edits.is_empty(),
             "DocumentHead rebuild should succeed: {edits}"
+        );
+    }
+
+    #[test]
+    fn script_attributes_includes_sri_when_present() {
+        let local = ExternalScript::new("motif-library.js");
+        assert_eq!(
+            script_attributes(&local),
+            vec![
+                ("src", "motif-library.js".to_string()),
+                ("async", String::new()),
+                ("crossorigin", "anonymous".to_string()),
+            ]
+        );
+
+        let pinned = ExternalScript::with_integrity("https://example.org/app.js", "sha384-abc");
+        assert_eq!(
+            script_attributes(&pinned),
+            vec![
+                ("src", "https://example.org/app.js".to_string()),
+                ("async", String::new()),
+                ("crossorigin", "anonymous".to_string()),
+                ("integrity", "sha384-abc".to_string()),
+            ]
         );
     }
 }

@@ -11,7 +11,11 @@
 use crate::rdkit_bridge::RDKIT_BRIDGE_JS;
 use crate::styles::CSS;
 use dioxus::prelude::*;
-use ui::{ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, WebMcpConfig};
+use ui::{ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, ExternalScript, WebMcpConfig};
+
+const RDKIT_SCRIPT_URL: &str = "https://unpkg.com/@rdkit/rdkit@2026.9.3/dist/RDKit_minimal.js";
+const RDKIT_SCRIPT_INTEGRITY: &str =
+    "sha384-A2aVw/9NJmIGkU0hL+6EGZxDfqOTb+jXBHRcms54z2ez3MwsgGng3kaS68KwVNfn";
 
 const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     app_id: "smellfish-rs",
@@ -81,8 +85,8 @@ pub(crate) fn SmellfishDocumentHead() -> Element {
         and dataset-derived scaffold and decoration motifs.";
 
     let scripts = vec![
-        "motif-library.js".to_string(),
-        "https://unpkg.com/@rdkit/rdkit/dist/RDKit_minimal.js".to_string(),
+        ExternalScript::new("motif-library.js"),
+        ExternalScript::with_integrity(RDKIT_SCRIPT_URL, RDKIT_SCRIPT_INTEGRITY),
     ];
 
     rsx! {
@@ -104,5 +108,32 @@ pub(crate) fn SmellfishDocumentHead() -> Element {
         document::Link { rel: "preconnect", href: "https://unpkg.com", crossorigin: "anonymous" }
         document::Link { rel: "preconnect", href: "https://qlever.dev", crossorigin: "anonymous" }
         document::Link { rel: "preconnect", href: "https://qlever.cs.uni-freiburg.de", crossorigin: "anonymous" }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RDKIT_SCRIPT_INTEGRITY, RDKIT_SCRIPT_URL};
+
+    #[test]
+    fn rdkit_cdn_script_is_version_pinned_with_valid_sha384_sri() {
+        assert!(
+            RDKIT_SCRIPT_URL.contains("@rdkit/rdkit@2026.9.3/"),
+            "RDKit URL must pin an explicit package version: {RDKIT_SCRIPT_URL}"
+        );
+        assert!(
+            RDKIT_SCRIPT_INTEGRITY.starts_with("sha384-"),
+            "SRI must use sha384: {RDKIT_SCRIPT_INTEGRITY}"
+        );
+        let digest = RDKIT_SCRIPT_INTEGRITY
+            .strip_prefix("sha384-")
+            .unwrap_or_default();
+        assert_eq!(digest.len(), 64, "base64 sha384 digest must be 64 chars");
+        assert!(
+            digest
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')),
+            "SRI digest must be valid base64: {digest}"
+        );
     }
 }
