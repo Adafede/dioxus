@@ -3,11 +3,15 @@
 
 //! Transport-agnostic SPARQL over HTTP request encoding, retry, and error summarization.
 
-use lotus_search::{FetchError, Http, HttpResponse, ResponseFormat};
+use lotus_search::{FetchError, Http, HttpResponse, ResponseFormat, Service};
 use std::fmt::Write as _;
 
 /// `PubChem`'s public `QLever` SPARQL endpoint.
 pub(crate) const QLEVER_PUBCHEM: &str = "https://qlever.dev/api/pubchem";
+/// `LOTUS` / Wikidata `QLever` SPARQL endpoint.
+pub(crate) const QLEVER_WIKIDATA: &str = Service::Qlever.url();
+/// Wikidata Query Service SPARQL endpoint.
+pub(crate) const WDQS_WIKIDATA: &str = Service::Wdqs.url();
 
 pub(crate) const MAX_MESSAGE_CHARS: usize = 200;
 
@@ -75,14 +79,23 @@ pub(crate) fn form_body(query: &str, format: ResponseFormat) -> String {
     body
 }
 
+fn html_title(text: &str) -> Option<&str> {
+    let (_, rest) = text.split_once("<title>")?;
+    let (raw, _) = rest.split_once("</title>")?;
+    let title = raw.trim();
+    (!title.is_empty()).then_some(title)
+}
+
 pub(crate) fn summarise(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
-    let line = lotus_search::html_title(&text)
+    let line = html_title(&text)
         .or_else(|| text.lines().map(str::trim).find(|l| !l.is_empty()))
         .unwrap_or("the endpoint gave no reason");
 
     match line.char_indices().nth(MAX_MESSAGE_CHARS) {
-        Some((byte_idx, _)) => format!("{}…", &line[..byte_idx]),
+        Some((byte_idx, _)) => line
+            .get(..byte_idx)
+            .map_or_else(|| line.to_string(), |prefix| format!("{prefix}…")),
         None => line.to_string(),
     }
 }
