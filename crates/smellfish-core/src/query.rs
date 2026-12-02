@@ -17,7 +17,8 @@ pub(crate) enum LotusDialect {
 pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> String {
     let values = format_sparql_values(inchikeys);
     if values.is_empty() {
-        return "SELECT DISTINCT ?inchikey ?related_item ?taxon_name WHERE {} # empty".to_string();
+        return "SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {} # empty"
+            .to_string();
     }
     let prefix_union = match dialect {
         LotusDialect::Wdqs => "",
@@ -32,7 +33,7 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
     format!(
         r#"PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT DISTINCT ?inchikey ?related_item ?taxon_name WHERE {{
+SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {{
   {{
     SELECT DISTINCT ?inchikey ?connectivity ?related_item WHERE {{
       VALUES ?inchikey {{ {values} }}
@@ -48,7 +49,7 @@ SELECT DISTINCT ?inchikey ?related_item ?taxon_name WHERE {{
 {branch_close}{prefix_union}
     }}
   }}
-  OPTIONAL {{ ?related_item (wdt:P703/wdt:P225) ?taxon_name . }}
+  OPTIONAL {{ ?related_item (wdt:P703/wdt:P225) ?source_taxon . }}
 }}"#
     )
 }

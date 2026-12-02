@@ -138,10 +138,10 @@ async fn fetch_lotus_hits(
                 .entry(connectivity.as_str().to_string())
                 .or_default();
             let related_uri = binding_str(&binding, "related_item");
-            let taxon_name = binding_str(&binding, "taxon_name");
-            let has_taxon = !taxon_name.is_empty();
+            let source_taxon = binding_str(&binding, "source_taxon");
+            let has_taxon = !source_taxon.is_empty();
             if has_taxon {
-                entry.taxa.insert(taxon_name.to_string());
+                entry.taxa.insert(source_taxon.to_string());
             }
             if let Some(qid) = related_uri.strip_prefix("http://www.wikidata.org/entity/")
                 && !qid.is_empty()
