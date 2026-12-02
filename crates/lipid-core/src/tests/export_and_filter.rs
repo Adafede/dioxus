@@ -256,6 +256,37 @@ fn insert_class_comment_is_case_insensitive_and_preserves_leading_ws() {
         "  begin ions\nCOMMENT=LIPID_MAPS_CATEGORY=Fatty Acyls [FA]\n\
          COMMENT=LIPID_MAPS_MAIN_CLASS=-\nCOMMENT=LIPID_MAPS_SUB_CLASS=-\nTITLE=test\nend ions\n"
     );
+
+    let single_line = insert_class_comment("BEGIN IONS", &tags);
+    assert_eq!(
+        single_line,
+        "BEGIN IONS\nCOMMENT=LIPID_MAPS_CATEGORY=Fatty Acyls [FA]\n\
+         COMMENT=LIPID_MAPS_MAIN_CLASS=-\nCOMMENT=LIPID_MAPS_SUB_CLASS=-\n"
+    );
+}
+
+#[test]
+fn filtered_smiles_export_sanitizes_tabs_and_newlines_in_titles() {
+    let mut analysis = build_analysis(
+        extract_blocks("BEGIN IONS\nTITLE=my\tlipid\nSMILES=CCCCCCCCCCCCCCCC(=O)O\nEND IONS"),
+        16,
+    );
+    if let Some(block) = analysis.blocks.first_mut() {
+        block.title = Some("my\tlipid\nline\rhere".to_string());
+    }
+    let criteria = wide_criteria(ClassMatchSet::all(analysis.all_classes.len()));
+    let tsv = build_filtered_smiles_content(
+        &analysis.blocks,
+        &analysis.gallery,
+        analysis.all_classes,
+        &criteria,
+    );
+    let line = tsv.lines().next().unwrap_or("");
+    assert_eq!(line.matches('\t').count(), 4, "must preserve 5 TSV columns");
+    assert!(
+        line.contains("\tmy lipid line here\t"),
+        "tabs and newlines in title sanitized: {line}"
+    );
 }
 
 #[test]
