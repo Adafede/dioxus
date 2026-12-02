@@ -203,6 +203,18 @@ fn expand_aromatic_equiv_adds_equivalent_ring_positions_only() {
         vec![0, 1, 2, 3, 4, 5],
         "unsubstituted benzene expands to all six ring carbons"
     );
+    let imidazole = mol("c1c[nH]cn1");
+    assert_eq!(
+        expand_aromatic_equiv(&[2], &imidazole),
+        vec![2],
+        "[nH] (implicit H) must not equate with unprotonated ring nitrogen n"
+    );
+    let anion_ring = mol("c1cc[c-]cc1");
+    assert_eq!(
+        expand_aromatic_equiv(&[3], &anion_ring),
+        vec![3],
+        "charged [c-] must not equate with neutral aromatic ring carbons"
+    );
 }
 
 #[test]
