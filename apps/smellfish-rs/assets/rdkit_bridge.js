@@ -264,26 +264,34 @@ const rdkitReady = (async () => {
     return [...new Set(values)].sort((a, b) => a - b);
   }
 
+  function safeJsonParse(raw, fallback) {
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed ?? fallback;
+    } catch (_e) {
+      return fallback;
+    }
+  }
+
   /* RDKit.js supports substructure matching via get_substruct_match. */
 
   function extractSubstructMatches(mol, qmol) {
-    if (typeof mol.get_substruct_matches === "function") {
-      const raw = mol.get_substruct_matches(qmol);
-      if (raw) {
-        const parsed = JSON.parse(raw);
+    try {
+      if (typeof mol.get_substruct_matches === "function") {
+        const parsed = safeJsonParse(mol.get_substruct_matches(qmol), null);
         if (Array.isArray(parsed)) {
           return parsed;
         }
       }
-    }
-    if (typeof mol.get_substruct_match === "function") {
-      const raw = mol.get_substruct_match(qmol);
-      if (raw) {
-        const match = JSON.parse(raw);
+      if (typeof mol.get_substruct_match === "function") {
+        const match = safeJsonParse(mol.get_substruct_match(qmol), null);
         if (match && (Array.isArray(match.atoms) || Array.isArray(match.bonds))) {
           return [match];
         }
       }
+    } catch (_e) {
+      return [];
     }
     return [];
   }
@@ -301,8 +309,8 @@ const rdkitReady = (async () => {
         if (!inchikey) {
           throw new Error("rdkit.js could not generate InChIKey");
         }
-        const rawDescriptors = JSON.parse(mol.get_descriptors() || "{}");
-        const parsedStereo = JSON.parse(mol.get_stereo_tags() || "{}");
+        const rawDescriptors = safeJsonParse(mol.get_descriptors(), {});
+        const parsedStereo = safeJsonParse(mol.get_stereo_tags(), {});
         const stereoTags = Array.isArray(parsedStereo)
           ? parsedStereo.map((t) => (Array.isArray(t) ? t.join(":") : String(t)))
           : [
@@ -465,7 +473,11 @@ const rdkitReady = (async () => {
             atomHighlightsAreCircles: true,
             addAtomIndices: false,
           };
-          svg = mol.get_svg_with_highlights(JSON.stringify(details));
+          try {
+            svg = mol.get_svg_with_highlights(JSON.stringify(details));
+          } catch (_e) {
+            svg = mol.get_svg();
+          }
         } else {
           svg = mol.get_svg();
         }

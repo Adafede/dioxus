@@ -12,6 +12,14 @@ use crate::model::{
 const EXTRA_SCAFFOLD_MOTIFS: &[&str] =
     &["morpholine", "piperidine", "piperazine", "tetrahydropyran"];
 
+const ERTL_NP_CORE_TOKENS: &[&str] = &["[Oar]", "[Oar+]", "[R]OCO[R]", "[R]OCOCO[R]", "[R]OCO"];
+
+const ERTL_DECORATION_TOKENS: &[&str] = &[
+    "O[Cal]", "O[Car]", "[R]O[R]", "[R]OCO", "[R]OC=C", "=O", "O=[Car]", "N[Cal]", "N[Car]",
+    "[R]N[R]", "[R]N(", "[R]N=", "C#N", "[R]S", "S(", "[R]OS(", "[R]Cl", "[R]Br", "[R]F", "[R]I",
+    "[R]OO", "C=C", "C#C",
+];
+
 const DECORATION_MOTIFS: &[&str] = &[
     "aldehyde",
     "ketone",
@@ -90,6 +98,25 @@ pub(crate) fn run_checks(row: &MoleculeRow) -> Vec<ChemistCheck> {
     ]
 }
 
+fn has_ertl_ring_closure(label: &str) -> bool {
+    let mut counts = [0u8; 9];
+    for pair in label.as_bytes().windows(2) {
+        if let [prev, digit @ b'1'..=b'9'] = *pair
+            && matches!(
+                prev,
+                b'C' | b'c' | b'N' | b'n' | b'O' | b'o' | b'S' | b's' | b'P' | b'p' | b']'
+            )
+            && let Some(slot) = counts.get_mut(usize::from(digit - b'1'))
+        {
+            *slot = slot.saturating_add(1);
+            if *slot >= 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Returns `true` when `label` names a scaffold motif known to be enriched in natural products.
 #[must_use]
 pub(crate) fn is_known_np_motif(label: &str) -> bool {
@@ -97,6 +124,8 @@ pub(crate) fn is_known_np_motif(label: &str) -> bool {
         .iter()
         .any(|(_, keywords)| matches_any(label, keywords))
         || matches_any(label, EXTRA_SCAFFOLD_MOTIFS)
+        || matches_any(label, ERTL_NP_CORE_TOKENS)
+        || has_ertl_ring_closure(label)
 }
 
 /// Returns `true` for scaffold ring systems characteristic of natural products.
@@ -105,12 +134,13 @@ pub(crate) fn is_scaffold_motif(label: &str) -> bool {
     is_known_np_motif(label)
         || contains_ignore_ascii_case(label, "ring")
         || contains_ignore_ascii_case(label, "cyclohexane")
+        || has_ertl_ring_closure(label)
 }
 
 /// Returns `true` for side-chain / functional-group decoration motifs.
 #[must_use]
 pub(crate) fn is_decoration_motif(label: &str) -> bool {
-    matches_any(label, DECORATION_MOTIFS)
+    matches_any(label, DECORATION_MOTIFS) || matches_any(label, ERTL_DECORATION_TOKENS)
 }
 
 /// Per-molecule structural evidence counts computed once and shared across assessment and verdict.
@@ -138,7 +168,7 @@ pub(crate) fn count_evidence(motif_hits: &[RdkitMotifHit]) -> EvidenceCounts {
     let mut counts = EvidenceCounts::default();
 
     for hit in motif_hits {
-        if is_known_np_motif(&hit.label) {
+        if hit.source_class != SourceClass::Synthetic && is_known_np_motif(&hit.label) {
             counts.np_core += 1;
         }
         if is_decoration_motif(&hit.label) {

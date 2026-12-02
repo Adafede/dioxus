@@ -87,4 +87,11 @@ fn motif_labels_override_descriptor_heuristics() {
         classify_ring_family(&empty, &hit("Macrolide core")),
         RingFamily::Macrolide
     );
+    for ertl_hetero in ["[Oar]", "[Oar+]", "[Nar]", "[Nar+]", "[Sar]"] {
+        assert_eq!(
+            classify_ring_family(&empty, &hit(ertl_hetero)),
+            RingFamily::Heteroaromatic,
+            "{ertl_hetero} should classify as Heteroaromatic"
+        );
+    }
 }

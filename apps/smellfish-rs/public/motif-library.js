@@ -126,10 +126,20 @@ function classifyKingdom(values) {
   return { label: "multiple kingdoms", kingdoms: enriched, score: bestDelta };
 }
 
+function hasErtlRingClosure(label) {
+  return /[CcNnOoSsPp\]]([1-9]).*[CcNnOoSsPp\]]\1/.test(label);
+}
+
 function classifyKind(label, sourceSplit) {
   const l = label.toLowerCase();
   if (sourceSplit?.label === "synthetic") return "decoration";
   if (
+    hasErtlRingClosure(label) ||
+    label.includes("[Oar]") ||
+    label.includes("[Oar+]") ||
+    label.includes("[Nar]") ||
+    label.includes("[Nar+]") ||
+    label.includes("[Sar]") ||
     l.includes("ring") ||
     l.includes("cycle") ||
     l.includes("macro") ||
@@ -149,7 +159,7 @@ function classifyKind(label, sourceSplit) {
 
 function labelToSmarts(label) {
   return label
-    .replaceAll("[R]", "[*]")
+    .replaceAll("[R]", "[#6]")
     .replaceAll("[Oar+]", "[o+]")
     .replaceAll("[Nar+]", "[n+]")
     .replaceAll("[Oar]", "o")
@@ -166,6 +176,6 @@ function parseSubstituents(text) {
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => ({
       label: line,
-      smarts: line.replaceAll("[R]", "[*]"),
+      smarts: line.replaceAll("[R]", "[!#1]"),
     }));
 }

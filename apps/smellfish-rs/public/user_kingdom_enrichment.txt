@@ -1,2 +1,0 @@
-# User-defined kingdom enrichment table
-FG animals plants fungi bacteria synth.
