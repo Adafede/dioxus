@@ -36,6 +36,11 @@ pub(super) const RING_FAMILY_MOTIFS: &[(RingFamily, &[&str])] = &[
             "purine",
             "chromone",
             "coumarin",
+            "[oar]",
+            "[oar+]",
+            "[nar]",
+            "[nar+]",
+            "[sar]",
         ],
     ),
 ];

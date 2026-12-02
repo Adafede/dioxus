@@ -238,3 +238,58 @@ fn motif_context_handles_mixed_kingdom_and_synthetic_majority() {
         MotifContext::SyntheticLeaning
     );
 }
+
+#[test]
+fn ertl_functional_group_labels_classify_np_cores_decorations_and_synthetic_rings() {
+    for deco in [
+        "O[Cal]",
+        "O[Car]",
+        "[R]OC([R])=O",
+        "[R]N([R])S([R])(=O)=O",
+        "[R]Cl",
+    ] {
+        assert!(
+            is_decoration_motif(deco),
+            "{deco} should be a decoration motif"
+        );
+    }
+    for core in [
+        "[Oar]",
+        "[Oar+]",
+        "[R]OCO[R]",
+        "C1CO1",
+        "[R]SC1CC(=O)N1C(=C)C(O)=O",
+    ] {
+        assert!(is_known_np_motif(core), "{core} should be an NP core motif");
+        assert!(is_scaffold_motif(core), "{core} should be a scaffold motif");
+    }
+
+    let desc = RdkitDescriptors::default();
+    let ctx = DatasetMotifContext::default();
+    let ertl_np = assess_np_evidence(&EvidenceInputs {
+        descriptors: &desc,
+        motif_hits: &[
+            motif_hit("[R]OCO[R]", SourceClass::Natural, "plants"),
+            motif_hit("C1CO1", SourceClass::Natural, "fungi"),
+            motif_hit("O[Cal]", SourceClass::Natural, ""),
+        ],
+        stereo_tags: &[],
+        np_score: Some(NpScore {
+            score: 2.3,
+            confidence: 0.9,
+        }),
+        dataset_context: &ctx,
+        lotus_scaffolds: &[],
+    });
+    assert_eq!(ertl_np.motif_context, MotifContext::ErtlCoreWithSupport);
+
+    let counts = crate::evidence::chemist::count_evidence(&[
+        motif_hit("[Nar]", SourceClass::Synthetic, ""),
+        motif_hit("[R]Cl", SourceClass::Synthetic, ""),
+    ]);
+    assert_eq!(
+        counts.np_core, 0,
+        "synthetic [Nar] must not increment np_core"
+    );
+    assert_eq!(counts.synthetic, 2);
+}
