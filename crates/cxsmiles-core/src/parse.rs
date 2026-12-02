@@ -27,10 +27,6 @@ pub(crate) fn parse_list(smiles: &[String]) -> Result<Vec<Molecule>, CxError> {
 }
 
 /// Single-linkage clustering returning index buckets into `mols`.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "n == 0 returns early; every index is in 0..n on vecs of length n"
-)]
 pub(crate) fn cluster_indices(mols: &[Molecule], threshold: f64) -> Vec<Vec<usize>> {
     let n = mols.len();
     if n == 0 {
@@ -38,29 +34,36 @@ pub(crate) fn cluster_indices(mols: &[Molecule], threshold: f64) -> Vec<Vec<usiz
     }
     let fps: Vec<BitVec2048> = mols.iter().map(ecfp4).collect();
     let mut parent: Vec<usize> = (0..n).collect();
-    for i in 0..n {
-        for j in i.saturating_add(1)..n {
-            if fps[i].tanimoto(&fps[j]) >= threshold {
+    for (i, fp_i) in fps.iter().enumerate() {
+        for (offset, fp_j) in fps.get(i + 1..).unwrap_or_default().iter().enumerate() {
+            let j = i + 1 + offset;
+            if fp_i.tanimoto(fp_j) >= threshold {
                 let (ri, rj) = (find_root(&mut parent, i), find_root(&mut parent, j));
-                if ri != rj {
-                    parent[ri] = rj;
+                if ri != rj
+                    && let Some(slot) = parent.get_mut(ri)
+                {
+                    *slot = rj;
                 }
             }
         }
     }
     let roots: Vec<usize> = (0..n).map(|i| find_root(&mut parent, i)).collect();
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by_key(|&i| roots[i]);
+    order.sort_by_key(|&i| roots.get(i).copied().unwrap_or(usize::MAX));
 
+    let Some((&first, rest)) = order.split_first() else {
+        return Vec::new();
+    };
     let mut buckets: Vec<Vec<usize>> = Vec::new();
-    let mut cur = roots[order[0]];
-    let mut bucket = vec![order[0]];
-    for &i in &order[1..] {
-        if roots[i] == cur {
+    let mut cur = roots.get(first).copied().unwrap_or(0);
+    let mut bucket = vec![first];
+    for &i in rest {
+        let root = roots.get(i).copied().unwrap_or(0);
+        if root == cur {
             bucket.push(i);
         } else {
             buckets.push(bucket);
-            cur = roots[i];
+            cur = root;
             bucket = vec![i];
         }
     }
@@ -83,25 +86,27 @@ pub(crate) fn cluster(mols: &[Molecule], threshold: f64) -> Vec<Vec<Molecule>> {
 }
 
 /// Union-find path-compressing root lookup bounded by `p.len()`.
-#[expect(
-    clippy::indexing_slicing,
-    reason = "x < p.len() and parent values stay within 0..p.len()"
-)]
 pub(crate) fn find_root(p: &mut [usize], x: usize) -> usize {
     let mut r = x;
     for _ in 0..p.len() {
-        if p[r] == r {
+        let Some(&next) = p.get(r) else {
+            break;
+        };
+        if next == r {
             break;
         }
-        r = p[r];
+        r = next;
     }
     let mut cur = x;
     for _ in 0..p.len() {
-        if p[cur] == r {
+        let Some(slot) = p.get_mut(cur) else {
+            break;
+        };
+        if *slot == r {
             break;
         }
-        let next = p[cur];
-        p[cur] = r;
+        let next = *slot;
+        *slot = r;
         cur = next;
     }
     r

@@ -3,8 +3,6 @@
 
 //! Repeating-unit CX construction (`Sg:n:`) using zero-clone backtracking DFS.
 
-use std::fmt::Write as _;
-
 use chematic::core::{AtomIdx, BondOrder, Molecule};
 use chematic::smarts::{QueryMolecule, find_matches};
 #[cfg(test)]
@@ -13,8 +11,8 @@ use chematic::smiles::{parse, write};
 
 use crate::error::CxError;
 use crate::graph::{
-    components, matched_mask, molecule_to_query, multiset_into, u32_to_usize, unmatched_atoms,
-    usize_to_u32,
+    molecule_to_query, multiset_into, u32_to_usize, unmatched_components, usize_to_u32,
+    write_joined_usize,
 };
 use crate::roundtrip::{dedup_sort, enumerate_repeating, evaluate_construct_canons};
 use crate::types::{ConstructKind, CxResult, RepeatUnit};
@@ -92,12 +90,7 @@ fn format_repeat_cx(scaffold_smiles: &str, atoms: &[usize]) -> String {
     let mut out = String::with_capacity(scaffold_smiles.len() + 16 + atoms.len() * 3);
     out.push_str(scaffold_smiles);
     out.push_str(" |Sg:n:");
-    for (idx, &atom) in atoms.iter().enumerate() {
-        if idx > 0 {
-            out.push(',');
-        }
-        let _ = write!(out, "{atom}");
-    }
+    write_joined_usize(&mut out, atoms, ',');
     out.push_str(":n:ht|");
     out
 }
@@ -112,8 +105,7 @@ pub(crate) fn repeat_pattern(
         .into_iter()
         .next()
         .ok_or(CxError::NoRepeatScaffoldMatch)?;
-    let matched = matched_mask(&hit, longest);
-    let mut comps = components(&unmatched_atoms(&matched), longest);
+    let (_, mut comps) = unmatched_components(&hit, longest);
     let best_idx = (0..comps.len())
         .filter(|&i| {
             comps

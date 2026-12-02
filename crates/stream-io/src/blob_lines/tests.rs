@@ -42,17 +42,18 @@ fn stops_at_end_of_file_instead_of_returning_empty_lines() {
 }
 
 #[test]
-fn stays_terminated_once_it_has_ended() {
+fn stays_terminated_once_it_has_ended() -> Result<(), StreamError> {
     block_on(async {
         let mut reader = BlobLines::new(SliceSource::new(b"only\n"), |_, _| {}).with_chunk_size(64);
-        assert_eq!(reader.next_line().await.unwrap().as_deref(), Some("only"));
+        assert_eq!(reader.next_line().await?.as_deref(), Some("only"));
         for _ in 0..8 {
             assert!(
-                reader.next_line().await.unwrap().is_none(),
+                reader.next_line().await?.is_none(),
                 "a terminated reader must stay terminated"
             );
         }
-    });
+        Ok(())
+    })
 }
 
 #[test]
@@ -108,30 +109,25 @@ fn chunk_size_invariance_holds_for_long_crlf_and_multibyte_lines() {
 }
 
 #[test]
-fn accepts_line_up_to_max_line_bytes_and_rejects_oversized_lines() {
+fn accepts_line_up_to_max_line_bytes_and_rejects_oversized_lines() -> Result<(), StreamError> {
     block_on(async {
         let mut ok_reader = BlobLines::new(SliceSource::new(b"12345\n12345\r\n"), |_, _| {})
             .with_chunk_size(2)
             .with_max_line_bytes(5);
-        assert_eq!(
-            ok_reader.next_line().await.unwrap().as_deref(),
-            Some("12345")
-        );
-        assert_eq!(
-            ok_reader.next_line().await.unwrap().as_deref(),
-            Some("12345")
-        );
-        assert!(ok_reader.next_line().await.unwrap().is_none());
+        assert_eq!(ok_reader.next_line().await?.as_deref(), Some("12345"));
+        assert_eq!(ok_reader.next_line().await?.as_deref(), Some("12345"));
+        assert!(ok_reader.next_line().await?.is_none());
 
         for (input, chunk) in [("123456\n", 2), ("123456\n", 64), ("123456", 2)] {
             let mut reader = BlobLines::new(SliceSource::new(input.as_bytes()), |_, _| {})
                 .with_chunk_size(chunk)
                 .with_max_line_bytes(5);
-            let err = reader.next_line().await.unwrap_err();
+            let outcome = reader.next_line().await;
             assert!(
-                matches!(err, StreamError::LineTooLong { max_bytes: 5 }),
-                "expected LineTooLong for ({input:?}, chunk={chunk}), got {err:?}",
+                matches!(outcome, Err(StreamError::LineTooLong { max_bytes: 5 })),
+                "expected LineTooLong for ({input:?}, chunk={chunk}), got {outcome:?}",
             );
         }
-    });
+        Ok(())
+    })
 }
