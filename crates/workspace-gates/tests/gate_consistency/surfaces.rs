@@ -9,6 +9,9 @@ use std::path::PathBuf;
 use super::{Result, collect_dir, read, repo_root};
 
 const STALE_REMOVED_FILES: &[&str] = &[
+    "AUDIT.md",
+    "DEBT.md",
+    "PROGRESS.md",
     "PROJECT_METADATA.json",
     "apps/lipid-selecto-rs/assets/lipid_rules.yaml",
 ];
