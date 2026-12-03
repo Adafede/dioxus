@@ -14,6 +14,7 @@ use chematic::smarts::{self, QueryMolecule};
 use super::types::ElementCounts;
 #[cfg(test)]
 use super::types::LipidClassification;
+use crate::chemical_class::prefilter::MoleculeSummary;
 use crate::family::LipidFamily;
 
 macro_rules! lazy_smarts {
@@ -23,6 +24,7 @@ macro_rules! lazy_smarts {
     };
 }
 
+#[cfg(test)]
 lazy_smarts!(Q_RING, "[R]");
 lazy_smarts!(Q_PHOSPHATE, "[PX4](=[OX1])([OX2])[OX2]");
 lazy_smarts!(
@@ -66,43 +68,68 @@ fn has_query(molecule: &Molecule, query: &LazyLock<Option<QueryMolecule>>) -> bo
 }
 
 /// Returns `true` when `molecule` contains no ring atoms.
+#[cfg(test)]
 #[must_use]
 pub(crate) fn is_acyclic(molecule: &Molecule) -> bool {
     !has_query(molecule, &Q_RING)
 }
 
-/// Structural broad lipid classification for an already-confirmed acyclic molecule.
+/// Structural broad lipid classification for an already-confirmed acyclic molecule,
+/// using `summary` element counts to short-circuit impossible SMARTS searches.
 #[must_use]
-pub(crate) fn classify_acyclic_molecule(molecule: &Molecule) -> Option<LipidFamily> {
-    let mut chain_cached: Option<bool> = None;
-    let mut has_chain =
-        || *chain_cached.get_or_insert_with(|| has_query(molecule, &Q_ALIPHATIC_CHAIN));
+pub(crate) fn classify_acyclic_molecule_with_summary(
+    molecule: &Molecule,
+    summary: &MoleculeSummary,
+) -> Option<LipidFamily> {
+    let c_count = summary.element_count(6);
+    if c_count < 3 {
+        return None;
+    }
+    let o_count = summary.element_count(8);
+    let n_count = summary.element_count(7);
+    let p_count = summary.element_count(15);
 
-    if has_query(molecule, &Q_PHOSPHATE)
+    let mut chain_cached: Option<bool> = None;
+    let mut has_chain = || {
+        *chain_cached.get_or_insert_with(|| c_count >= 8 && has_query(molecule, &Q_ALIPHATIC_CHAIN))
+    };
+
+    if p_count >= 1
+        && o_count >= 4
+        && n_count >= 1
+        && has_query(molecule, &Q_PHOSPHATE)
         && has_query(molecule, &Q_GLYCEROPHOSPHATE)
         && has_chain()
         && (has_query(molecule, &Q_CHOLINE) || has_query(molecule, &Q_ETHANOLAMINE))
     {
         return Some(LipidFamily::Glycerophospholipids);
     }
-    if has_query(molecule, &Q_TRIGLYCERIDE)
-        || has_query(molecule, &Q_DIGLYCERIDE_12)
-        || has_query(molecule, &Q_DIGLYCERIDE_13)
+    if o_count >= 4
+        && (has_query(molecule, &Q_TRIGLYCERIDE)
+            || has_query(molecule, &Q_DIGLYCERIDE_12)
+            || has_query(molecule, &Q_DIGLYCERIDE_13))
     {
         return Some(LipidFamily::Glycerolipids);
     }
-    if has_chain()
+    if o_count >= 4
+        && has_chain()
         && (has_query(molecule, &Q_MONOGLYCERIDE_1) || has_query(molecule, &Q_MONOGLYCERIDE_2))
     {
         return Some(LipidFamily::Glycerolipids);
     }
-    if has_chain() && has_query(molecule, &Q_SPHINGOID) {
+    if n_count >= 1 && o_count >= 2 && has_chain() && has_query(molecule, &Q_SPHINGOID) {
         return Some(LipidFamily::Sphingolipids);
     }
-    if has_query(molecule, &Q_CARBOXYLIC_ACID) && has_chain() {
+    if o_count >= 2 && has_query(molecule, &Q_CARBOXYLIC_ACID) && has_chain() {
         return Some(LipidFamily::FattyAcyls);
     }
     None
+}
+
+#[cfg(test)]
+pub(crate) fn classify_acyclic_molecule(molecule: &Molecule) -> Option<LipidFamily> {
+    let summary = MoleculeSummary::from_molecule(molecule);
+    classify_acyclic_molecule_with_summary(molecule, &summary)
 }
 
 #[cfg(test)]

@@ -5,6 +5,8 @@
 
 use std::sync::LazyLock;
 
+use chematic::smarts::SmartsSet;
+
 use super::ChemicalClass;
 use super::lmsd_part1::ENTRIES_PART_1;
 use super::lmsd_part2::ENTRIES_PART_2;
@@ -74,4 +76,13 @@ pub fn lmsd_classes() -> &'static [ChemicalClass] {
         result
     });
     &CLASSES
+}
+
+/// Shared [`SmartsSet`] index compiled from [`lmsd_classes`] for single-pass screening.
+#[must_use]
+pub(crate) fn lmsd_smarts_set() -> Option<&'static SmartsSet> {
+    static SET: LazyLock<Option<SmartsSet>> = LazyLock::new(|| {
+        SmartsSet::from_smarts(lmsd_classes().iter().map(|class| class.smarts)).ok()
+    });
+    SET.as_ref()
 }
