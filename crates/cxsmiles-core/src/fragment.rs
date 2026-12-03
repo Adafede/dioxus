@@ -42,9 +42,30 @@ pub(crate) fn write_fragment_first(def: &FloatingDef) -> String {
     if def.attachment == 0 || def.attachment >= def.atoms.len() {
         drop(add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds));
     } else {
-        let (atoms, bonds, _) =
-            reorder_attachment_first(def.atoms.clone(), def.bonds.clone(), def.attachment);
-        drop(add_atoms_and_bonds(&mut b, &atoms, &bonds));
+        let n = def.atoms.len();
+        let mut remap = vec![0usize; n];
+        let mut idx = Vec::with_capacity(n);
+        if let (Some(atom), Some(slot)) =
+            (def.atoms.get(def.attachment), remap.get_mut(def.attachment))
+        {
+            *slot = idx.len();
+            idx.push(b.add_atom(atom.clone()));
+        }
+        for (old, atom) in def.atoms.iter().enumerate() {
+            if old != def.attachment
+                && let Some(slot) = remap.get_mut(old)
+            {
+                *slot = idx.len();
+                idx.push(b.add_atom(atom.clone()));
+            }
+        }
+        for &(a1, a2, order) in &def.bonds {
+            if let (Some(&m1), Some(&m2)) = (remap.get(a1), remap.get(a2))
+                && let (Some(&x), Some(&y)) = (idx.get(m1), idx.get(m2))
+            {
+                let _ = b.add_bond(x, y, order);
+            }
+        }
     }
     write(&b.build())
 }

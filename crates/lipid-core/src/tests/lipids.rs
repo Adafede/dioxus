@@ -87,12 +87,16 @@ fn formula_fallback_matches_and_rejects_boundaries() {
 }
 
 #[test]
-fn spectrum_formula_fallback_and_missing_annotations_work_as_expected() {
+fn spectrum_formula_fallback_and_missing_annotations_work_as_expected()
+-> Result<(), Box<dyn std::error::Error>> {
     let classes = crate::lmsd_classes();
     let mut from_none = crate::parser::block::SpectrumBlock::new(1);
     from_none.formula = Some("C16H32O2".to_string());
     from_none.classify_and_match(classes);
-    let cls = from_none.classification.as_ref().unwrap();
+    let cls = from_none
+        .classification
+        .as_ref()
+        .ok_or("missing formula classification")?;
     assert_eq!(cls.family, LipidFamily::FattyAcyls);
     assert!(!cls.derived_from_smiles);
 
@@ -139,6 +143,7 @@ fn spectrum_formula_fallback_and_missing_annotations_work_as_expected() {
     ]));
     assert!((gp.double_bond_equivalent() - 2.5).abs() < 1e-12);
     assert_eq!(classify_formula("C7H6O2"), None);
+    Ok(())
 }
 
 #[test]

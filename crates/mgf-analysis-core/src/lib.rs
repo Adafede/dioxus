@@ -59,8 +59,6 @@ pub use recalibration::generator::{generate_recalibrated_mgf, recalibrate_fragme
 pub use recalibration::types::{CalibrationModel, Peak, ShrinkageLambda};
 
 #[cfg(test)]
-#[expect(clippy::unwrap_used)]
-#[expect(clippy::expect_used)]
 #[expect(
     clippy::indexing_slicing,
     reason = "tests index fixtures of asserted lengths"

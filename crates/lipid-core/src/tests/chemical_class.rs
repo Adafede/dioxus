@@ -21,7 +21,8 @@ fn lmsd_classes_cover_all_families_with_valid_palettes_in_order() {
 }
 
 #[test]
-fn all_86_lmsd_classes_compile_and_reject_non_lipid_decoys() {
+fn all_86_lmsd_classes_compile_and_reject_non_lipid_decoys()
+-> Result<(), Box<dyn std::error::Error>> {
     let classes = lmsd_classes();
     assert_eq!(classes.len(), 86, "Expected all 86 LMSD main classes");
     for (idx, class) in classes.iter().enumerate() {
@@ -49,7 +50,7 @@ fn all_86_lmsd_classes_compile_and_reject_non_lipid_decoys() {
         "NC(C(O)C)C(=O)O",
     ];
     for decoy_smiles in decoys {
-        let mol = parse_smiles_safe(decoy_smiles).expect("valid decoy SMILES");
+        let mol = parse_smiles_safe(decoy_smiles)?;
         for class in classes {
             assert!(
                 !class.matches(&mol),
@@ -58,10 +59,11 @@ fn all_86_lmsd_classes_compile_and_reject_non_lipid_decoys() {
             );
         }
     }
+    Ok(())
 }
 
 #[test]
-fn lmsd_classes_match_all_eight_lipid_families() {
+fn lmsd_classes_match_all_eight_lipid_families() -> Result<(), Box<dyn std::error::Error>> {
     let classes = lmsd_classes();
     let cases = [
         (LipidFamily::FattyAcyls, "CCCCCCCCCCCCCCCC(=O)O"),
@@ -90,7 +92,7 @@ fn lmsd_classes_match_all_eight_lipid_families() {
     ];
 
     for (expected_family, smi) in cases {
-        let mol = parse_smiles_safe(smi).expect("valid lipid SMILES");
+        let mol = parse_smiles_safe(smi)?;
         assert!(
             classes
                 .iter()
@@ -118,7 +120,7 @@ fn lmsd_classes_match_all_eight_lipid_families() {
             "C1CCC2C(C1)CCC2(C)C",
         ),
     ] {
-        let real_mol = parse_smiles_safe(real_smi).unwrap();
+        let real_mol = parse_smiles_safe(real_smi)?;
         assert!(
             classes
                 .iter()
@@ -126,7 +128,7 @@ fn lmsd_classes_match_all_eight_lipid_families() {
             "real {real_smi} failed to match {}",
             family.name()
         );
-        let decoy_mol = parse_smiles_safe(decoy_smi).unwrap();
+        let decoy_mol = parse_smiles_safe(decoy_smi)?;
         assert!(
             !classes
                 .iter()
@@ -135,23 +137,25 @@ fn lmsd_classes_match_all_eight_lipid_families() {
             family.name()
         );
     }
+    Ok(())
 }
 
 #[test]
-fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids() {
+fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids()
+-> Result<(), Box<dyn std::error::Error>> {
     use crate::bitset::ClassMatchSet;
     use crate::chemical_class::lmsd::lmsd_smarts_set;
     use crate::chemical_class::prefilter::MoleculeSummary;
     use crate::lipids::classify::is_acyclic;
 
     let classes = lmsd_classes();
-    let smarts_set = lmsd_smarts_set().expect("all 86 LMSD SMARTS must compile into SmartsSet");
+    let smarts_set = lmsd_smarts_set().ok_or("all 86 LMSD SMARTS must compile into SmartsSet")?;
     let examples = crate::example_smiles();
     assert_eq!(examples.len(), 204, "expected 204 example lipids");
 
     for line in examples {
         let smiles = line.split('\t').next().unwrap_or(&line).trim();
-        let mol = parse_smiles_safe(smiles).expect("valid example SMILES");
+        let mol = parse_smiles_safe(smiles)?;
         let summary = MoleculeSummary::from_molecule(&mol);
         assert_eq!(
             summary.is_acyclic(),
@@ -186,4 +190,5 @@ fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids() {
         }
         assert_eq!(batched, expected, "SmartsSet parity mismatch for {smiles}");
     }
+    Ok(())
 }
