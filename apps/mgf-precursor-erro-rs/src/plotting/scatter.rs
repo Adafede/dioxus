@@ -219,17 +219,28 @@ fn render_scatter_svg(
     ))
 }
 
-/// Renders a scatter plot of signed mass-bias errors using the requested display unit.
+/// Rendered signed mass-bias scatter SVG together with clamped-outlier telemetry.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ScatterPlotRender {
+    /// Rendered SVG markup.
+    pub(crate) svg: String,
+    /// Number of finite points whose magnitude exceeded `y_limit`.
+    pub(crate) out_of_range_count: usize,
+    /// Symmetric Y-axis clamping limit in the requested unit.
+    pub(crate) y_limit: f64,
+}
+
+/// Renders a scatter plot of signed mass-bias errors and reports clamped outlier counts.
 ///
 /// # Errors
 ///
 /// Returns an error if the SVG backend cannot fill or present the drawing area.
-pub(crate) fn render_absolute_mass_bias_svg(
+pub(crate) fn render_absolute_mass_bias_plot(
     title: &str,
     points: &[PlotPoint],
     unit: ErrorUnit,
     ticks: &[f64],
-) -> Result<String, PlotError> {
+) -> Result<ScatterPlotRender, PlotError> {
     let plot_data = prepare_scatter_plot_data(
         points,
         |point| {
@@ -244,8 +255,30 @@ pub(crate) fn render_absolute_mass_bias_svg(
         },
         fallback_y_limit_for_unit(unit),
     );
+    let out_of_range_count = plot_data.out_of_range_count;
+    let y_limit = plot_data.y_limit;
     let y_desc = format!("Signed error ({})", unit.as_str());
-    render_scatter_svg(title, plot_data, &y_desc, ticks, 0.3, true)
+    let svg = render_scatter_svg(title, plot_data, &y_desc, ticks, 0.3, true)?;
+    Ok(ScatterPlotRender {
+        svg,
+        out_of_range_count,
+        y_limit,
+    })
+}
+
+/// Renders a scatter plot of signed mass-bias errors using the requested display unit.
+///
+/// # Errors
+///
+/// Returns an error if the SVG backend cannot fill or present the drawing area.
+#[cfg(test)]
+pub(crate) fn render_absolute_mass_bias_svg(
+    title: &str,
+    points: &[PlotPoint],
+    unit: ErrorUnit,
+    ticks: &[f64],
+) -> Result<String, PlotError> {
+    render_absolute_mass_bias_plot(title, points, unit, ticks).map(|r| r.svg)
 }
 
 #[cfg(test)]

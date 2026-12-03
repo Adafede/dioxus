@@ -4,10 +4,17 @@
 license](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
 [![CI](https://github.com/Adafede/dioxus/actions/workflows/ci.yml/badge.svg)](https://github.com/Adafede/dioxus/actions/workflows/ci.yml)
 
-Portable streaming RFC 8259 JSON non-null field counter and result sorter.
+Portable streaming RFC 8259 JSON non-empty leaf field counter and result sorter.
 
-Counts non-null values per top-level key over any [`stream_io::ChunkSource`]
-with bounded memory and reusable scratch buffers across array rows.
+Counts non-empty leaf values per top-level key over any
+[`stream_io::ChunkSource`] with bounded memory and reusable scratch buffers
+across array rows:
+
+- `null`, empty strings (`""`), empty arrays (`[]`), and empty objects (`{}`)
+  contribute `0`.
+- Top-level objects (`{...}`) sum non-empty leaf counts across duplicate keys.
+- Top-level arrays of row objects (`[{...}, ...]`) count each key at most once
+  per row object when at least one non-empty leaf appears under that key.
 
 ## Example
 

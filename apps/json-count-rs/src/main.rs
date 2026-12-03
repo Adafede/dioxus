@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the json-count-rs project
 
-//! `json-count-rs` — count non-null JSON fields from an uploaded file.
+//! `json-count-rs` — count non-empty JSON leaf values from an uploaded file.
 //!
-//! Drag-and-drop (or browse) a JSON file and see a live count of non-null
-//! values per key, rendered as a sortable table backed by `json-count-core`.
+//! Drag-and-drop (or browse) a JSON file and see a live count of non-empty
+//! leaf values per top-level key (`null`, `""`, `[]`, and `{}` count as `0`),
+//! rendered as a sortable table backed by `json-count-core`. Duplicate keys in
+//! a top-level object accumulate their leaf counts, while duplicate keys inside
+//! one array row object count at most once per row.
 //!
 //! # Run locally
 //!
@@ -175,7 +178,7 @@ fn app() -> Element {
                         .font_size(Typography::LABEL)
                         .line_height(Typography::LINE_HEIGHT)
                         .build(),
-                    "Accepts .json files. The upload area is keyboard focusable and supports drag and drop."
+                    "Accepts .json files (top-level object or array of objects). Counts non-empty leaf values (null, \"\", [], and empty objects count as 0); duplicate keys sum in top-level objects and count at most once per row in arrays."
                 }
 
                 UploadZone {

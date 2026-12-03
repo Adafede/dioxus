@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-//! Portable streaming RFC 8259 JSON non-null field counter and result sorter.
+//! Portable streaming RFC 8259 JSON non-empty leaf field counter and result sorter.
 //!
-//! Counts non-null values per top-level key over any [`stream_io::ChunkSource`]
-//! with bounded memory and reusable scratch buffers across array rows.
+//! Counts non-empty leaf values per top-level key over any [`stream_io::ChunkSource`]
+//! with bounded memory and reusable scratch buffers across array rows:
+//!
+//! - `null`, empty strings (`""`), empty arrays (`[]`), and empty objects (`{}`)
+//!   contribute `0`.
+//! - Top-level objects (`{...}`) sum non-empty leaf counts across duplicate keys.
+//! - Top-level arrays of row objects (`[{...}, ...]`) count each key at most once
+//!   per row object when at least one non-empty leaf appears under that key.
 //!
 //! # Example
 //!

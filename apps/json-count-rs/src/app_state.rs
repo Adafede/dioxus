@@ -108,13 +108,13 @@ pub(crate) fn ResultsTable(
                     .color(ColorScheme::LIGHT.text)
                     .text_align("left")
                     .build(),
-                "Non-null counts by column"
+                "Non-empty leaf counts by key"
             }
             thead {
                 tr {
                     for (col, label, align) in [
-                        (SortColumn::Key, "Column", "left"),
-                        (SortColumn::Count, "Non-null count", "right"),
+                        (SortColumn::Key, "Key", "left"),
+                        (SortColumn::Count, "Non-empty count", "right"),
                     ] {
                         th {
                             scope: "col",

@@ -8,7 +8,8 @@ use mgf_analysis_core::{ErrorBucket, ErrorUnit, PrecursorStats, RecalibrationSta
 use ui::StyleBuilder;
 
 use crate::plotting::color::tolerance_step_color;
-use crate::plotting::scatter::{render_absolute_mass_bias_svg, render_ecdf_svg};
+use crate::plotting::data::format_threshold_value;
+use crate::plotting::scatter::{render_absolute_mass_bias_plot, render_ecdf_svg};
 use crate::plotting::svg::make_svg_responsive;
 
 #[cfg(target_arch = "wasm32")]
@@ -118,7 +119,12 @@ pub(super) fn format_recalibrated_compliance(
     }
 }
 
-fn plot_shell(title: &'static str, subtitle: &'static str, svg_markup: Memo<String>) -> Element {
+fn plot_shell(
+    title: &'static str,
+    subtitle: &'static str,
+    outlier_note: Option<String>,
+    svg_markup: Memo<String>,
+) -> Element {
     rsx! {
         div {
             style: StyleBuilder::new().padding("0.95rem").border("1px solid #e2e8f0").border_radius("18px").property("background", "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)").box_shadow("0 12px 24px rgba(15, 23, 42, 0.04)").build(),
@@ -126,6 +132,9 @@ fn plot_shell(title: &'static str, subtitle: &'static str, svg_markup: Memo<Stri
                 div { style: StyleBuilder::new().flex("1").build(),
                     h4 { style: StyleBuilder::new().margin("0 0 0.2rem").font_size("0.95rem").color("#0f172a").build(), "{title}" }
                     p { style: StyleBuilder::new().margin("0").color("#64748b").font_size("0.84rem").build(), "{subtitle}" }
+                    if let Some(note) = outlier_note {
+                        p { style: StyleBuilder::new().margin("0.3rem 0 0").color("#b45309").font_size("0.78rem").font_weight("600").build(), "{note}" }
+                    }
                 }
                 button {
                     r#type: "button",
@@ -190,12 +199,18 @@ pub(super) fn EcdfPlot(
             ),
         }
     });
-    let effective_subtitle = if diagnostics.read().is_some() {
-        "Cumulative fraction after active MS2 recalibration (log10 scale)"
+    let (effective_title, effective_subtitle) = if diagnostics.read().is_some() {
+        (
+            match unit {
+                ErrorUnit::Mda => "Recalibrated MS2 fragment-error cumulative distribution (mDa)",
+                ErrorUnit::Ppm => "Recalibrated MS2 fragment-error cumulative distribution (ppm)",
+            },
+            "Cumulative fraction after active MS2 recalibration (log10 scale)",
+        )
     } else {
-        subtitle
+        (title, subtitle)
     };
-    plot_shell(title, effective_subtitle, svg_markup)
+    plot_shell(effective_title, effective_subtitle, None, svg_markup)
 }
 
 #[component]
@@ -206,16 +221,29 @@ pub(super) fn AbsoluteMassBiasPlot(
     unit: ErrorUnit,
 ) -> Element {
     let ticks = unit.plot_thresholds();
-    let svg_markup = use_memo(move || {
+    let rendered = use_memo(move || {
         let metrics_guard = metrics.read();
-        let Some(m) = metrics_guard.as_ref() else {
-            return String::new();
-        };
-        make_svg_responsive(
-            render_absolute_mass_bias_svg(title, &m.plot_points, unit, ticks).unwrap_or_default(),
-        )
+        let m = metrics_guard.as_ref()?;
+        render_absolute_mass_bias_plot(title, &m.plot_points, unit, ticks)
+            .ok()
+            .map(|r| (make_svg_responsive(r.svg), r.out_of_range_count, r.y_limit))
     });
-    plot_shell(title, subtitle, svg_markup)
+    let svg_markup = use_memo(move || {
+        rendered
+            .read()
+            .as_ref()
+            .map_or_else(String::new, |(svg, _, _)| svg.clone())
+    });
+    let outlier_note = rendered.read().as_ref().and_then(|(_, count, y_limit)| {
+        (*count > 0).then(|| {
+            format!(
+                "{count} outlier(s) exceed ±{} {} and are clamped to the plot border",
+                format_threshold_value(*y_limit),
+                unit.as_str()
+            )
+        })
+    });
+    plot_shell(title, subtitle, outlier_note, svg_markup)
 }
 
 #[cfg(test)]

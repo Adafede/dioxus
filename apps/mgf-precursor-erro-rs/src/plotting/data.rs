@@ -43,6 +43,8 @@ pub(crate) struct ScatterPlotData {
     pub(crate) x_max: f64,
     /// Symmetric positive/negative Y axis limit.
     pub(crate) y_limit: f64,
+    /// Number of finite points exceeding `±y_limit` before downsampling.
+    pub(crate) out_of_range_count: usize,
     /// Sampled `(x, y)` series grouped by adduct family.
     pub(crate) series: Vec<(AdductFamily, Vec<(f64, f64)>)>,
 }
@@ -104,6 +106,12 @@ where
         data_max
     };
 
+    let out_of_range_count = family_points
+        .values()
+        .flatten()
+        .filter(|&&(_, y)| y.abs() > y_limit)
+        .count();
+
     let mut families = family_points.keys().copied().collect::<Vec<_>>();
     families.sort_by_key(|family| family.rank());
     let family_count = families.len().max(1);
@@ -127,6 +135,7 @@ where
         x_min,
         x_max,
         y_limit,
+        out_of_range_count,
         series,
     }
 }
