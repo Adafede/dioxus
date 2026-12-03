@@ -94,4 +94,36 @@ fn motif_labels_override_descriptor_heuristics() {
             "{ertl_hetero} should classify as Heteroaromatic"
         );
     }
+
+    // Exercise CompactRing vs Polycyclic descriptor boundaries precisely.
+    let aromatic_single = RdkitDescriptors {
+        ring_count: Some(1.0),
+        aromatic_ring_count: Some(1.0),
+        aliphatic_ring_count: Some(0.0),
+        fraction_csp3: Some(0.2),
+    };
+    assert_eq!(
+        classify_ring_family(&aromatic_single, &[]),
+        RingFamily::CompactRing
+    );
+    let low_aliphatic_low_csp3 = RdkitDescriptors {
+        ring_count: Some(2.0),
+        aromatic_ring_count: Some(0.0),
+        aliphatic_ring_count: Some(1.0),
+        fraction_csp3: Some(0.49),
+    };
+    assert_eq!(
+        classify_ring_family(&low_aliphatic_low_csp3, &[]),
+        RingFamily::CompactRing
+    );
+    let threshold_poly = RdkitDescriptors {
+        ring_count: Some(2.0),
+        aromatic_ring_count: Some(0.0),
+        aliphatic_ring_count: Some(1.0),
+        fraction_csp3: Some(0.5),
+    };
+    assert_eq!(
+        classify_ring_family(&threshold_poly, &[]),
+        RingFamily::Polycyclic
+    );
 }

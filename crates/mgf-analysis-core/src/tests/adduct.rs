@@ -12,7 +12,7 @@ use crate::adduct::parse::{
     parse_polarity_tokens,
 };
 use crate::adduct::{
-    Polarity, expected_precursor_mz, is_supported_adduct, normalize_adduct_label,
+    AdductFamily, Polarity, expected_precursor_mz, is_supported_adduct, normalize_adduct_label,
     parse_adduct_polarity,
 };
 
@@ -333,6 +333,19 @@ fn normalize_adduct_label_and_term_masses() -> Result<(), Box<dyn std::error::Er
         Some(Polarity::Positive)
     );
     assert_eq!(parse_adduct_polarity(Some("M+H")), Some(Polarity::Positive));
+    assert_eq!(
+        [
+            AdductFamily::Protonated,
+            AdductFamily::Deprotonated,
+            AdductFamily::AlkaliAmmonium,
+            AdductFamily::MetalComplex,
+            AdductFamily::Halide,
+            AdductFamily::Other,
+        ]
+        .map(AdductFamily::rank),
+        [0, 1, 2, 3, 4, 5],
+        "AdductFamily rank must preserve canonical legend ordering"
+    );
     assert_eq!(
         parse_adduct_polarity(Some("M+FA")),
         Some(Polarity::Negative)

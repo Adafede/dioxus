@@ -25,7 +25,7 @@ pub fn empty_compact_svg() -> String {
     r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 24"><text x="40" y="15" fill="#94a3b8" text-anchor="middle" font-family="system-ui" font-size="10">no structure</text></svg>"##.to_string()
 }
 
-fn validate_svg_or(
+pub(crate) fn validate_svg_or(
     candidate: Result<String, Box<dyn std::any::Any + Send>>,
     fallback: fn() -> String,
 ) -> String {
@@ -38,7 +38,7 @@ fn validate_svg_or(
         .unwrap_or_else(fallback)
 }
 
-fn render_molecule_guarded(
+pub(crate) fn render_molecule_guarded(
     molecule: &Molecule,
     fallback: fn() -> String,
     render: impl FnOnce(&Molecule) -> String,

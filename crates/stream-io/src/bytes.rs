@@ -82,13 +82,42 @@ impl ChunkSource for SliceSource<'_> {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        clippy::missing_const_for_fn,
+        reason = "host build reads OnceLock<Instant> so signature stays non-const"
+    )
+)]
 fn slice_clock() -> f64 {
-    static EPOCH: OnceLock<Instant> = OnceLock::new();
-    EPOCH.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static EPOCH: OnceLock<Instant> = OnceLock::new();
+        EPOCH.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        0.0
+    }
 }
 
-#[cfg(target_arch = "wasm32")]
-const fn slice_clock() -> f64 {
-    0.0
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_slice_clock_advances_in_milliseconds() {
+        let clock = SliceSource::clock();
+        let t1 = clock();
+        std::thread::sleep(std::time::Duration::from_millis(12));
+        let t2 = clock();
+        assert!(
+            (0.0..60_000.0).contains(&t1),
+            "slice clock should start in a reasonable millisecond range, got {t1}"
+        );
+        assert!(
+            (t2 - t1) >= 2.0,
+            "slice clock must advance by milliseconds across sleep: t1={t1}, t2={t2}"
+        );
+    }
 }
