@@ -6,10 +6,46 @@
     reason = "wasm32 JsFuture and JsValue interop futures are single-threaded"
 )]
 
-use js_sys::{JSON, Promise, Reflect};
-use smellfish_core::model::{RdkitInspectResponse, parse_rdkit_inspect_json};
+use std::cell::RefCell;
+
+use js_sys::{JSON, Promise, Reflect, Uint8Array};
+use smellfish_core::model::{NpScore, RdkitInspectResponse, parse_rdkit_inspect_json};
+use smellfish_core::np_score::NpModel;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
+
+thread_local! {
+    static NP_MODEL: RefCell<Option<NpModel>> = const { RefCell::new(None) };
+}
+
+/// Ensures the pure-Rust Ertl [`NpModel`] is parsed from the preloaded `np_model.bin` buffer.
+pub(crate) async fn ensure_np_model() {
+    if NP_MODEL.with(|cell| cell.borrow().is_some()) {
+        return;
+    }
+    let Ok(val) = bridge_call_arg("getNpModelBytes", None).await else {
+        return;
+    };
+    if val.is_null() || val.is_undefined() {
+        return;
+    }
+    if let Ok(arr) = val.dyn_into::<Uint8Array>()
+        && let Ok(model) = NpModel::from_bytes(&arr.to_vec())
+    {
+        NP_MODEL.with(|cell| {
+            *cell.borrow_mut() = Some(model);
+        });
+    }
+}
+
+/// Scores a SMILES string using the pure-Rust unfolded count-weighted Morgan model.
+pub(crate) fn score_smiles_rust(smiles: &str) -> Option<NpScore> {
+    NP_MODEL.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .and_then(|model| model.score_smiles(smiles).ok())
+    })
+}
 
 /// Read a [`web_sys::Blob`] as text via the File API.
 ///
@@ -33,7 +69,7 @@ pub(crate) async fn read_file_text(file: &web_sys::Blob) -> Result<String, Strin
 ///
 /// Returns an error if the bridge call fails or the JSON response cannot be deserialized.
 pub(crate) async fn inspect_smiles(smiles: &str) -> Result<RdkitInspectResponse, String> {
-    let value = bridge_call("inspect", smiles).await?;
+    let value = bridge_call_arg("inspect", Some(smiles)).await?;
     let text = JSON::stringify(&value)
         .ok()
         .and_then(|val| val.as_string())
@@ -41,7 +77,7 @@ pub(crate) async fn inspect_smiles(smiles: &str) -> Result<RdkitInspectResponse,
     parse_rdkit_inspect_json(&text).map_err(|err| err.to_string())
 }
 
-async fn bridge_call(method: &str, smiles: &str) -> Result<JsValue, String> {
+async fn bridge_call_arg(method: &str, arg: Option<&str>) -> Result<JsValue, String> {
     let window = web_sys::window().ok_or_else(|| "window is unavailable".to_string())?;
     let window_value = JsValue::from(window);
     let bridge = Reflect::get(&window_value, &JsValue::from_str("__smilesRdkit"))
@@ -63,8 +99,11 @@ async fn bridge_call(method: &str, smiles: &str) -> Result<JsValue, String> {
         .dyn_into::<js_sys::Function>()
         .map_err(|_| format!("rdkit.js method '{method}' is not callable"))?;
 
-    let result = function
-        .call1(&bridge, &JsValue::from_str(smiles))
+    let result = arg
+        .map_or_else(
+            || function.call0(&bridge),
+            |smiles| function.call1(&bridge, &JsValue::from_str(smiles)),
+        )
         .map_err(|err| format!("rdkit.js {method} call failed: {err:?}"))?;
 
     match result.dyn_into::<Promise>() {

@@ -100,4 +100,4 @@ Canonical domain and system terms shared across crate APIs, CLI help, and UI cop
   | `LipidFamily`     | Top-level LIPID MAPS structural category (`FA`, `GL`, `GP`, `SP`, `ST`, `PR`, `SL`, `PK`) |
   | `PrecursorStats`  | Bounded streaming summary of precursor mass errors and sampled scatter points             |
   | `CalibrationModel` | MS2 fragment mass-error correction mode (`None`, `OrbitrapPPM`, `TOFDa`) parameterized by `ShrinkageLambda` |
-  | `EvidenceInputs`  | Orthogonal descriptor, motif, and SPARQL signals combined into a `smellfish-core` `VerdictCategory` |
+  | `EvidenceInputs`  | Orthogonal descriptor, motif, stereoisomer-mismatch, and SPARQL signals combined into a `smellfish-core` `VerdictCategory` |

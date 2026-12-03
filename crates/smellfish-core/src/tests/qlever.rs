@@ -13,7 +13,8 @@ const LOTUS_BINDINGS: &str = r#"{
       {
         "inchikey": {"value": "RYYVLZVUVIJVGH-UHFFFAOYSA-N"},
         "related_item": {"value": "http://www.wikidata.org/entity/Q60235"},
-        "source_taxon": {"value": "Coffea arabica"}
+        "source_taxon": {"value": "Coffea arabica"},
+        "matched_inchikey": {"value": "RYYVLZVUVIJVGH-UHFFFAOYSA-N"}
       },
       {
         "inchikey": {"value": "RYYVLZVUVIJVGH-UHFFFAOYSA-N"},
@@ -71,6 +72,11 @@ fn enrich_sources_parses_wdqs_and_pubchem_hits() {
         assert!(summary.compounds.contains("Q999999"));
         assert!(summary.compounds_with_taxa.contains("Q60235"));
         assert!(!summary.compounds_with_taxa.contains("Q999999"));
+        assert!(
+            summary
+                .matched_inchikeys
+                .contains("RYYVLZVUVIJVGH-UHFFFAOYSA-N")
+        );
     }
 
     let pubchem = outcome.enrichment.pubchem.get("RYYVLZVUVIJVGH");

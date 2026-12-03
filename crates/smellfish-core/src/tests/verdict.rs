@@ -94,6 +94,14 @@ fn classifies_unloaded_synthetic_and_lotus_verdicts() {
             VerdictCategory::Fishy,
         ),
         (
+            ev(-2.0, true, false, 0, counts(0, 0, 0, 0, 0, 0)),
+            VerdictCategory::Caution,
+        ),
+        (
+            ev(-2.5, true, true, 0, counts(0, 0, 0, 0, 0, 0)),
+            VerdictCategory::Caution,
+        ),
+        (
             ev(2.5, false, false, 0, counts(0, 0, 0, 0, 3, 0)),
             VerdictCategory::Caution,
         ),
@@ -221,6 +229,18 @@ fn row_verdict_routes_errors_and_database_evidence() {
     let strong = row_verdict(&err_row);
     assert_eq!(strong.category, VerdictCategory::Likely);
     assert!(strong.message.contains("LOTUS + strong NP evidence"));
+
+    err_row.np_score = Some(NpScore {
+        score: -2.5,
+        confidence: 0.9,
+    });
+    let contaminant = row_verdict(&err_row);
+    assert_eq!(contaminant.category, VerdictCategory::Caution);
+    assert!(
+        contaminant.message.contains("contaminant review"),
+        "expected contaminant review message, got: {}",
+        contaminant.message
+    );
 }
 
 #[test]

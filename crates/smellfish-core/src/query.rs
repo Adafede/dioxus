@@ -26,16 +26,24 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
             "\n      UNION\n      {\n        # Native QLever compressed dictionary prefix lookup\n        ?related_item wdt:P235 ?prefix_inchikey .\n        FILTER(STRSTARTS(?prefix_inchikey, ?connectivity))\n      }"
         }
     };
-    let (branch_open, branch_close) = match dialect {
-        LotusDialect::Wdqs => ("", ""),
-        LotusDialect::Qlever => ("      {\n", "\n      }"),
+    let (branch_open, branch_close, matched_bind) = match dialect {
+        LotusDialect::Wdqs => (
+            "",
+            "",
+            "        BIND(?related_inchikey AS ?matched_inchikey)",
+        ),
+        LotusDialect::Qlever => (
+            "      {\n",
+            "\n      }",
+            "      BIND(COALESCE(?related_inchikey, ?prefix_inchikey) AS ?matched_inchikey)",
+        ),
     };
     format!(
         r#"PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {{
+SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {{
   {{
-    SELECT DISTINCT ?inchikey ?connectivity ?related_item WHERE {{
+    SELECT DISTINCT ?inchikey ?connectivity ?related_item ?matched_inchikey WHERE {{
       VALUES ?inchikey {{ {values} }}
       BIND(SUBSTR(?inchikey, 1, 14) AS ?connectivity)
 {branch_open}        ?item wdt:P235 ?inchikey .
@@ -47,6 +55,7 @@ SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {{
         }}
         FILTER(((?item = ?related_item) || (BOUND(?is_tautomer))) || (STRSTARTS(?related_inchikey, ?connectivity)))
 {branch_close}{prefix_union}
+{matched_bind}
     }}
   }}
   OPTIONAL {{ ?related_item (wdt:P703/wdt:P225) ?source_taxon . }}
@@ -54,7 +63,7 @@ SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {{
     )
 }
 
-/// Builds the `PubChem` `QLever` query for a chunk of `InChIKey` values.
+/// Builds the `PubChem` `QLever` query for a chunk of `InChIKey` values (exact CID + stereoisomers).
 #[must_use]
 pub(crate) fn build_pubchem_sparql(chunk: &[String]) -> String {
     let values = format_sparql_values(chunk);
@@ -77,11 +86,6 @@ SELECT DISTINCT ?inchikey ?related_cid WHERE {{
   {{
     ?compound cheminf:CHEMINF_000461 ?stereoisomer .
     ?stereoisomer dcterms:identifier ?related_cid .
-  }}
-  UNION
-  {{
-    ?compound cheminf:CHEMINF_000462 ?same_conn .
-    ?same_conn dcterms:identifier ?related_cid .
   }}
 }}
 "

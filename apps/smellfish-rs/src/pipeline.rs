@@ -5,7 +5,7 @@
 //! `smellfish_core` while guarding signals against concurrent import races.
 
 use crate::app::browser::ImportSignals;
-use crate::rdkit::{inspect_smiles, read_file_text};
+use crate::rdkit::{ensure_np_model, inspect_smiles, read_file_text, score_smiles_rust};
 use dioxus::prelude::{Signal, WritableExt, spawn};
 use lotus_search::reqwest_client::ReqwestClient;
 use smellfish_core::csv::parse_csv_rows;
@@ -71,6 +71,7 @@ async fn run_import(
     let total = raw_rows.len();
 
     set_status_if_current(status, generation, expected_gen, "Loading RDKit module…");
+    ensure_np_model().await;
     let mut inspections = Vec::with_capacity(total);
     for (idx, raw) in raw_rows.into_iter().enumerate() {
         if !generation.is_current(expected_gen) {
@@ -83,7 +84,14 @@ async fn run_import(
             expected_gen,
             &format!("Inspecting structure {current}/{total}…"),
         );
-        let outcome = inspect_smiles(&raw.smiles).await;
+        let mut outcome = inspect_smiles(&raw.smiles).await;
+        if let Ok(ref mut inspect) = outcome
+            && inspect.error.is_none()
+            && let Some(np) = score_smiles_rust(&raw.smiles)
+        {
+            inspect.np_score = Some(np.score);
+            inspect.np_confidence = Some(np.confidence);
+        }
         if !generation.is_current(expected_gen) {
             return Err("cancelled".to_string());
         }

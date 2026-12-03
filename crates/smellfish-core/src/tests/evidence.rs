@@ -63,6 +63,7 @@ fn real_ertl_score_notes_stereocenters_and_ring_family() {
         }),
         dataset_context: &ctx,
         lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
     });
     assert_eq!(assessment.np_label, "strong natural product");
     assert_eq!(assessment.ring_family, RingFamily::Steroid);
@@ -89,6 +90,7 @@ fn model_unavailable_and_dataset_common_motif_notes() {
         np_score: None,
         dataset_context: &ctx,
         lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
     });
     assert_eq!(assessment.np_label, "unavailable");
     assert!(
@@ -123,6 +125,7 @@ fn motif_balance_and_context_detection() {
         }),
         dataset_context: &ctx,
         lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
     });
     assert_eq!(empty.motif_context, MotifContext::NoneDetected);
     assert!(!empty.motif_context.is_detected());
@@ -142,6 +145,7 @@ fn motif_balance_and_context_detection() {
         }),
         dataset_context: &ctx,
         lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
     });
     assert!(assessment.motif_context.is_detected());
     assert!(
@@ -215,6 +219,7 @@ fn motif_context_handles_mixed_kingdom_and_synthetic_majority() {
         np_score: None,
         dataset_context: &ctx,
         lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
     });
     assert_eq!(
         kingdom_dominant.motif_context,
@@ -232,6 +237,7 @@ fn motif_context_handles_mixed_kingdom_and_synthetic_majority() {
         np_score: None,
         dataset_context: &ctx,
         lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
     });
     assert_eq!(
         synthetic_dominant.motif_context,
@@ -280,6 +286,7 @@ fn ertl_functional_group_labels_classify_np_cores_decorations_and_synthetic_ring
         }),
         dataset_context: &ctx,
         lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
     });
     assert_eq!(ertl_np.motif_context, MotifContext::ErtlCoreWithSupport);
 
@@ -292,4 +299,22 @@ fn ertl_functional_group_labels_classify_np_cores_decorations_and_synthetic_ring
         "synthetic [Nar] must not increment np_core"
     );
     assert_eq!(counts.synthetic, 2);
+
+    let stereo_mismatch = assess_np_evidence(&EvidenceInputs {
+        descriptors: &desc,
+        motif_hits: &[],
+        stereo_tags: &[],
+        np_score: None,
+        dataset_context: &ctx,
+        lotus_scaffolds: &[],
+        lotus_stereo_mismatch: true,
+    });
+    assert!(
+        stereo_mismatch
+            .evidence_notes
+            .iter()
+            .any(|n| n.contains("connectivity-only (14-char InChIKey)")),
+        "missing stereoisomer mismatch note: {:?}",
+        stereo_mismatch.evidence_notes
+    );
 }
