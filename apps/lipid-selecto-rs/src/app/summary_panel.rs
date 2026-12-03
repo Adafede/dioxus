@@ -141,11 +141,11 @@ fn download_buttons(
     status: Signal<String>,
 ) -> Element {
     let label = match input_format {
-        LipidFormat::Mgf => "Download Filtered Lipids",
-        LipidFormat::Smiles => "Download SMILES",
+        LipidFormat::Mgf => "Download Filtered MGF (.mgf)",
+        LipidFormat::Smiles => "Download Annotated SMILES (.smi TSV)",
     };
     rsx! {
-        div { style: StyleBuilder::new().display("flex").gap("0.5rem").property("margin-top", "0.75rem").build(),
+        div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").align_items("center").gap("0.65rem").property("margin-top", "0.75rem").build(),
             button {
                 r#type: "button",
                 style: StyleBuilder::new().border("1px solid #cbd5e1").border_radius("8px").property("background", "#f8fafc").color("#334155").font_size("0.85rem").font_weight("600").padding("0.45rem 0.8rem").cursor("pointer").build(),
@@ -157,6 +157,12 @@ fn download_buttons(
                     }
                 },
                 "{label}"
+            }
+            if input_format == LipidFormat::Smiles {
+                span {
+                    style: StyleBuilder::new().font_size("0.78rem").color("#64748b").build(),
+                    "5-column TSV (`lipids.smi`): SMILES, Title, CATEGORY, MAIN_CLASS, -"
+                }
             }
         }
     }

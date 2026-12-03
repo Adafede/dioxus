@@ -124,8 +124,10 @@ fallback headers when SMILES is absent.
 ### SMILES List
 
 Reads one SMILES entry per line (supporting tab/whitespace-delimited labels) and
-outputs matching entries as 5-column tab-separated records
-(`SMILES\tTitle\tCATEGORY\tMAIN_CLASS\t-`).
+exports matching entries to `lipids.smi` (compatible with `.tsv` / `.smi` tools)
+as a headerless 5-column tab-separated table:
+`SMILES\tTitle\tCATEGORY\tMAIN_CLASS\t-` (where `-` is a placeholder fifth
+column).
 
 ## Example Dataset
 

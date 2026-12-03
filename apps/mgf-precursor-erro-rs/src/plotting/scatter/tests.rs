@@ -112,6 +112,36 @@ fn render_absolute_mass_bias_svg_valid_points_returns_ok() {
 }
 
 #[test]
+fn render_absolute_mass_bias_plot_counts_clamped_outliers() -> Result<(), crate::errors::PlotError>
+{
+    let within = vec![sample_point(0.001, 2.0), sample_point(-0.002, -4.0)];
+    let ok_render = render_absolute_mass_bias_plot("within", &within, ErrorUnit::Ppm, &[1.0, 5.0])?;
+    assert_eq!(
+        ok_render.out_of_range_count, 0,
+        "in-range points must report 0 outliers"
+    );
+
+    let with_outliers = vec![
+        sample_point(0.001, 2.0),
+        sample_point(0.020, 15.0),
+        sample_point(-0.015, -12.5),
+    ];
+    let ppm_render =
+        render_absolute_mass_bias_plot("outliers", &with_outliers, ErrorUnit::Ppm, &[1.0, 10.0])?;
+    assert_eq!(
+        ppm_render.out_of_range_count, 2,
+        "points exceeding ±10 ppm must be counted as clamped outliers"
+    );
+    let mda_render =
+        render_absolute_mass_bias_plot("outliers", &with_outliers, ErrorUnit::Mda, &[1.0, 5.0])?;
+    assert_eq!(
+        mda_render.out_of_range_count, 2,
+        "points exceeding ±5 mDa must be counted as clamped outliers"
+    );
+    Ok(())
+}
+
+#[test]
 fn plotting_data_helpers_downsample_format_and_stay_monotonic() {
     use super::super::data::{
         build_ecdf_points, display_error_value_for_point, fallback_y_limit_for_unit,

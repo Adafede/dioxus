@@ -108,28 +108,28 @@ pub fn ResultsPanel(
 
             div {
                 EcdfPlot {
-                    title: "Absolute precursor-error cumulative distribution (mDa)",
-                    subtitle: "Cumulative fraction below each tolerance cutoff, shown on a log10 scale",
+                    title: "Observed MS1 precursor-error cumulative distribution (mDa)",
+                    subtitle: "Cumulative fraction of observed MS1 errors below each tolerance cutoff (log10 scale)",
                     metrics,
                     diagnostics,
                     unit: ErrorUnit::Mda,
                 }
                 EcdfPlot {
-                    title: "Relative precursor-error cumulative distribution (ppm)",
-                    subtitle: "Cumulative fraction below each ppm tolerance cutoff, shown on a log10 scale",
+                    title: "Observed MS1 precursor-error cumulative distribution (ppm)",
+                    subtitle: "Cumulative fraction of observed MS1 errors below each ppm tolerance cutoff (log10 scale)",
                     metrics,
                     diagnostics,
                     unit: ErrorUnit::Ppm,
                 }
                 AbsoluteMassBiasPlot {
-                    title: "Signed error vs. precursor 𝑚/𝑧 (mDa)",
-                    subtitle: "Signed error at each precursor 𝑚/𝑧, centered on zero and shown with a symmetric y-axis",
+                    title: "Observed MS1 signed error vs. precursor 𝑚/𝑧 (mDa)",
+                    subtitle: "Signed MS1 precursor error centered on zero (symmetric y-axis)",
                     metrics,
                     unit: ErrorUnit::Mda,
                 }
                 AbsoluteMassBiasPlot {
-                    title: "Signed relative error vs. precursor 𝑚/𝑧 (ppm)",
-                    subtitle: "Signed relative error at each precursor 𝑚/𝑧, centered on zero and shown with a symmetric y-axis",
+                    title: "Observed MS1 signed relative error vs. precursor 𝑚/𝑧 (ppm)",
+                    subtitle: "Signed MS1 precursor relative error centered on zero (symmetric y-axis)",
                     metrics,
                     unit: ErrorUnit::Ppm,
                 }
