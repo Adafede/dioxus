@@ -198,16 +198,22 @@ const rdkitReady = (async () => {
     MOTIF_LIBRARY: [],
     ERTL_SUBSTITUENTS: [],
   };
+  let skippedMotifs = 0;
+  let skippedSubstituents = 0;
   function compilePattern(pattern, kind) {
     try {
       const qmol = RDKit.get_qmol(pattern.smarts);
       if (!qmol) {
         console.warn(`Skipping invalid ${kind} pattern:`, pattern.label || pattern.smarts);
+        if (kind === "motif") skippedMotifs++;
+        else if (kind === "substituent") skippedSubstituents++;
         return null;
       }
       return { ...pattern, qmol };
     } catch (error) {
       console.warn(`Skipping invalid ${kind} pattern:`, pattern.label || pattern.smarts, error);
+      if (kind === "motif") skippedMotifs++;
+      else if (kind === "substituent") skippedSubstituents++;
       return null;
     }
   }
@@ -297,6 +303,16 @@ const rdkitReady = (async () => {
   }
 
   return {
+    diagnostics() {
+      return {
+        motifCount: compiledMotifs.length,
+        skippedMotifs,
+        substituentCount: compiledSubstituents.length,
+        skippedSubstituents,
+        lotusScaffoldCount: lotusScaffoldQueries.length,
+        modelLoaded: Boolean(npModelKeys && npModelScores && npModelKeys.length > 0),
+      };
+    },
     inspect(smiles) {
       return withMol(smiles, (mol) => {
         const canonicalsmiles = mol.get_smiles(CANONICAL_SMILES_OPTS);
@@ -521,5 +537,9 @@ window.__smilesRdkit = {
   async inspect(smiles) {
     const bridge = await rdkitReady;
     return bridge.inspect(smiles);
+  },
+  async diagnostics() {
+    const bridge = await rdkitReady;
+    return bridge.diagnostics();
   },
 };
