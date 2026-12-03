@@ -305,9 +305,9 @@ dependencies = [
 
 [[package]]
 name = "chematic"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3984b40375959d8baf0c5bfb35ee7a7769a82a731a0bd21e07892cc3fe1911b"
+checksum = "9bd05dff80caa216c3122dd5a3b936e9f47f726ffcff91d768110cf78f785cf4"
 dependencies = [
  "chematic-chem",
  "chematic-core",
@@ -320,9 +320,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-chem"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5483ebb1b636bcf0e4f6b08751fb762c2200a5d5256c3af12d10ad8c5c14bc00"
+checksum = "20feb8fd14f546edc04cd0f99e965c6da304a99acd6118abb28b583f2dee0164"
 dependencies = [
  "chematic-cip",
  "chematic-core",
@@ -337,25 +337,27 @@ dependencies = [
 
 [[package]]
 name = "chematic-cip"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "611b0e5f57bf53e5f4e8796b582353b95d9460916653254b25056197908391fe"
+checksum = "dea5e9607a570e2f0924715737e711ecf596eb0b43897095604235e4242f47c9"
 dependencies = [
  "chematic-core",
  "chematic-perception",
+ "rustc-hash 2.1.3",
+ "smallvec",
 ]
 
 [[package]]
 name = "chematic-core"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cdcdc94f7d539f9b127c016ddb142e6a67c07d95f5058b3db96d4f165bdd1dd"
+checksum = "a3c577cca495adaa61691592128c7b05bf935848e3f069821a71c6e97d38084a"
 
 [[package]]
 name = "chematic-depict"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2fee69a268a3e9ceaec85c53afc7f756b701b8ebcb87ec68abac1c88a3dd605f"
+checksum = "ef7ba0395b2a0f316cb3ae6044846ea5248f9a6a927ad93aa60e3af3db516b55"
 dependencies = [
  "chematic-core",
  "chematic-perception",
@@ -369,9 +371,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-fp"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdd8eafabb682f85a23e7c2121916ef403742cb1df2e006af6a24a8d24c3cc1e"
+checksum = "3b739984012c2f6a67d1e8d3727d1a31ab3476870c41e085aefbc4eb7dcfe63b"
 dependencies = [
  "chematic-cip",
  "chematic-core",
@@ -386,9 +388,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-iupac"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ba500bc087fa1636adacab8f785bb7db73837aac83aa71f32251c907e9b6a2b"
+checksum = "292cf6e69b5a57925f8bd7f1fd26ba8e46af4ae475982aa30ca14c37b432347f"
 dependencies = [
  "chematic-core",
  "chematic-perception",
@@ -396,9 +398,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-perception"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "052826cbf888fabe3248cfda4742bbdc3c0f0abb0cc13bdac574c5eebbbea592"
+checksum = "763ba8d77782a07c80d8d5712f29ff9663f90cd51af485ae2982a43978141c6c"
 dependencies = [
  "chematic-core",
  "rustc-hash 2.1.3",
@@ -407,9 +409,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-rxn"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad57d060bb4523bf11fd36611e8324ec67f9d21716850b00aa24a86d14e7c0dc"
+checksum = "8915706bb4b28e7275e779e6063fb373a6511002eaea583f1b951e24082b9527"
 dependencies = [
  "chematic-core",
  "chematic-perception",
@@ -422,9 +424,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-smarts"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fa22d56b9988bfc097468a3f0761ab5e4a86b3dcb771889a5f93d8ed3744229"
+checksum = "4b67b0a1e248221660a6447320bb08c2d8cba86f1e09312d563c935a5a88d7af"
 dependencies = [
  "chematic-core",
  "chematic-perception",
@@ -434,9 +436,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-smiles"
-version = "1.2.1"
+version = "1.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ce54b7b51dd64b072d2608e5bfbe21ae67ffc1c822fde21855198ecb116d348"
+checksum = "e4d4341e7a6ddf54b700cfdd4233b865b0cfe749e09607fb03568671d74236dc"
 dependencies = [
  "chematic-core",
  "chematic-perception",
