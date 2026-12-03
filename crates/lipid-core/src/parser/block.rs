@@ -12,8 +12,10 @@ use mgf::parse_leading_float;
 
 use crate::bitset::ClassMatchSet;
 use crate::chemical_class::ChemicalClass;
+use crate::chemical_class::lmsd::lmsd_smarts_set;
+use crate::chemical_class::prefilter::MoleculeSummary;
 use crate::family::LipidFamily;
-use crate::lipids::classify::{classify_acyclic_molecule, classify_formula_map, is_acyclic};
+use crate::lipids::classify::{classify_acyclic_molecule_with_summary, classify_formula_map};
 use crate::lipids::types::LipidClassification;
 
 /// One `BEGIN IONS ... END IONS` MGF spectrum or SMILES row.
@@ -147,22 +149,39 @@ impl SpectrumBlock {
 
         if let Some(molecule) = mol_opt {
             self.exact_mass = chem::exact_mass(&molecule);
-            if is_acyclic(&molecule) {
-                smiles_classification =
-                    classify_acyclic_molecule(&molecule).map(|family| LipidClassification {
+            let summary = MoleculeSummary::from_molecule(&molecule);
+            if summary.is_acyclic() {
+                smiles_classification = classify_acyclic_molecule_with_summary(&molecule, &summary)
+                    .map(|family| LipidClassification {
                         family,
                         derived_from_smiles: true,
                     });
             }
-            for class in classes {
-                if class.matches(&molecule) {
-                    if smiles_classification.is_none() {
-                        smiles_classification = Some(LipidClassification {
-                            family: class.family,
-                            derived_from_smiles: true,
-                        });
+            if std::ptr::eq(classes, crate::lmsd_classes())
+                && let Some(smarts_set) = lmsd_smarts_set()
+            {
+                smarts_set.for_each_match(&molecule, |idx| {
+                    if let Some(class) = classes.get(idx) {
+                        if smiles_classification.is_none() {
+                            smiles_classification = Some(LipidClassification {
+                                family: class.family,
+                                derived_from_smiles: true,
+                            });
+                        }
+                        matches.insert(class.index);
                     }
-                    matches.insert(class.index);
+                });
+            } else {
+                for class in classes {
+                    if class.matches_with_summary(&molecule, &summary) {
+                        if smiles_classification.is_none() {
+                            smiles_classification = Some(LipidClassification {
+                                family: class.family,
+                                derived_from_smiles: true,
+                            });
+                        }
+                        matches.insert(class.index);
+                    }
                 }
             }
             if !matches.is_empty() {

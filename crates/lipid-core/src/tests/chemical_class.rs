@@ -136,3 +136,54 @@ fn lmsd_classes_match_all_eight_lipid_families() {
         );
     }
 }
+
+#[test]
+fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids() {
+    use crate::bitset::ClassMatchSet;
+    use crate::chemical_class::lmsd::lmsd_smarts_set;
+    use crate::chemical_class::prefilter::MoleculeSummary;
+    use crate::lipids::classify::is_acyclic;
+
+    let classes = lmsd_classes();
+    let smarts_set = lmsd_smarts_set().expect("all 86 LMSD SMARTS must compile into SmartsSet");
+    let examples = crate::example_smiles();
+    assert_eq!(examples.len(), 204, "expected 204 example lipids");
+
+    for line in examples {
+        let smiles = line.split('\t').next().unwrap_or(&line).trim();
+        let mol = parse_smiles_safe(smiles).expect("valid example SMILES");
+        let summary = MoleculeSummary::from_molecule(&mol);
+        assert_eq!(
+            summary.is_acyclic(),
+            is_acyclic(&mol),
+            "cyclomatic acyclic parity failed for {smiles}"
+        );
+
+        let mut expected = ClassMatchSet::empty();
+        let mut prefiltered = ClassMatchSet::empty();
+        for class in classes {
+            let raw = class.raw_matches(&mol);
+            let fast = class.matches_with_summary(&mol, &summary);
+            assert_eq!(
+                fast, raw,
+                "QueryPrefilter mismatch for {smiles} on class {}",
+                class.name
+            );
+            if raw {
+                expected.insert(class.index);
+            }
+            if fast {
+                prefiltered.insert(class.index);
+            }
+        }
+        assert_eq!(prefiltered, expected);
+
+        let mut batched = ClassMatchSet::empty();
+        for idx in smarts_set.matching_indices(&mol) {
+            if let Some(class) = classes.get(idx) {
+                batched.insert(class.index);
+            }
+        }
+        assert_eq!(batched, expected, "SmartsSet parity mismatch for {smiles}");
+    }
+}
