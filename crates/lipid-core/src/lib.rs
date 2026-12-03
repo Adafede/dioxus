@@ -59,8 +59,6 @@ pub use parser::block::SpectrumBlock;
 pub use parser::extractor::BlockExtractor;
 
 #[cfg(test)]
-#[expect(clippy::unwrap_used)]
-#[expect(clippy::expect_used)]
 #[expect(
     clippy::indexing_slicing,
     reason = "tests index fixtures of asserted lengths"

@@ -107,7 +107,8 @@ fn example_smiles_and_asset_file_parse_classify_and_depict() {
 }
 
 #[test]
-fn formula_only_mgf_blocks_classify_compute_mass_and_filter() {
+fn formula_only_mgf_blocks_classify_compute_mass_and_filter()
+-> Result<(), Box<dyn std::error::Error>> {
     let mgf = "\
 BEGIN IONS
 TITLE=fa_only
@@ -135,7 +136,10 @@ END IONS
         (1, "Other Glycerolipids [GL00]"),
         (2, "Other Glycerophospholipids [GP00]"),
     ] {
-        let cls = classes.iter().find(|c| c.name == name).unwrap();
+        let cls = classes
+            .iter()
+            .find(|c| c.name == name)
+            .ok_or_else(|| format!("missing class {name}"))?;
         assert!(
             blocks[idx].class_matches().contains(cls.index),
             "missing {name}"
@@ -152,6 +156,7 @@ END IONS
             && filtered.contains("TITLE=gl_only")
             && filtered.contains("TITLE=gp_only")
     );
+    Ok(())
 }
 
 #[test]

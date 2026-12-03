@@ -91,19 +91,51 @@ pub struct DocumentHeadProps {
 /// and optional `WebMCP` / JSON-LD descriptors once after the first render.
 #[component]
 pub fn DocumentHead(props: DocumentHeadProps) -> Element {
-    let lang = props.lang.trim().to_string();
+    let DocumentHeadProps {
+        title,
+        lang,
+        description,
+        og_type,
+        og_url,
+        theme_colors,
+        scripts,
+        inline_script,
+        webmcp,
+        og_site_name,
+        canonical,
+    } = props;
+    let lang = lang.trim().to_string();
 
     use_hook(move || {
         let doc = document();
-        doc.set_title(props.title.clone());
+        doc.set_title(title.clone());
         sync_document_lang(&lang);
-        inject_meta_tags(&*doc, &props);
-        inject_theme_meta(&*doc, props.theme_colors);
-        inject_scripts(&*doc, &props.scripts, props.inline_script.as_deref());
-        inject_structured_data(&*doc, props.webmcp);
+        inject_meta_tags(
+            &*doc,
+            MetaTags {
+                title,
+                description,
+                og_type,
+                og_url,
+                og_site_name,
+                canonical,
+            },
+        );
+        inject_theme_meta(&*doc, theme_colors);
+        inject_scripts(&*doc, scripts, inline_script);
+        inject_structured_data(&*doc, webmcp);
     });
 
     VNode::empty()
+}
+
+struct MetaTags {
+    title: String,
+    description: Option<String>,
+    og_type: Option<String>,
+    og_url: Option<String>,
+    og_site_name: Option<String>,
+    canonical: Option<String>,
 }
 
 fn create_meta(doc: &dyn Document, attr: &'static str, key: &str, content: String) {
@@ -114,27 +146,24 @@ fn create_meta(doc: &dyn Document, attr: &'static str, key: &str, content: Strin
     );
 }
 
-fn inject_meta_tags(doc: &dyn Document, props: &DocumentHeadProps) {
-    let og_type = props
-        .og_type
-        .clone()
-        .unwrap_or_else(|| "website".to_string());
-    if let Some(desc) = &props.description {
+fn inject_meta_tags(doc: &dyn Document, meta: MetaTags) {
+    let og_type = meta.og_type.unwrap_or_else(|| "website".to_string());
+    if let Some(desc) = meta.description {
         create_meta(doc, "name", "description", desc.clone());
-        create_meta(doc, "property", "og:description", desc.clone());
+        create_meta(doc, "property", "og:description", desc);
     }
     create_meta(doc, "property", "og:type", og_type);
-    create_meta(doc, "property", "og:title", props.title.clone());
-    if let Some(site_name) = &props.og_site_name {
-        create_meta(doc, "property", "og:site_name", site_name.clone());
+    create_meta(doc, "property", "og:title", meta.title);
+    if let Some(site_name) = meta.og_site_name {
+        create_meta(doc, "property", "og:site_name", site_name);
     }
-    if let Some(url) = &props.og_url {
-        create_meta(doc, "property", "og:url", url.clone());
+    if let Some(url) = meta.og_url {
+        create_meta(doc, "property", "og:url", url);
     }
-    if let Some(url) = &props.canonical {
+    if let Some(url) = meta.canonical {
         doc.create_head_element(
             "link",
-            &[("rel", "canonical".to_string()), ("href", url.clone())],
+            &[("rel", "canonical".to_string()), ("href", url)],
             None,
         );
     }
@@ -167,19 +196,19 @@ fn inject_theme_meta(doc: &dyn Document, theme_colors: Option<(&'static str, &'s
     );
 }
 
-fn script_attributes(script: &ExternalScript) -> Vec<(&'static str, String)> {
+fn script_attributes(script: ExternalScript) -> Vec<(&'static str, String)> {
     let mut attrs = vec![
-        ("src", script.src.clone()),
+        ("src", script.src),
         ("async", String::new()),
         ("crossorigin", "anonymous".to_string()),
     ];
-    if let Some(integrity) = &script.integrity {
-        attrs.push(("integrity", integrity.clone()));
+    if let Some(integrity) = script.integrity {
+        attrs.push(("integrity", integrity));
     }
     attrs
 }
 
-fn inject_scripts(doc: &dyn Document, scripts: &[ExternalScript], inline_script: Option<&str>) {
+fn inject_scripts(doc: &dyn Document, scripts: Vec<ExternalScript>, inline_script: Option<String>) {
     for script in scripts {
         doc.create_head_element("script", &script_attributes(script), None);
     }
@@ -256,7 +285,7 @@ mod tests {
     fn script_attributes_includes_sri_when_present() {
         let local = ExternalScript::new("motif-library.js");
         assert_eq!(
-            script_attributes(&local),
+            script_attributes(local),
             vec![
                 ("src", "motif-library.js".to_string()),
                 ("async", String::new()),
@@ -266,7 +295,7 @@ mod tests {
 
         let pinned = ExternalScript::with_integrity("https://example.org/app.js", "sha384-abc");
         assert_eq!(
-            script_attributes(&pinned),
+            script_attributes(pinned),
             vec![
                 ("src", "https://example.org/app.js".to_string()),
                 ("async", String::new()),

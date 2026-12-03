@@ -17,7 +17,8 @@ use crate::adduct::{
 };
 
 #[test]
-fn const_adduct_term_masses_match_molecular_formulas_exactly() {
+fn const_adduct_term_masses_match_molecular_formulas_exactly()
+-> Result<(), Box<dyn std::error::Error>> {
     for (token, formula) in [
         ("FA", "CH2O2"),
         ("HCOO", "CHO2"),
@@ -36,12 +37,12 @@ fn const_adduct_term_masses_match_molecular_formulas_exactly() {
         ("CO2", "CO2"),
         ("O", "O"),
     ] {
-        let actual = parse_adduct_term_mass(token).expect(token);
-        let expected = ChemicalFormula::<u32, i32>::from_str(formula)
-            .unwrap()
-            .isotopologue_mass();
+        let actual = parse_adduct_term_mass(token)
+            .ok_or_else(|| format!("missing term mass for {token}"))?;
+        let expected = ChemicalFormula::<u32, i32>::from_str(formula)?.isotopologue_mass();
         assert_close(actual, expected, 1e-5, token);
     }
+    Ok(())
 }
 
 #[test]
@@ -138,7 +139,7 @@ fn formate_acetate_and_acetonitrile_adducts_agree_across_notations() {
 }
 
 #[test]
-fn malformed_adducts_and_polarity_parse_as_expected() {
+fn malformed_adducts_and_polarity_parse_as_expected() -> Result<(), Box<dyn std::error::Error>> {
     for bad in [
         "",
         "M+H]+",
@@ -154,7 +155,8 @@ fn malformed_adducts_and_polarity_parse_as_expected() {
     assert!(is_supported_adduct("[M+Mg]2+"));
     assert!(is_supported_adduct("[M+ACN+H]+"));
 
-    let (multiplier, shift) = parse_adduct_mass_components("[2M+Na]+").unwrap();
+    let (multiplier, shift) =
+        parse_adduct_mass_components("[2M+Na]+").ok_or("expected valid [2M+Na]+ components")?;
     assert_close(multiplier, 2.0, 1e-12, "multiplier");
     assert_close(shift, SODIUM_MASS, 1e-12, "shift");
     assert_eq!(
@@ -172,6 +174,7 @@ fn malformed_adducts_and_polarity_parse_as_expected() {
         Some(Polarity::Negative)
     );
     assert_eq!(parse_polarity_tokens(None, Some("neutral")), None);
+    Ok(())
 }
 
 #[test]
@@ -256,7 +259,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
 }
 
 #[test]
-fn normalize_adduct_label_and_term_masses() {
+fn normalize_adduct_label_and_term_masses() -> Result<(), Box<dyn std::error::Error>> {
     for (input, expected) in [
         ("", "unknown"),
         ("   ", "unknown"),
@@ -278,31 +281,31 @@ fn normalize_adduct_label_and_term_masses() {
     }
 
     assert_close(
-        parse_adduct_term_mass("H").unwrap(),
+        parse_adduct_term_mass("H").ok_or("H term mass")?,
         HYDROGEN_MASS,
         1e-9,
         "H",
     );
     assert_close(
-        parse_adduct_term_mass("2H").unwrap(),
+        parse_adduct_term_mass("2H").ok_or("2H term mass")?,
         2.0 * HYDROGEN_MASS,
         1e-9,
         "2H",
     );
     assert_close(
-        parse_adduct_term_mass("NA").unwrap(),
+        parse_adduct_term_mass("NA").ok_or("NA term mass")?,
         SODIUM_MASS,
         1e-9,
         "NA",
     );
     assert_close(
-        parse_adduct_term_mass("K").unwrap(),
+        parse_adduct_term_mass("K").ok_or("K term mass")?,
         POTASSIUM_MASS,
         1e-9,
         "K",
     );
     assert_close(
-        parse_adduct_term_mass("NH4").unwrap(),
+        parse_adduct_term_mass("NH4").ok_or("NH4 term mass")?,
         AMMONIUM_MASS,
         1e-9,
         "NH4",
@@ -334,4 +337,5 @@ fn normalize_adduct_label_and_term_masses() {
         parse_adduct_polarity(Some("M+FA")),
         Some(Polarity::Negative)
     );
+    Ok(())
 }

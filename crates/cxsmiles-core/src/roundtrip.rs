@@ -209,7 +209,11 @@ pub(crate) fn enumerate_repeating(
     }
     let mut out = Vec::with_capacity(total);
     for n in unit.min..=unit.max {
-        out.push(canonical_smiles(&splice_repeat(scaffold, &unit.atoms, n)));
+        if n == 1 || unit.atoms.is_empty() {
+            out.push(canonical_smiles(scaffold));
+        } else {
+            out.push(canonical_smiles(&splice_repeat(scaffold, &unit.atoms, n)));
+        }
     }
     Ok(dedup_sort(out))
 }

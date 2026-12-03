@@ -123,20 +123,28 @@ fn build_pass1_row(
 
     let motif_hits = inspect.motifs.unwrap_or_default();
     for hit in &motif_hits {
-        let entry = motif_counts
-            .entry(hit.label.clone())
-            .or_insert_with(|| MotifAcc {
-                source_class: hit.source_class,
-                kingdom: hit.kingdom.clone(),
-                kingdoms: BTreeSet::new(),
-                row_indices: HashSet::new(),
-            });
-        entry.kingdoms.extend(hit.kingdoms.iter().cloned());
+        let Some(entry) = motif_counts.get_mut(&hit.label) else {
+            motif_counts.insert(
+                hit.label.clone(),
+                MotifAcc {
+                    source_class: hit.source_class,
+                    kingdom: hit.kingdom.clone(),
+                    kingdoms: hit.kingdoms.iter().cloned().collect(),
+                    row_indices: HashSet::from([index]),
+                },
+            );
+            continue;
+        };
+        for kingdom in &hit.kingdoms {
+            if !entry.kingdoms.contains(kingdom) {
+                entry.kingdoms.insert(kingdom.clone());
+            }
+        }
         entry.row_indices.insert(index);
     }
 
     let inchikey = inspect.inchikey.unwrap_or_default();
-    if InChIKey14::from_inchikey(&inchikey).is_some() {
+    if InChIKey14::from_inchikey(&inchikey).is_some() && !unique_inchikeys.contains(&inchikey) {
         unique_inchikeys.insert(inchikey.clone());
     }
     let substituents_counts =
@@ -177,8 +185,11 @@ fn build_pass1_row(
 
 /// Merges database enrichment results and completes Pass-2 evidence, checks, and verdicts.
 #[must_use]
-pub fn finalize_pass2(mut batch: PreparedBatch, enrichment: EnrichmentOutcome) -> ImportOutcome {
-    merge_enrichment(&mut batch.rows, &enrichment, &batch.connectivity_index);
+pub fn finalize_pass2(
+    mut batch: PreparedBatch,
+    mut enrichment: EnrichmentOutcome,
+) -> ImportOutcome {
+    merge_enrichment(&mut batch.rows, &mut enrichment, &batch.connectivity_index);
 
     let unique_substituents = batch
         .rows
@@ -233,39 +244,60 @@ fn build_connectivity_index(rows: &[MoleculeRow]) -> HashMap<String, Vec<usize>>
     map
 }
 
+fn apply_lotus_summary(row: &mut MoleculeRow, summary: crate::model::SourceSummary) {
+    row.lotus_stereo_mismatch = !summary.matched_inchikeys.is_empty()
+        && !row.inchikey.is_empty()
+        && !summary
+            .matched_inchikeys
+            .iter()
+            .any(|ik| ik.eq_ignore_ascii_case(&row.inchikey));
+    row.lotus_taxa = summary.taxa.into_iter().collect();
+    let with_taxa = &summary.compounds_with_taxa;
+    row.lotus_compounds = summary
+        .compounds
+        .into_iter()
+        .map(|qid| LotusCompound {
+            has_taxa: with_taxa.contains(&qid),
+            qid,
+        })
+        .collect();
+}
+
+fn apply_pubchem_summary(row: &mut MoleculeRow, summary: crate::model::SourceSummary) {
+    row.pubchem_cids = summary.cids.into_iter().collect();
+}
+
+fn apply_summary_to_indices(
+    rows: &mut [MoleculeRow],
+    rest: &[usize],
+    last_idx: usize,
+    summary: crate::model::SourceSummary,
+    apply: fn(&mut MoleculeRow, crate::model::SourceSummary),
+) {
+    for &idx in rest {
+        if let Some(row) = rows.get_mut(idx) {
+            apply(row, summary.clone());
+        }
+    }
+    if let Some(row) = rows.get_mut(last_idx) {
+        apply(row, summary);
+    }
+}
+
 fn merge_enrichment(
     rows: &mut [MoleculeRow],
-    outcome: &EnrichmentOutcome,
+    outcome: &mut EnrichmentOutcome,
     connectivity_index: &HashMap<String, Vec<usize>>,
 ) {
     for (connectivity, indices) in connectivity_index {
-        if let Some(summary) = outcome.enrichment.lotus.get(connectivity) {
-            for &idx in indices {
-                if let Some(row) = rows.get_mut(idx) {
-                    row.lotus_taxa = summary.taxa.iter().cloned().collect();
-                    row.lotus_compounds = summary
-                        .compounds
-                        .iter()
-                        .map(|qid| LotusCompound {
-                            has_taxa: summary.compounds_with_taxa.contains(qid),
-                            qid: qid.clone(),
-                        })
-                        .collect();
-                    row.lotus_stereo_mismatch = !summary.matched_inchikeys.is_empty()
-                        && !row.inchikey.is_empty()
-                        && !summary
-                            .matched_inchikeys
-                            .iter()
-                            .any(|ik| ik.eq_ignore_ascii_case(&row.inchikey));
-                }
-            }
+        let Some((&last_idx, rest)) = indices.split_last() else {
+            continue;
+        };
+        if let Some(summary) = outcome.enrichment.lotus.remove(connectivity) {
+            apply_summary_to_indices(rows, rest, last_idx, summary, apply_lotus_summary);
         }
-        if let Some(summary) = outcome.enrichment.pubchem.get(connectivity) {
-            for &idx in indices {
-                if let Some(row) = rows.get_mut(idx) {
-                    row.pubchem_cids = summary.cids.iter().cloned().collect();
-                }
-            }
+        if let Some(summary) = outcome.enrichment.pubchem.remove(connectivity) {
+            apply_summary_to_indices(rows, rest, last_idx, summary, apply_pubchem_summary);
         }
     }
 }

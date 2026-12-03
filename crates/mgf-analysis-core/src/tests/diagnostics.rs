@@ -90,7 +90,8 @@ fn sample_measurement(
 }
 
 #[test]
-fn compute_recalibration_diagnostics_pins_none_and_tof_improvement() {
+fn compute_recalibration_diagnostics_pins_none_and_tof_improvement()
+-> Result<(), Box<dyn std::error::Error>> {
     let mut metrics = PrecursorStats::default();
     metrics.record_error(sample_measurement(
         500.0,
@@ -102,7 +103,8 @@ fn compute_recalibration_diagnostics_pins_none_and_tof_improvement() {
 
     assert!(compute_recalibration_diagnostics(&metrics, CalibrationModel::None).is_none());
 
-    let diag = compute_recalibration_diagnostics(&metrics, CalibrationModel::tof(1.0)).unwrap();
+    let diag = compute_recalibration_diagnostics(&metrics, CalibrationModel::tof(1.0))
+        .ok_or("expected TOF diagnostics")?;
     assert_eq!(diag.total_count, 1);
     assert_eq!(
         diag.error_by_adduct_before.get("Protonated").map(Vec::len),
@@ -114,10 +116,11 @@ fn compute_recalibration_diagnostics_pins_none_and_tof_improvement() {
 
     let mut no_ms2 = PrecursorStats::default();
     no_ms2.record_error(sample_measurement(500.0, None, Some(500.0), Some(500.0)));
-    let diag_no_ms2 =
-        compute_recalibration_diagnostics(&no_ms2, CalibrationModel::tof(1.0)).unwrap();
+    let diag_no_ms2 = compute_recalibration_diagnostics(&no_ms2, CalibrationModel::tof(1.0))
+        .ok_or("expected diagnostics for no_ms2")?;
     assert_eq!(
         diag_no_ms2.total_count, 0,
         "spectra without MS2 precursor peak must not fabricate zero delta"
     );
+    Ok(())
 }
