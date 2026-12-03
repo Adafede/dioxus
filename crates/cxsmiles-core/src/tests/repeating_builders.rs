@@ -165,4 +165,32 @@ fn non_single_external_bonds_are_not_internal_and_ring_repeats_are_rejected() {
         build_repeating(&branched_series).expect("4-atom branched repeat series must build");
     assert_eq!(branched_res.construct, ConstructKind::Repeating);
     assert!(branched_res.coverage.is_clean());
+
+    let tfa_series = [
+        mol("OC(=O)C(F)(F)F"),
+        mol("OC(=O)C(F)(F)C(F)(F)F"),
+        mol("OC(=O)C(F)(F)C(F)(F)C(F)(F)F"),
+    ];
+    let tfa_res = build_repeating(&tfa_series).expect("TFA-capped PFAS series must build");
+    assert_eq!(tfa_res.construct, ConstructKind::Repeating);
+    assert!(tfa_res.coverage.is_clean());
+    assert!(
+        tfa_res.cx_smiles.contains(":1-3:ht|"),
+        "expected :1-3:ht bounds in {}",
+        tfa_res.cx_smiles
+    );
+
+    let oxalic_series = [
+        mol("OC(=O)C(=O)O"),
+        mol("OC(=O)CC(=O)O"),
+        mol("OC(=O)CCC(=O)O"),
+    ];
+    let oxalic_res = build_repeating(&oxalic_series).expect("n=0 diacid series must build");
+    assert_eq!(oxalic_res.construct, ConstructKind::Repeating);
+    assert!(oxalic_res.coverage.is_clean());
+    assert!(
+        oxalic_res.cx_smiles.contains(":0-2:ht|"),
+        "expected :0-2:ht bounds in {}",
+        oxalic_res.cx_smiles
+    );
 }

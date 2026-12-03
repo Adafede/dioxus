@@ -127,13 +127,59 @@ fn bond_splice_chain(
     }
 }
 
+fn splice_zero(
+    scaffold: &Molecule,
+    unit_pos: &[Option<usize>],
+    anchor_a: u32,
+    anchor_b: u32,
+) -> Molecule {
+    let mut b = MoleculeBuilder::new();
+    let mut sc: Vec<Option<AtomIdx>> = vec![None; scaffold.atom_count()];
+    for (idx, (_, atom)) in scaffold.atoms().enumerate() {
+        if pos_in_table(unit_pos, usize_to_u32(idx)).is_none()
+            && let Some(slot) = sc.get_mut(idx)
+        {
+            *slot = Some(b.add_atom(atom.clone()));
+        }
+    }
+    for (_, be) in scaffold.bonds() {
+        if let (Some(ma), Some(mc)) = (
+            sc.get(atom_usize(be.atom1)).copied().flatten(),
+            sc.get(atom_usize(be.atom2)).copied().flatten(),
+        ) {
+            let _ = b.add_bond(ma, mc, be.order);
+        }
+    }
+    let already_bonded = scaffold
+        .neighbors(AtomIdx(anchor_a))
+        .any(|(nb, _)| nb.0 == anchor_b);
+    if !already_bonded
+        && let (Some(aa), Some(ab)) = (
+            sc.get(u32_to_usize(anchor_a)).copied().flatten(),
+            sc.get(u32_to_usize(anchor_b)).copied().flatten(),
+        )
+    {
+        let _ = b.add_bond(aa, ab, BondOrder::Single);
+    }
+    b.build()
+}
+
 /// Splice `n` copies of `repeat_atoms` between its two external anchors, or chain whole-molecule repeats.
 pub(crate) fn splice_repeat(scaffold: &Molecule, repeat_atoms: &[usize], n: usize) -> Molecule {
-    if n <= 1 || repeat_atoms.is_empty() {
+    if n == 1 || repeat_atoms.is_empty() {
         return scaffold.clone();
     }
     let unit: Vec<u32> = repeat_atoms.iter().copied().map(usize_to_u32).collect();
     let unit_pos = build_unit_pos(scaffold.atom_count(), &unit);
+    if n == 0 {
+        if unit.len() >= scaffold.atom_count() {
+            return scaffold.clone();
+        }
+        let Some((anchor_a, anchor_b)) = collect_anchors(scaffold, &unit, &unit_pos) else {
+            return scaffold.clone();
+        };
+        return splice_zero(scaffold, &unit_pos, anchor_a, anchor_b);
+    }
     let unit_internal = collect_unit_bonds(scaffold, &unit_pos);
 
     if unit.len() == scaffold.atom_count() {
