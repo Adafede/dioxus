@@ -12,6 +12,7 @@ categories = ["science"]
 publish = false
 
 [dependencies]
+chematic = { workspace = true, features = ["fp", "smiles"] }
 futures = { workspace = true }
 lotus-search = { workspace = true }
 serde = { workspace = true }

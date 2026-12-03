@@ -3,6 +3,7 @@
 
 mod csv;
 mod evidence;
+mod np_score;
 mod pipeline;
 mod qlever;
 mod query;

@@ -190,6 +190,7 @@ fn bench_smellfish_and_plotting() {
                 compounds: BTreeSet::from(["Q60235".to_string()]),
                 cids: BTreeSet::new(),
                 compounds_with_taxa: BTreeSet::from(["Q60235".to_string()]),
+                ..SourceSummary::default()
             },
         );
         let outcome = finalize_pass2(

@@ -77,6 +77,7 @@ fn fixture_enrichment() -> EnrichmentOutcome {
             compounds: BTreeSet::from(["Q60235".to_string(), "Q999999".to_string()]),
             cids: BTreeSet::new(),
             compounds_with_taxa: BTreeSet::from(["Q60235".to_string()]),
+            matched_inchikeys: BTreeSet::from(["RYYVLZVUVIJVGH-DIFFERENTSA-N".to_string()]),
         },
     );
     EnrichmentOutcome {
@@ -121,6 +122,18 @@ fn pass1_and_pass2_aggregate_motifs_sanitize_svgs_and_merge_enrichment() {
                 .iter()
                 .any(|n| n.contains("shared with dataset")),
             "notes: {:?}",
+            first.evidence_notes
+        );
+        assert!(
+            first.lotus_stereo_mismatch,
+            "different stereoisomer InChIKey must flag lotus_stereo_mismatch"
+        );
+        assert!(
+            first
+                .evidence_notes
+                .iter()
+                .any(|n| n.contains("connectivity-only (14-char InChIKey)")),
+            "notes missing stereo mismatch warning: {:?}",
             first.evidence_notes
         );
     }

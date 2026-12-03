@@ -198,6 +198,7 @@ pub fn finalize_pass2(mut batch: PreparedBatch, enrichment: EnrichmentOutcome) -
                     np_score: row.np_score,
                     dataset_context: &batch.dataset_context,
                     lotus_scaffolds: &row.lotus_scaffolds,
+                    lotus_stereo_mismatch: row.lotus_stereo_mismatch,
                 },
                 counts,
             );
@@ -250,6 +251,12 @@ fn merge_enrichment(
                             qid: qid.clone(),
                         })
                         .collect();
+                    row.lotus_stereo_mismatch = !summary.matched_inchikeys.is_empty()
+                        && !row.inchikey.is_empty()
+                        && !summary
+                            .matched_inchikeys
+                            .iter()
+                            .any(|ik| ik.eq_ignore_ascii_case(&row.inchikey));
                 }
             }
         }

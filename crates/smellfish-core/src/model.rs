@@ -58,6 +58,8 @@ pub struct MoleculeRow {
     pub lotus_taxa: Vec<String>,
     /// Related Wikidata compound items and taxon coverage flags.
     pub lotus_compounds: Vec<LotusCompound>,
+    /// `true` when LOTUS matched only by 14-char connectivity across stereoisomers.
+    pub lotus_stereo_mismatch: bool,
     /// Matched `PubChem` CIDs.
     pub pubchem_cids: Vec<String>,
     /// Ertl NP-likeness score and coverage (`None` if model unavailable or invalid SMILES).
@@ -134,6 +136,8 @@ pub struct SourceSummary {
     pub cids: BTreeSet<String>,
     /// Wikidata QIDs that also carry taxon records.
     pub compounds_with_taxa: BTreeSet<String>,
+    /// Full `InChIKey` values returned by LOTUS/Wikidata for connectivity matches.
+    pub matched_inchikeys: BTreeSet<String>,
 }
 
 /// Database lookup maps across LOTUS and `PubChem`.

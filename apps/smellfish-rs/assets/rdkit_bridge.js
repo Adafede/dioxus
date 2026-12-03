@@ -74,6 +74,7 @@ const ISOMERIC_SMILES_OPTS = JSON.stringify({
 });
 let npModelKeys = null; /* Uint32Array (sorted) */
 let npModelScores = null; /* Float32Array (parallel) */
+let npModelBytes = null; /* Uint8Array */
 
 async function loadNpModel() {
   try {
@@ -95,10 +96,12 @@ async function loadNpModel() {
     }
     npModelKeys = keys;
     npModelScores = scores;
+    npModelBytes = new Uint8Array(buffer);
   } catch (e) {
     console.error("np_model.bin could not be loaded:", e);
     npModelKeys = null;
     npModelScores = null;
+    npModelBytes = null;
   }
 }
 
@@ -312,6 +315,9 @@ const rdkitReady = (async () => {
         lotusScaffoldCount: lotusScaffoldQueries.length,
         modelLoaded: Boolean(npModelKeys && npModelScores && npModelKeys.length > 0),
       };
+    },
+    getNpModelBytes() {
+      return npModelBytes;
     },
     inspect(smiles) {
       return withMol(smiles, (mol) => {
@@ -541,5 +547,9 @@ window.__smilesRdkit = {
   async diagnostics() {
     const bridge = await rdkitReady;
     return bridge.diagnostics();
+  },
+  async getNpModelBytes() {
+    const bridge = await rdkitReady;
+    return bridge.getNpModelBytes();
   },
 };

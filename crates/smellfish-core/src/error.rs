@@ -31,4 +31,13 @@ pub enum SmellfishError {
     /// SPARQL JSON lacked the expected `results.bindings` array.
     #[error("SPARQL response missing bindings")]
     MissingSparqlBindings,
+    /// Ertl `np_model.bin` binary table failed structural validation.
+    #[error("invalid Ertl NP model: {0}")]
+    InvalidNpModel(&'static str),
+    /// SMILES could not be parsed by `chematic`.
+    #[error("invalid SMILES: {0}")]
+    InvalidSmiles(String),
+    /// Pure-Rust Morgan NP-likeness scoring failed on a structure.
+    #[error("NP-likeness scoring failed: {0}")]
+    NpScoringFailed(String),
 }

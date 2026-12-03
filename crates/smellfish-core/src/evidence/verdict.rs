@@ -68,6 +68,14 @@ pub(crate) fn classify_np_evidence(signals: &EvidenceSignals) -> Verdict {
         return classify_without_model(*signals);
     };
     if score <= ERTL_FISHY {
+        if signals.has_lotus {
+            return Verdict::new(
+                VerdictCategory::Caution,
+                format!(
+                    "Possible contaminant review — LOTUS record with highly synthetic structure (Ertl {score:+.2})"
+                ),
+            );
+        }
         return Verdict::new(
             VerdictCategory::Fishy,
             format!("Smells fishy — highly synthetic (Ertl {score:+.2})"),

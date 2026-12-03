@@ -62,6 +62,8 @@ pub(crate) struct EvidenceInputs<'a> {
     pub(crate) dataset_context: &'a DatasetMotifContext,
     /// LOTUS 1%-prevalent scaffold SMILES hits.
     pub(crate) lotus_scaffolds: &'a [String],
+    /// `true` when LOTUS matched only by 14-char connectivity across stereoisomers.
+    pub(crate) lotus_stereo_mismatch: bool,
 }
 
 /// Synthesizes evidence assessment for a molecule, computing motif counts directly.
@@ -93,6 +95,7 @@ pub(crate) fn assess_np_evidence_with_counts(
         conf_pct,
         inputs.lotus_scaffolds,
         inputs.stereo_tags,
+        inputs.lotus_stereo_mismatch,
     );
     notes.extend(motif_evidence_notes(
         counts,
@@ -114,6 +117,7 @@ fn primary_evidence_notes(
     conf_pct: f64,
     lotus_scaffolds: &[String],
     stereo_tags: &[String],
+    lotus_stereo_mismatch: bool,
 ) -> Vec<String> {
     let mut notes = Vec::new();
     if let Some(s) = np_score {
@@ -142,6 +146,12 @@ fn primary_evidence_notes(
             "{} stereochemical center(s) — consistent with enzymatic origin",
             stereo_tags.len()
         ));
+    }
+    if lotus_stereo_mismatch {
+        notes.push(
+            "LOTUS match is connectivity-only (14-char InChIKey); stereochemistry differs from queried isomer — verify stereoisomer provenance"
+                .into(),
+        );
     }
     notes
 }

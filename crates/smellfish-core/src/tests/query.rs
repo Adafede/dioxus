@@ -70,7 +70,12 @@ fn formats_values_clause_escapes_quotes_and_selects_expected_columns() {
             query.contains("OPTIONAL") && query.contains("wdt:P703"),
             "{name}"
         );
-        for col in ["?inchikey", "?related_item", "?source_taxon"] {
+        for col in [
+            "?inchikey",
+            "?related_item",
+            "?source_taxon",
+            "?matched_inchikey",
+        ] {
             assert!(query.contains(col), "{name} missing {col}");
         }
     }
@@ -79,5 +84,13 @@ fn formats_values_clause_escapes_quotes_and_selects_expected_columns() {
     assert!(
         pubchem.contains("SELECT DISTINCT ?inchikey ?related_cid"),
         "{pubchem}"
+    );
+    assert!(
+        pubchem.contains("CHEMINF_000461"),
+        "PubChem query must include stereoisomers (CHEMINF_000461): {pubchem}"
+    );
+    assert!(
+        !pubchem.contains("CHEMINF_000462"),
+        "PubChem query must not include isotopologue/connectivity flooding (CHEMINF_000462): {pubchem}"
     );
 }

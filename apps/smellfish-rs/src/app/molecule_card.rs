@@ -71,6 +71,13 @@ fn render_database_section(row: &MoleculeRow) -> Element {
             div { class: "meta small",
                 strong { class: "blue", "LOTUS" }
                 div { class: "chip-list",
+                    if row.lotus_stereo_mismatch {
+                        span {
+                            class: "chip warn",
+                            title: "Matched by 14-char connectivity layer across stereoisomers",
+                            "connectivity-only"
+                        }
+                    }
                     for compound in row.lotus_compounds.iter() {
                         a {
                             key: "{compound.qid}",

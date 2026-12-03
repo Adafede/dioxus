@@ -151,6 +151,15 @@ async fn fetch_lotus_hits(
                     entry.compounds_with_taxa.insert(qid.to_string());
                 }
             }
+            let matched_ik = binding_str(&binding, "matched_inchikey");
+            let matched_ik = if matched_ik.is_empty() {
+                binding_str(&binding, "related_inchikey")
+            } else {
+                matched_ik
+            };
+            if !matched_ik.is_empty() {
+                entry.matched_inchikeys.insert(matched_ik.to_string());
+            }
         }
     }
     Ok(summary)
