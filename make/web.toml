@@ -94,3 +94,8 @@ printf '%-30s %10s bytes\n' "all six apps" "$total"
 cwd = "${REPO_ROOT}"
 description = "Pass arguments through to the Dioxus CLI. Arg: ARGS."
 script = "dx ${ARGS}"
+
+[tasks."e2e-web"]
+cwd = "${REPO_ROOT}"
+description = "Run headless Chrome CDP E2E smoke tests against built target/dx/*/release/web/public bundles."
+script = "node make/scripts/e2e-web.mjs"
