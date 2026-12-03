@@ -60,4 +60,8 @@ fn accepts_plain_and_xml_prefixed_svg_and_rejects_active_payloads() {
         sanitize_svg(Some("<svg><script/></svg>".to_string())).is_none(),
         "unsafe SVG dropped"
     );
+    assert!(
+        is_safe_svg(r#"<svg data_onclick="ok" data-onload="ok"></svg>"#),
+        "underscore/hyphen attributes prefixed before `on` must remain allowed"
+    );
 }

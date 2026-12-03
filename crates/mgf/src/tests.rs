@@ -236,3 +236,45 @@ END IONS
     assert_eq!(second.peaks.len(), 2, "second block peak count");
     Ok(())
 }
+
+#[test]
+fn block_indices_increment_and_title_fallbacks_respect_priority() -> Result<(), &'static str> {
+    let mgf = "\
+BEGIN IONS
+TITLE=Primary
+NAME=IgnoredName
+SCANS=999
+END IONS
+BEGIN IONS
+NAME=FromName
+END IONS
+BEGIN IONS
+SCANS=42
+END IONS
+";
+    let blocks = parse_mgf_lines(mgf.lines());
+    let [first, second, third] = blocks.as_slice() else {
+        return Err("expected three blocks");
+    };
+    assert_eq!(
+        (first.index, second.index, third.index),
+        (1, 2, 3),
+        "block indices must increment sequentially across blocks"
+    );
+    assert_eq!(
+        first.header.title.as_deref(),
+        Some("Primary"),
+        "TITLE must not be overwritten by NAME or SCANS"
+    );
+    assert_eq!(
+        second.header.title.as_deref(),
+        Some("FromName"),
+        "NAME alone populates title fallback"
+    );
+    assert_eq!(
+        third.header.title.as_deref(),
+        Some("42"),
+        "SCANS alone populates title fallback"
+    );
+    Ok(())
+}

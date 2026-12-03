@@ -15,7 +15,13 @@ fn drain(text: &str, chunk: usize) -> Vec<String> {
         let mut lines = Vec::new();
         loop {
             match reader.next_line().await {
-                Ok(Some(line)) => lines.push(line),
+                Ok(Some(line)) => {
+                    lines.push(line);
+                    assert!(
+                        lines.len() <= text.len() + 1,
+                        "line loop exceeded input length"
+                    );
+                }
                 Ok(None) => break,
                 Err(err) => {
                     lines.push(format!("<StreamError: {err}>"));
@@ -126,6 +132,23 @@ fn accepts_line_up_to_max_line_bytes_and_rejects_oversized_lines() -> Result<(),
             assert!(
                 matches!(outcome, Err(StreamError::LineTooLong { max_bytes: 5 })),
                 "expected LineTooLong for ({input:?}, chunk={chunk}), got {outcome:?}",
+            );
+        }
+
+        let r5 = BlobLines::new(SliceSource::new(b"12345"), |_, _| {});
+        assert_eq!(r5.total_bytes(), 5, "total_bytes must expose exact length");
+
+        for (input, desc) in [
+            (b"12345\n".as_slice(), "mid-stream line without trailing CR"),
+            (b"1234\r".as_slice(), "EOF trailing CR counts toward line"),
+        ] {
+            let mut reader = BlobLines::new(SliceSource::new(input), |_, _| {})
+                .with_chunk_size(5)
+                .with_max_line_bytes(4);
+            let outcome = reader.next_line().await;
+            assert!(
+                matches!(outcome, Err(StreamError::LineTooLong { max_bytes: 4 })),
+                "expected LineTooLong for {desc}, got {outcome:?}",
             );
         }
         Ok(())

@@ -70,7 +70,7 @@ where
     /// Returns [`StreamError`] if the underlying chunk read fails.
     pub async fn fill(&mut self) -> Result<bool, StreamError> {
         let consumed = self.inner.pos as u64;
-        if consumed > 0 {
+        if consumed != 0 {
             self.inner.compact_all();
             self.processed_before_buf += consumed;
         }
@@ -99,8 +99,14 @@ where
     /// Returns [`StreamError`] if reading the next chunk from the source fails.
     pub async fn ensure_any(&mut self) -> Result<bool, StreamError> {
         while self.inner.pos >= self.inner.buf.len() {
+            let prev_read = self.inner.source_read;
             if !self.fill().await? {
                 return Ok(false);
+            }
+            if self.inner.source_read == prev_read {
+                return Err(StreamError::io(
+                    "chunk fill returned true without reading bytes",
+                ));
             }
         }
         Ok(true)
@@ -152,7 +158,7 @@ where
                 return Ok(());
             }
             self.inner.pos = self.inner.buf.len();
-            if !self.fill().await? {
+            if !self.ensure_any().await? {
                 return Ok(());
             }
         }
@@ -258,6 +264,7 @@ mod tests {
             let mut out = Vec::new();
             while let Some(b) = cursor.next_byte().await? {
                 out.push(b);
+                assert!(out.len() <= 6, "short_reads loop exceeded input length");
             }
             assert_eq!(out, b"abcdef", "short reads must not skip unreturned bytes");
 
@@ -293,11 +300,42 @@ mod tests {
                 let next = cursor.next_byte().await?;
                 assert_eq!(next, Some(peeked), "next_byte should match peeked byte");
                 out.push(peeked);
+                assert!(out.len() <= data.len(), "cursor loop exceeded input");
             }
             assert_eq!(out, data, "all bytes should match input");
             assert_eq!(cursor.processed(), 6, "processed count should match input");
             assert_eq!(cursor.total_bytes(), 6, "total_bytes should match input");
             assert_eq!(cursor.next_byte().await?, None, "EOF should yield None");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn current_byte_and_processed_track_offset_across_fills() -> Result<(), crate::StreamError> {
+        block_on(async {
+            let mut cursor =
+                BlobCursor::new(SliceSource::new(b"ABCDEF"), |_, _| {}).with_chunk_size(3);
+            assert_eq!(cursor.current_byte(), None, "empty buffer has None");
+            assert!(cursor.fill().await?, "first chunk fills buffer");
+            assert_eq!(cursor.current_byte(), Some(b'A'));
+            cursor.advance(2);
+            assert_eq!(cursor.current_byte(), Some(b'C'));
+            assert_eq!(
+                cursor.processed(),
+                2,
+                "uncompacted offset adds to processed"
+            );
+            assert!(cursor.fill().await?, "second chunk compacts first 2 bytes");
+            cursor.advance(1);
+            assert_eq!(cursor.current_byte(), Some(b'D'));
+            assert_eq!(
+                cursor.processed(),
+                3,
+                "processed_before_buf (2) + pos (1) == 3"
+            );
+            cursor.advance(3);
+            assert_eq!(cursor.current_byte(), None, "consumed buffer yields None");
+            assert!(!cursor.fill().await?, "EOF fill returns false");
             Ok(())
         })
     }

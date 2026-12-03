@@ -197,4 +197,21 @@ fn golden_ertl_scores_distinguish_natural_products_and_preserve_symmetry_multipl
         model.score_smiles("[H][H]"),
         Err(SmellfishError::InvalidSmiles(_))
     ));
+
+    // Exercise u64_ratio scaling when total_count > u32::MAX (`shift > 0`), plus mult == 0 skipping.
+    let mut entry = Vec::with_capacity(8);
+    entry.extend_from_slice(&42u32.to_le_bytes());
+    entry.extend_from_slice(&1.5f32.to_le_bytes());
+    let Ok(tiny) = NpModel::from_bytes(&entry) else {
+        unreachable!("valid 8-byte model must load");
+    };
+    assert!(!tiny.is_empty());
+    let big = tiny
+        .score_counts([(2, 0), (42, u32::MAX), (99, u32::MAX)], 2)
+        .unwrap_or_else(|| unreachable!("non-empty counts produce score"));
+    assert!(
+        (big.confidence - 0.5).abs() < 1e-6,
+        "half matched huge counts should yield 0.5 confidence, got {}",
+        big.confidence
+    );
 }

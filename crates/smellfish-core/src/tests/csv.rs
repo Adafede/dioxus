@@ -195,3 +195,42 @@ fn parses_tsv_semicolon_and_headerless_tsv() -> Result<(), SmellfishError> {
     );
     Ok(())
 }
+
+#[test]
+fn handles_crlf_bare_cr_quoted_delimiters_and_formula_escaping() -> Result<(), SmellfishError> {
+    // Bare `\r` splits rows, `""` unescapes inside quotes, quoted delimiters do not win detection.
+    let raw = "name\tsmiles\r\"a,b;c\"\t\"CC(\"\"O\"\")\"\r\"d,e\"\tCCC\r";
+    let parsed = parse_csv_rows(raw)?;
+    let [p0, p1] = parsed.as_slice() else {
+        return Err(SmellfishError::NoDataRows);
+    };
+    assert_eq!(p0.label, "a,b;c");
+    assert_eq!(p0.smiles, "CC(\"O\")");
+    assert_eq!(p1.label, "d,e");
+
+    // Quoted comma inside first header cell must not trigger comma delimiter over semicolon.
+    let quoted_delim = parse_csv_rows("\"a,b\";smiles\nL1;CCO\n")?;
+    let [q0] = quoted_delim.as_slice() else {
+        return Err(SmellfishError::NoDataRows);
+    };
+    assert_eq!(q0.smiles, "CCO");
+
+    // Multiple non-empty plain SMILES lines assign 1-based indices cleanly.
+    let lines = parse_csv_rows("CCO\nCC\nCCC\n")?;
+    assert_eq!(
+        lines.iter().map(|r| r.index).collect::<Vec<_>>(),
+        vec![1, 2, 3]
+    );
+
+    // Token-split header match vs substring fallback.
+    let tok = parse_csv_rows("canonical-smiles,my_id\nCCO,x1\n")?;
+    let [t0] = tok.as_slice() else {
+        return Err(SmellfishError::NoDataRows);
+    };
+    assert_eq!(t0.smiles, "CCO");
+
+    // Formula escaping + empty outcome CSV export emits header only.
+    assert_eq!(escape_csv("=A,B\nC"), "\"'=A,B\nC\"");
+    assert_eq!(format_csv_rows(&[]).lines().count(), 1);
+    Ok(())
+}

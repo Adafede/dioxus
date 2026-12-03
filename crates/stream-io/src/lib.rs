@@ -47,3 +47,17 @@ pub use error::StreamError;
 
 /// Default chunk size per read (`16 MiB`).
 pub(crate) const DEFAULT_CHUNK_SIZE: usize = 16 * 1024 * 1024;
+
+#[cfg(test)]
+mod tests {
+    use crate::DEFAULT_CHUNK_SIZE;
+    use crate::blob_lines::DEFAULT_MAX_LINE_BYTES;
+    use crate::progress::PROGRESS_BYTE_INTERVAL;
+
+    #[test]
+    fn buffer_and_progress_constants_match_exact_mib_sizes() {
+        assert_eq!(DEFAULT_CHUNK_SIZE, 16_777_216);
+        assert_eq!(DEFAULT_MAX_LINE_BYTES, 67_108_864);
+        assert_eq!(PROGRESS_BYTE_INTERVAL, 4_194_304);
+    }
+}

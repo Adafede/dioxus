@@ -105,7 +105,11 @@ where
                 return Ok(Some(remaining));
             }
 
+            let prev_read = self.inner.source_read;
             self.load_next_chunk().await?;
+            if self.inner.source_read == prev_read {
+                return Err(StreamError::io("chunk load made no forward progress"));
+            }
         }
     }
 

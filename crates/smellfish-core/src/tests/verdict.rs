@@ -392,3 +392,64 @@ fn classification_enums_and_verdict_monotonicity_hold() {
         prev = r;
     }
 }
+
+#[test]
+fn verdict_classifier_covers_model_less_lotus_scaffold_pubchem_and_unbacked_edges() {
+    use crate::model::{InChIKey14, RingFamily, Verdict};
+
+    assert!(!RingFamily::CompactRing.is_np_skeleton());
+    assert_eq!(
+        InChIKey14::from_inchikey("SHORT-UHFFFAOYSA-N"),
+        None,
+        "non-14-char first block rejected"
+    );
+
+    let v_fmt = Verdict::new(VerdictCategory::Caution, "check review");
+    assert_eq!(format!("{v_fmt}"), "check review");
+
+    // Without-model matrix: scaffold + support vs lotus + support vs lotus-only vs empty.
+    assert_eq!(
+        classify_np_evidence(&ev(f64::NAN, false, false, 1, counts(1, 1, 0, 1, 0, 0))).message,
+        "LOTUS-prevalent scaffold + NP structure — supporting evidence (Ertl unavailable)"
+    );
+    assert_eq!(
+        classify_np_evidence(&ev(f64::NAN, true, false, 0, counts(1, 1, 0, 1, 0, 0))).message,
+        "LOTUS + NP structure (Ertl unavailable)"
+    );
+    assert_eq!(
+        classify_np_evidence(&ev(f64::NAN, true, false, 0, counts(0, 0, 0, 0, 0, 0))).message,
+        "LOTUS organism record (Ertl unavailable)"
+    );
+
+    // Boundary tests on exact threshold values (0.0 ambiguous, 1.0 moderate, 2.0 strong).
+    assert_eq!(
+        classify_np_evidence(&ev(0.0, false, false, 0, counts(0, 0, 0, 0, 0, 0))).category,
+        VerdictCategory::Skeptical,
+        "exact ERTL_AMBIGUOUS (0.0) must not trip `< 0.0` caution"
+    );
+    assert_eq!(
+        classify_np_evidence(&ev(1.0, true, false, 0, counts(1, 1, 0, 1, 1, 0))).message,
+        "LOTUS-backed NP evidence (Ertl +1.00)"
+    );
+
+    // LOTUS scaffold corroboration flags (each flag individually suffices when score >= 2.0).
+    for c in [
+        counts(0, 0, 0, 1, 0, 0),
+        counts(0, 0, 0, 1, 0, 1),
+        counts(0, 1, 0, 1, 0, 0),
+        counts(1, 0, 0, 0, 0, 0),
+    ] {
+        assert_eq!(
+            classify_np_evidence(&ev(2.0, false, false, 1, c)).category,
+            VerdictCategory::Likely,
+            "corroborating count {c:?} at ERTL_STRONG"
+        );
+    }
+
+    // Unbacked threshold boundaries (`strong` = 2.0, `moderate` = 1.0, `np_core >= 2`, `scaffold > 0`).
+    let unbacked_msg = |score, c| classify_np_evidence(&ev(score, false, false, 0, c)).message;
+    assert!(unbacked_msg(2.0, counts(1, 1, 0, 1, 0, 1)).contains("strong NP-likeness, no DB"));
+    assert!(unbacked_msg(2.0, counts(1, 0, 0, 1, 0, 1)).contains("unsupported structure"));
+    assert!(unbacked_msg(1.0, counts(1, 1, 0, 1, 0, 0)).contains("moderate NP-likeness, no DB"));
+    assert!(unbacked_msg(1.0, counts(0, 0, 0, 1, 0, 0)).contains("ambiguous NP-likeness"));
+}

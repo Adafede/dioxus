@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-use crate::parse::MAX_SMILES_LEN;
-use crate::svg::{MAX_DEPICT_ATOMS, empty_svg};
+use std::collections::HashSet;
+
+use chematic::core::{Atom, AtomIdx, BondIdx, Element, MoleculeBuilder};
+use chematic::depict::depict_svg_highlighted;
+
+use crate::parse::{MAX_SMILES_LEN, panic_payload_message};
+use crate::svg::{MAX_DEPICT_ATOMS, empty_svg, render_molecule_guarded, validate_svg_or};
 use crate::{
     ChemParseError, empty_compact_svg, parse_smiles_safe, render_molecule_svg_compact,
     render_smiles_svg, render_smiles_svg_compact, render_smiles_svg_highlighted,
@@ -102,4 +107,83 @@ fn guards_reject_oversized_and_empty_inputs_and_check_svg_closing_tag() {
     assert_eq!(render_smiles_svg(&over_atoms), empty_svg());
     assert_eq!(render_smiles_svg_compact(&over_atoms), empty_compact_svg());
     assert!(render_smiles_svg("CCO").trim().ends_with("</svg>"));
+}
+
+#[test]
+fn mutation_boundaries_and_fallback_helpers_hold() -> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(panic_payload_message(&"str panic"), "str panic");
+    assert_eq!(
+        panic_payload_message(&String::from("owned panic")),
+        "owned panic"
+    );
+    assert_eq!(panic_payload_message(&42_i32), "unknown panic payload");
+
+    let exact_max = "(".repeat(MAX_SMILES_LEN);
+    let Err(ChemParseError::InvalidSmiles { message, .. }) = parse_smiles_safe(&exact_max) else {
+        return Err("expected InvalidSmiles at exact limit".into());
+    };
+    assert!(
+        !message.contains("exceeds maximum"),
+        "MAX_SMILES_LEN bytes must still reach parser: {message}"
+    );
+    let Err(ChemParseError::InvalidSmiles { message, .. }) =
+        parse_smiles_safe(&"(".repeat(MAX_SMILES_LEN + 1))
+    else {
+        return Err("expected InvalidSmiles over limit".into());
+    };
+    assert!(
+        message.contains("exceeds maximum"),
+        "MAX_SMILES_LEN + 1 must fail pre-guard: {message}"
+    );
+
+    let fallback = empty_svg();
+    assert!(
+        fallback.trim_start().starts_with("<svg")
+            && fallback.trim_end().ends_with("</svg>")
+            && fallback.contains("could not render"),
+        "empty_svg must carry expected fallback text: {fallback}"
+    );
+    assert_eq!(
+        validate_svg_or(Ok("<svg>unclosed".to_string()), empty_compact_svg),
+        empty_compact_svg()
+    );
+    assert_eq!(
+        validate_svg_or(Ok("prefix</svg>".to_string()), empty_compact_svg),
+        empty_compact_svg()
+    );
+    assert_eq!(
+        validate_svg_or(Ok(" <svg></svg> ".to_string()), empty_compact_svg),
+        " <svg></svg> "
+    );
+
+    let build_mol = |count: usize| {
+        let mut builder = MoleculeBuilder::new();
+        for _ in 0..count {
+            builder.add_atom(Atom::new(Element::C));
+        }
+        builder.build()
+    };
+    let exact_mol = build_mol(MAX_DEPICT_ATOMS);
+    assert_eq!(
+        render_molecule_guarded(&exact_mol, empty_compact_svg, |_| "<svg></svg>".to_string()),
+        "<svg></svg>"
+    );
+    let over_mol = build_mol(MAX_DEPICT_ATOMS + 1);
+    assert_eq!(
+        render_molecule_guarded(&over_mol, empty_compact_svg, |_| "<svg></svg>".to_string()),
+        empty_compact_svg()
+    );
+
+    let cc = parse_smiles_safe("CC")?;
+    let single_atom_highlight = render_smiles_svg_highlighted("CC", &[0]);
+    let expected_no_bond_highlight = depict_svg_highlighted(
+        &cc,
+        &HashSet::from([AtomIdx(0)]),
+        &HashSet::<BondIdx>::new(),
+    );
+    assert_eq!(
+        single_atom_highlight, expected_no_bond_highlight,
+        "single highlighted endpoint must not highlight incident C-C bond"
+    );
+    Ok(())
 }

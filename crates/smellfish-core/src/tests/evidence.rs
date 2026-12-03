@@ -318,3 +318,129 @@ fn ertl_functional_group_labels_classify_np_cores_decorations_and_synthetic_ring
         stereo_mismatch.evidence_notes
     );
 }
+
+#[test]
+fn confidence_and_chemist_check_thresholds_enforce_exact_boundaries() {
+    let desc = RdkitDescriptors::default();
+    let ctx = DatasetMotifContext {
+        motif_counts: std::iter::once(("common".to_string(), 3)).collect(),
+        common_threshold: 2,
+    };
+    let check_conf = |conf: f64| {
+        assess_np_evidence(&EvidenceInputs {
+            descriptors: &desc,
+            motif_hits: &[],
+            stereo_tags: &[],
+            np_score: Some(NpScore {
+                score: 0.5,
+                confidence: conf,
+            }),
+            dataset_context: &ctx,
+            lotus_scaffolds: &[],
+            lotus_stereo_mismatch: false,
+        })
+        .evidence_notes
+        .iter()
+        .any(|n| n.contains("Low model coverage"))
+    };
+    assert!(!check_conf(0.50), "50% exact confidence is sufficient");
+    assert!(check_conf(0.49), "49% triggers low coverage");
+
+    // Ertl score boundaries for run_checks (`>= 1.0` Pass, `>= 0.0` Warn, `< 0.0` Fail).
+    for (score, expected) in [
+        (1.0, CheckStatus::Pass),
+        (0.0, CheckStatus::Warn),
+        (-0.01, CheckStatus::Fail),
+    ] {
+        let mut r = MoleculeRow {
+            np_score: Some(NpScore {
+                score,
+                confidence: 0.9,
+            }),
+            ..MoleculeRow::default()
+        };
+        r.lotus_taxa.push("T".to_string());
+        assert_eq!(
+            run_checks(&r).first().map(|c| c.status),
+            Some(expected),
+            "score={score}"
+        );
+    }
+
+    let shared_hit = [motif_hit("common", SourceClass::Unknown, "")];
+    let shared_ctx = assess_np_evidence(&EvidenceInputs {
+        descriptors: &desc,
+        motif_hits: &shared_hit,
+        stereo_tags: &[],
+        np_score: None,
+        dataset_context: &ctx,
+        lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
+    });
+    assert!(
+        shared_ctx
+            .evidence_notes
+            .iter()
+            .any(|n| n.contains("shared with dataset")),
+        "missing shared motif note: {:?}",
+        shared_ctx.evidence_notes
+    );
+    assert_eq!(shared_ctx.motif_context, MotifContext::NoneDetected);
+}
+
+#[test]
+fn ring_closure_digits_and_motif_context_table_classify_accurately() {
+    use crate::evidence::chemist::count_evidence;
+    type ContextCase<'a> = (&'a [(&'a str, SourceClass, &'a str)], MotifContext);
+
+    // Ring closure digit subtraction vs division: `"C1C9"` has digits 1 and 9 (not a closed ring!).
+    assert!(!is_known_np_motif("C1C9"));
+    assert!(is_known_np_motif("C9CC9"));
+    assert!(is_scaffold_motif("my-ring"));
+    assert!(is_scaffold_motif("cyclohexane"));
+
+    let desc = RdkitDescriptors::default();
+    let ctx = DatasetMotifContext::default();
+    let cases: &[ContextCase<'_>] = &[
+        (
+            &[
+                ("cyclohexane", SourceClass::Natural, "plants"),
+                ("m", SourceClass::Synthetic, ""),
+            ],
+            MotifContext::KingdomEnrichedStructural,
+        ),
+        (
+            &[
+                ("cyclohexane", SourceClass::Natural, ""),
+                ("m", SourceClass::Synthetic, ""),
+            ],
+            MotifContext::NaturalStructural,
+        ),
+        (
+            &[("cyclohexane", SourceClass::Synthetic, "")],
+            MotifContext::StructuralSupport,
+        ),
+        (
+            &[("x", SourceClass::Natural, "")],
+            MotifContext::NaturalLeaning,
+        ),
+        (
+            &[("alcohol", SourceClass::Unknown, "")],
+            MotifContext::DecorationOnly,
+        ),
+    ];
+    for (spec, expected_ctx) in cases {
+        let hits: Vec<_> = spec.iter().map(|(l, s, k)| motif_hit(l, *s, k)).collect();
+        let ev = assess_np_evidence(&EvidenceInputs {
+            descriptors: &desc,
+            motif_hits: &hits,
+            stereo_tags: &[],
+            np_score: None,
+            dataset_context: &ctx,
+            lotus_scaffolds: &[],
+            lotus_stereo_mismatch: false,
+        });
+        assert_eq!(ev.motif_context, *expected_ctx, "case={spec:?}");
+    }
+    assert_eq!(count_evidence(&[]).natural, 0);
+}

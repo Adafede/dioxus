@@ -125,7 +125,12 @@ fn append_retained_line_caps_buffer_and_clears_when_limit_exceeded() {
     assert!(!capped);
     assert_eq!(buf, "BEGIN IONS\nTITLE=ok\n");
 
-    append_retained_line(&mut buf, &mut capped, "1234567890123456", 32);
+    // Reaching exact byte limit (`20 + 12 == 32`) retains buffer cleanly.
+    append_retained_line(&mut buf, &mut capped, "12345678901", 32);
+    assert!(!capped);
+    assert_eq!(buf.len(), 32);
+
+    append_retained_line(&mut buf, &mut capped, "x", 32);
     assert!(capped);
     assert_eq!(buf, "");
 

@@ -17,12 +17,12 @@ fn fixture_inspections() -> Vec<RowInspection> {
             {"label": "Shared motif", "source_class": "unknown", "kingdom": "", "kingdoms": []}
         ],
         "descriptors": {"ring_count": 2.0, "aromatic_ring_count": 2.0, "aliphatic_ring_count": 0.0, "fraction_csp3": 0.25},
-        "stereo_tags": [],
+        "stereo_tags": ["tetrahedral"],
         "np_score": 2.4,
         "np_confidence": 0.9,
         "num_atoms": 14,
         "substituents": ["methyl", "methyl"],
-        "lotus_scaffolds": []
+        "lotus_scaffolds": ["c1cnc2[nH]cnc2n1"]
     }"#;
     let Ok(parsed_ok) = parse_rdkit_inspect_json(valid_json) else {
         unreachable!("valid JSON fixture must parse");
@@ -80,10 +80,27 @@ fn fixture_enrichment() -> EnrichmentOutcome {
             matched_inchikeys: BTreeSet::from(["RYYVLZVUVIJVGH-DIFFERENTSA-N".to_string()]),
         },
     );
+    lotus_map.insert(
+        "AAAAAAAAAAAAAA".to_string(),
+        SourceSummary {
+            taxa: BTreeSet::from(["Bacillus".to_string()]),
+            compounds: BTreeSet::new(),
+            cids: BTreeSet::new(),
+            compounds_with_taxa: BTreeSet::new(),
+            matched_inchikeys: BTreeSet::new(),
+        },
+    );
+    let pubchem_map = HashMap::from([(
+        "RYYVLZVUVIJVGH".to_string(),
+        SourceSummary {
+            cids: BTreeSet::from(["2519".to_string()]),
+            ..SourceSummary::default()
+        },
+    )]);
     EnrichmentOutcome {
         enrichment: Enrichment {
             lotus: lotus_map,
-            pubchem: HashMap::new(),
+            pubchem: pubchem_map,
         },
         endpoints: vec![EndpointStatus::default()],
         warnings: Vec::new(),
@@ -102,6 +119,16 @@ fn pass1_and_pass2_aggregate_motifs_sanitize_svgs_and_merge_enrichment() {
     assert_eq!(outcome.rows.len(), 3);
 
     if let Some(first) = outcome.rows.first() {
+        assert_eq!(first.index, 1);
+        assert_eq!(first.label, "Caffeine");
+        assert_eq!(first.smiles, "CN1C=NC2=C1C(=O)N(C(=O)N2C)C");
+        assert_eq!(first.num_atoms, 14);
+        assert_eq!(first.stereo_tags, vec!["tetrahedral"]);
+        assert_eq!(first.lotus_scaffolds, vec!["c1cnc2[nH]cnc2n1"]);
+        assert!(first.descriptors.ring_count.is_some());
+        assert_eq!(first.np_score.map(|s| s.score), Some(2.4));
+        assert_eq!(first.substituents_counts.get("methyl"), Some(&2));
+        assert_eq!(first.pubchem_cids, vec!["2519"]);
         assert!(first.svg.is_some(), "safe SVG should survive ingest");
         assert_eq!(first.verdict.category, VerdictCategory::Likely);
         assert!(
@@ -138,6 +165,10 @@ fn pass1_and_pass2_aggregate_motifs_sanitize_svgs_and_merge_enrichment() {
         );
     }
     if let Some(second) = outcome.rows.get(1) {
+        assert_eq!(second.index, 2);
+        assert_eq!(second.label, "UnsafeSvg");
+        assert_eq!(second.smiles, "c1ccccc1");
+        assert!(!second.lotus_stereo_mismatch);
         assert!(
             second.svg.is_none(),
             "unsafe SVG must be stripped during Pass 1"
@@ -146,6 +177,10 @@ fn pass1_and_pass2_aggregate_motifs_sanitize_svgs_and_merge_enrichment() {
         assert!(!second.motif_context.is_detected());
     }
     if let Some(third) = outcome.rows.get(2) {
+        assert_eq!(third.index, 3);
+        assert_eq!(third.label, "BadSmiles");
+        assert_eq!(third.smiles, "not_smiles");
+        assert_eq!(third.np_label, "—");
         assert_eq!(third.error.as_deref(), Some("parse error"));
         assert_eq!(third.verdict.category, VerdictCategory::Neutral);
         assert_eq!(third.verdict.message, "Error: parse error");

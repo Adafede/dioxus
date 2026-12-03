@@ -29,14 +29,15 @@ impl<S: ChunkSource> ChunkBuffer<S> {
 
     /// Discards bytes before `pos` and resets `pos` to `0`.
     pub(crate) fn compact_all(&mut self) {
-        if self.pos > 0 {
-            if self.pos >= self.buf.len() {
-                self.buf.clear();
-            } else {
-                self.buf.drain(..self.pos);
-            }
-            self.pos = 0;
+        if self.pos == 0 {
+            return;
         }
+        if self.pos >= self.buf.len() {
+            self.buf.clear();
+        } else {
+            self.buf.drain(..self.pos);
+        }
+        self.pos = 0;
     }
 
     /// Pulls the next `chunk_size` slice up to `total_limit` and updates `source_read`.
@@ -79,5 +80,27 @@ impl<S: ChunkSource> ChunkBuffer<S> {
         if progress.maybe_report(reported_bytes, total_bytes) {
             self.source.yield_now().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ChunkBuffer;
+    use crate::bytes::{ChunkSource, SliceSource};
+    use crate::progress::ProgressThrottler;
+    use futures_executor::block_on;
+
+    #[test]
+    fn report_and_yield_invokes_progress_callback_when_due() {
+        let buf = ChunkBuffer::new(SliceSource::new(b"abcd"));
+        let mut seen = Vec::new();
+        let mut throttler = ProgressThrottler::new(
+            |done, total| seen.push((done, total)),
+            SliceSource::clock(),
+            1,
+            f64::INFINITY,
+        );
+        block_on(buf.report_and_yield(&mut throttler, 2, 4));
+        assert_eq!(seen, vec![(2, 4)], "report_and_yield must invoke callback");
     }
 }

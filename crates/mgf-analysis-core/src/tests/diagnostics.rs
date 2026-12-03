@@ -4,7 +4,7 @@
 use super::assert_close;
 use crate::diagnostics::model::RecalibrationMeasurement;
 use crate::diagnostics::{compute_max_abs, compute_mean, compute_rms};
-use crate::metrics::ErrorMeasurement;
+use crate::metrics::{ErrorMeasurement, PlotPoint};
 use crate::{
     AdductFamily, CalibrationModel, PrecursorStats, RecalibrationStats,
     compute_recalibration_diagnostics,
@@ -113,6 +113,70 @@ fn compute_recalibration_diagnostics_pins_none_and_tof_improvement()
     assert_close(diag.mae_error_ppm_before, 20.0, 1e-6, "mae before");
     assert_close(diag.mae_error_ppm_after, 0.0, 1e-9, "mae after");
     assert_close(diag.mean_error_improvement_ppm(), 20.0, 1e-6, "improvement");
+    assert_eq!(diag.error_da_ms1, vec![0.0]);
+    assert_eq!(diag.error_ppm_ms1, vec![0.0]);
+
+    let mut ms1_shifted = PrecursorStats::default();
+    ms1_shifted.record_error(sample_measurement(
+        500.01,
+        Some(500.02),
+        Some(500.0),
+        Some(500.0),
+    ));
+    let diag_ms1 = compute_recalibration_diagnostics(&ms1_shifted, CalibrationModel::tof(1.0))
+        .ok_or("expected diagnostics for shifted MS1")?;
+    assert_close(diag_ms1.error_da_ms1[0], 0.01, 1e-9, "ms1 delta Da");
+    assert_close(diag_ms1.error_ppm_ms1[0], 20.0, 1e-6, "ms1 delta ppm");
+
+    // Non-finite or non-positive PlotPoint fields must each skip diagnostics individually.
+    for bad_point in [
+        PlotPoint {
+            adduct_family: AdductFamily::Protonated,
+            pepmass_header: 500.0,
+            ms2_precursor_peak: Some(500.0),
+            signed_error_da: 0.0,
+            signed_error_ppm: 0.0,
+            expected_mass: Some(f64::NAN),
+        },
+        PlotPoint {
+            adduct_family: AdductFamily::Protonated,
+            pepmass_header: 500.0,
+            ms2_precursor_peak: Some(500.0),
+            signed_error_da: 0.0,
+            signed_error_ppm: 0.0,
+            expected_mass: Some(0.0),
+        },
+        PlotPoint {
+            adduct_family: AdductFamily::Protonated,
+            pepmass_header: f64::NAN,
+            ms2_precursor_peak: Some(500.0),
+            signed_error_da: 0.0,
+            signed_error_ppm: 0.0,
+            expected_mass: Some(500.0),
+        },
+        PlotPoint {
+            adduct_family: AdductFamily::Protonated,
+            pepmass_header: 0.0,
+            ms2_precursor_peak: Some(500.0),
+            signed_error_da: 0.0,
+            signed_error_ppm: 0.0,
+            expected_mass: Some(500.0),
+        },
+        PlotPoint {
+            adduct_family: AdductFamily::Protonated,
+            pepmass_header: 500.0,
+            ms2_precursor_peak: Some(f64::INFINITY),
+            signed_error_da: 0.0,
+            signed_error_ppm: 0.0,
+            expected_mass: Some(500.0),
+        },
+    ] {
+        let mut invalid = PrecursorStats::default();
+        invalid.plot_points.push(bad_point);
+        let d = compute_recalibration_diagnostics(&invalid, CalibrationModel::tof(1.0))
+            .ok_or("expected empty diagnostics for invalid point")?;
+        assert_eq!(d.total_count, 0, "invalid plot point must be skipped");
+    }
 
     let mut no_ms2 = PrecursorStats::default();
     no_ms2.record_error(sample_measurement(500.0, None, Some(500.0), Some(500.0)));
