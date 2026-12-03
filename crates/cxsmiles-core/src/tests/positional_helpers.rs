@@ -188,8 +188,41 @@ fn expand_aromatic_equiv_adds_equivalent_ring_positions_only() {
     let phenylpyridine = mol("c1ccncc1-c2ccccc2");
     assert_eq!(
         expand_aromatic_equiv(&[0], &phenylpyridine),
-        vec![0, 1, 2, 4],
-        "excludes heteroatom N (3), ipso C (5), and the second ring"
+        vec![0],
+        "asymmetric 3-phenylpyridine has no non-trivial automorphism from position 0"
+    );
+    let four_phenylpyridine = mol("c1cc(-c2ccccc2)ccn1");
+    assert_eq!(
+        expand_aromatic_equiv(&[1], &four_phenylpyridine),
+        vec![1, 9],
+        "4-phenylpyridine expands symmetrically across meta-to-N pair only"
+    );
+    assert_eq!(
+        expand_aromatic_equiv(&[0], &four_phenylpyridine),
+        vec![0, 10],
+        "4-phenylpyridine expands symmetrically across ortho-to-N pair only"
+    );
+    let toluene = mol("Cc1ccccc1");
+    assert_eq!(
+        expand_aromatic_equiv(&[2], &toluene),
+        vec![2, 6],
+        "toluene ortho expands only to the 2 ortho positions"
+    );
+    assert_eq!(
+        expand_aromatic_equiv(&[3], &toluene),
+        vec![3, 5],
+        "toluene meta expands only to the 2 meta positions"
+    );
+    assert_eq!(
+        expand_aromatic_equiv(&[4], &toluene),
+        vec![4],
+        "toluene para is a singleton orbit"
+    );
+    let ortho_biphenyl = expand_aromatic_equiv(&[0], &biphenyl);
+    assert_eq!(
+        ortho_biphenyl,
+        vec![0, 4],
+        "biphenyl ortho expands only to ortho pair, not meta or para"
     );
     let propane = mol("CCC");
     assert_eq!(

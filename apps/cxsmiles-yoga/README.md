@@ -22,7 +22,7 @@ The UI (`src/app.rs` and `src/app/*`) calls [`crates/cxsmiles-core`](../../crate
   | Family                          | CX-SMILES construct                         | Example                                                                                   |
   | ------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------- |
   | Positional isomers              | `m:<starIdx>:<pos1>.<pos2>.…`               | `c2ccc(cc2)-c1ccccc1.[*]Cl \|m:12:0.2.5\|` (monochlorobiphenyl isomers)                   |
-  | Variable-length repeat          | `Sg:n:<atomIndices>:n:ht`                   | `OC(=O)C(F)(F)C(F)F \|Sg:n:3,4,5:n:ht\|` (PFAS) / `CCCCCCC \|Sg:n:3:n:ht\|` (alkyl chain) |
+  | Variable-length repeat          | `Sg:n:<atomIndices>:<min>-<max>:ht`         | `OC(=O)C(F)(F)C(F)F \|Sg:n:3,4,5:1-3:ht\|` (PFAS) / `CCCCCCC \|Sg:n:3:1-3:ht\|` (alkyl) |
   | Best-effort (incomplete recall) | `m:` or `Sg:n:` from the largest cluster    | six structural isomers (`CC(C)(C)O` … `COCCC`)                                            |
 
 ### Recall
@@ -48,7 +48,7 @@ dx build --profile wasm-release --platform web --package cxsmiles-yoga
 
 ## Limitations
 
-- **Aromatic equivalence.** Checking "Enumerate equivalent aromatic positions" expands each `m:` site across atoms in the same `BondOrder::Aromatic` connected component matching `(atomic_number, degree, formal_charge, implicit_H > 0)`. This local signature invariant avoids substituting quaternary ring junctions or charged heteroatoms but is not a full graph-automorphism computation.
+- **Aromatic equivalence.** Checking "Enumerate equivalent aromatic positions" expands each `m:` site across graph-automorphism orbits (via 1-WL color refinement and exact automorphism verification) within the same `BondOrder::Aromatic` connected component, preserving ortho/meta/para selectivity.
 - **Serialization.** The base SMILES and `m:` / `Sg:n:` extension strings are formatted directly inside `cxsmiles-core`.
 - **Fingerprint search.** Comparing candidates against external fingerprint databases is out of scope.
 

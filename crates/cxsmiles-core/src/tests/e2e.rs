@@ -101,7 +101,7 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     assert_roundtrip(&pfas, &pfas_mols);
     assert!(pfas.coverage.is_clean());
     assert_eq!(pfas.scaffold_smiles, "OC(=O)C(F)(F)C(F)F");
-    assert_eq!(pfas.cx_smiles, "OC(=O)C(F)(F)C(F)F |Sg:n:3,4,5:n:ht|");
+    assert_eq!(pfas.cx_smiles, "OC(=O)C(F)(F)C(F)F |Sg:n:3,4,5:1-3:ht|");
     let unit = pfas.repeat_unit.expect("repeat unit is populated");
     assert_eq!(unit.atoms, vec![3, 4, 5]);
     assert_eq!((unit.min, unit.max), (1, 3));
@@ -112,18 +112,18 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     assert_eq!(alkyl.construct, ConstructKind::Repeating);
     assert_roundtrip(&alkyl, &alkyl_mols);
     assert_eq!(alkyl.scaffold_smiles, "CCCCCCC");
-    assert!(alkyl.cx_smiles.contains("Sg:n:3:n:ht"));
+    assert!(alkyl.cx_smiles.contains("Sg:n:3:1-3:ht"));
 
     for (series, expected_cx, expected_enum) in [
-        ("CCCCCCC\nCCCCCCCCC", "CCCCCCC |Sg:n:2,3:n:ht|", 2usize),
+        ("CCCCCCC\nCCCCCCCCC", "CCCCCCC |Sg:n:2,3:1-2:ht|", 2usize),
         (
             "CCCCCCC\nCCCCCCCCCC\nCCCCCCCCCCCCC",
-            "CCCCCCC |Sg:n:2,3,4:n:ht|",
+            "CCCCCCC |Sg:n:2,3,4:1-3:ht|",
             3usize,
         ),
         (
             "CCCCCC\nCCCCCCCC\nCCCCCCCCCC",
-            "CCCCCC |Sg:n:1,2:n:ht|",
+            "CCCCCC |Sg:n:1,2:1-3:ht|",
             3usize,
         ),
     ] {
@@ -140,6 +140,28 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     let pair_r = build_repeating(&pfas_pair).unwrap();
     assert_eq!(pair_r.enumerated.len(), 2);
     assert!(pair_r.coverage.is_clean());
+
+    // OQ-7: Alpha-omega capped series (-CF3 PFAS, n=0 TFA start, diacids, diols).
+    for capped_series in [
+        "OC(=O)C(F)(F)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F",
+        "OC(=O)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)(F)F",
+        "OC(=O)CCC(=O)O\nOC(=O)CCCC(=O)O\nOC(=O)CCCCC(=O)O",
+        "OCCCO\nOCCCCO\nOCCCCCO",
+    ] {
+        let mols = parse_list(&lines(capped_series)).unwrap();
+        let res = generate(&lines(capped_series)).unwrap();
+        assert_eq!(
+            res.construct,
+            ConstructKind::Repeating,
+            "capped series should detect Sg:n: {}",
+            res.cx_smiles
+        );
+        assert!(
+            res.coverage.is_clean(),
+            "clean coverage for {capped_series}"
+        );
+        assert_roundtrip(&res, &mols);
+    }
 }
 
 #[test]

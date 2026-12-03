@@ -3,6 +3,8 @@
 
 //! Repeating-unit CX construction (`Sg:n:`) using zero-clone backtracking DFS.
 
+use std::fmt::Write as _;
+
 use chematic::core::{AtomIdx, BondOrder, Molecule};
 use chematic::smarts::{QueryMolecule, find_matches};
 #[cfg(test)]
@@ -38,44 +40,97 @@ pub(crate) fn build_repeating_with_canons(
     if shortest.atom_count() == longest.atom_count() {
         return Err(CxError::UniformAtomCounts);
     }
-    let scaffold_smiles = write(shortest);
+    let unit_size = compute_unit_size(&ordered, shortest.atom_count());
+    let first_attempt = try_build_with_scaffold(shortest, &ordered, group_canons, unit_size);
+    match first_attempt {
+        Ok(res) => Ok(res),
+        Err(
+            err @ (CxError::RepeatNotFound
+            | CxError::NoRepeatScaffoldMatch
+            | CxError::NoHomologueReproduced),
+        ) if ordered.len() >= 3
+            && ordered
+                .get(1)
+                .is_some_and(|second| second.atom_count() == shortest.atom_count() + unit_size) =>
+        {
+            let Some(&second) = ordered.get(1) else {
+                return Err(err);
+            };
+            try_build_with_scaffold(second, &ordered, group_canons, unit_size)
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn try_build_with_scaffold(
+    scaffold_mol: &Molecule,
+    ordered: &[&Molecule],
+    group_canons: &[String],
+    unit_size: usize,
+) -> Result<CxResult, CxError> {
+    let (Some(&shortest), Some(&longest)) = (ordered.first(), ordered.last()) else {
+        return Err(CxError::EmptyGroup("build_repeating"));
+    };
+    let scaffold_smiles = write(scaffold_mol);
     let scaffold =
         parse(&scaffold_smiles).map_err(|e| CxError::ScaffoldReparse(format!("{e:?}")))?;
-    let unit_size = compute_unit_size(&ordered, shortest.atom_count());
     let scaffold_q = molecule_to_query(&scaffold);
-    let pattern = repeat_pattern(longest, unit_size, &scaffold_q)?;
-    let unit_ms = unit_multiset(&pattern, longest, unit_size);
-    let repeat_atoms = locate_repeat_in_scaffold(&scaffold, &unit_ms, unit_size)?;
-    let nonrepeat = scaffold.atom_count() - repeat_atoms.len();
-    let count_max = (longest.atom_count() - nonrepeat) / unit_size;
-    let repeat_unit = RepeatUnit {
-        atoms: repeat_atoms,
-        min: 1,
-        max: count_max,
+    let unit_ms = match repeat_pattern(longest, unit_size, &scaffold_q) {
+        Ok(pattern) => unit_multiset(&pattern, longest, unit_size),
+        Err(CxError::NoRepeatScaffoldMatch) => {
+            formula_diff_unit_multiset(scaffold_mol, longest, unit_size)
+                .ok_or(CxError::NoRepeatScaffoldMatch)?
+        }
+        Err(err) => return Err(err),
     };
-    let cx_smiles = format_repeat_cx(&scaffold_smiles, &repeat_unit.atoms);
-    let enumerated = enumerate_repeating(&scaffold, &repeat_unit)?;
-    let (construct, coverage) =
-        evaluate_construct_canons(&enumerated, group_canons, ConstructKind::Repeating);
-    let distinct_reproduced = dedup_sort(
-        group_canons
-            .iter()
-            .filter(|smi| enumerated.binary_search(smi).is_ok())
-            .cloned()
-            .collect(),
-    );
-    if distinct_reproduced.len() < 2 {
-        return Err(CxError::NoHomologueReproduced);
+    let candidates = locate_repeat_candidates(&scaffold, &unit_ms, unit_size)?;
+    let nonrepeat = scaffold.atom_count().saturating_sub(unit_size);
+    let count_min = shortest.atom_count().saturating_sub(nonrepeat) / unit_size;
+    let count_max = longest.atom_count().saturating_sub(nonrepeat) / unit_size;
+
+    let mut best: Option<(usize, CxResult)> = None;
+    for repeat_atoms in candidates {
+        let repeat_unit = RepeatUnit {
+            atoms: repeat_atoms,
+            min: count_min,
+            max: count_max,
+        };
+        let cx_smiles = format_repeat_cx(&scaffold_smiles, &repeat_unit);
+        let enumerated = enumerate_repeating(&scaffold, &repeat_unit)?;
+        let (construct, coverage) =
+            evaluate_construct_canons(&enumerated, group_canons, ConstructKind::Repeating);
+        let distinct_reproduced = dedup_sort(
+            group_canons
+                .iter()
+                .filter(|smi| enumerated.binary_search(smi).is_ok())
+                .cloned()
+                .collect(),
+        )
+        .len();
+        if distinct_reproduced >= 2
+            && best
+                .as_ref()
+                .is_none_or(|(best_rep, _)| distinct_reproduced > *best_rep)
+        {
+            let res = CxResult {
+                cx_smiles,
+                construct,
+                scaffold_smiles: scaffold_smiles.clone(),
+                floating: Vec::new(),
+                repeat_unit: Some(repeat_unit),
+                coverage,
+                enumerated,
+            };
+            let is_clean = res.coverage.is_clean();
+            best = Some((distinct_reproduced, res));
+            if is_clean {
+                break;
+            }
+        }
     }
-    Ok(CxResult {
-        cx_smiles,
-        construct,
-        scaffold_smiles,
-        floating: Vec::new(),
-        repeat_unit: Some(repeat_unit),
-        coverage,
-        enumerated,
-    })
+
+    best.map(|(_, res)| res)
+        .ok_or(CxError::NoHomologueReproduced)
 }
 
 fn compute_unit_size(ordered: &[&Molecule], shortest_atoms: usize) -> usize {
@@ -86,13 +141,60 @@ fn compute_unit_size(ordered: &[&Molecule], shortest_atoms: usize) -> usize {
         .max(1)
 }
 
-fn format_repeat_cx(scaffold_smiles: &str, atoms: &[usize]) -> String {
-    let mut out = String::with_capacity(scaffold_smiles.len() + 16 + atoms.len() * 3);
+fn format_repeat_cx(scaffold_smiles: &str, unit: &RepeatUnit) -> String {
+    let mut out = String::with_capacity(scaffold_smiles.len() + 24 + unit.atoms.len() * 3);
     out.push_str(scaffold_smiles);
     out.push_str(" |Sg:n:");
-    write_joined_usize(&mut out, atoms, ',');
-    out.push_str(":n:ht|");
+    write_joined_usize(&mut out, &unit.atoms, ',');
+    if unit.min == unit.max {
+        let _ = write!(out, ":{}:ht|", unit.min);
+    } else {
+        let _ = write!(out, ":{}-{}:ht|", unit.min, unit.max);
+    }
     out
+}
+
+/// Derives the repeat-unit atomic-number multiset from element-count differences when
+/// terminal caps prevent direct subgraph embedding of `scaffold` into `longest`.
+pub(crate) fn formula_diff_unit_multiset(
+    scaffold: &Molecule,
+    longest: &Molecule,
+    unit_size: usize,
+) -> Option<Vec<u8>> {
+    let diff = longest.atom_count().checked_sub(scaffold.atom_count())?;
+    if diff == 0 || unit_size == 0 || !diff.is_multiple_of(unit_size) {
+        return None;
+    }
+    let k = diff / unit_size;
+    let mut counts_s = [0usize; 128];
+    let mut counts_l = [0usize; 128];
+    for (_, atom) in scaffold.atoms() {
+        if let Some(slot) = counts_s.get_mut(usize::from(atom.element.atomic_number())) {
+            *slot += 1;
+        }
+    }
+    for (_, atom) in longest.atoms() {
+        if let Some(slot) = counts_l.get_mut(usize::from(atom.element.atomic_number())) {
+            *slot += 1;
+        }
+    }
+    let mut unit = Vec::with_capacity(unit_size);
+    for (el, (&cs, &cl)) in counts_s.iter().zip(&counts_l).enumerate() {
+        if cl < cs {
+            return None;
+        }
+        let delta = cl - cs;
+        if !delta.is_multiple_of(k) {
+            return None;
+        }
+        let reps = delta / k;
+        if reps > 0
+            && let Ok(el_u8) = u8::try_from(el)
+        {
+            unit.extend(std::iter::repeat_n(el_u8, reps));
+        }
+    }
+    (unit.len() == unit_size).then_some(unit)
 }
 
 /// Extra component from aligning `scaffold_q` into `longest` that represents repeats.
@@ -110,7 +212,7 @@ pub(crate) fn repeat_pattern(
         .filter(|&i| {
             comps
                 .get(i)
-                .is_some_and(|c| c.len() % unit_size == 0 && c.len() >= unit_size)
+                .is_some_and(|c| c.len().is_multiple_of(unit_size) && c.len() >= unit_size)
         })
         .min_by_key(|&i| comps.get(i).map_or(usize::MAX, Vec::len))
         .or_else(|| (0..comps.len()).min_by_key(|&i| comps.get(i).map_or(usize::MAX, Vec::len)))
@@ -154,15 +256,28 @@ struct SearchState {
     sorted: Vec<u32>,
     multiset: Vec<u8>,
     ext_stack: Vec<u32>,
-    best: Option<Vec<u32>>,
+    candidates: Vec<Vec<u32>>,
 }
 
 /// Locate the centered internal connected subgraph matching `target` via ESU enumeration.
+#[cfg(test)]
 pub(crate) fn locate_repeat_in_scaffold(
     scaffold: &Molecule,
     target: &[u8],
     unit_size: usize,
 ) -> Result<Vec<usize>, CxError> {
+    locate_repeat_candidates(scaffold, target, unit_size)?
+        .into_iter()
+        .next()
+        .ok_or(CxError::RepeatNotFound)
+}
+
+/// Locate all internal connected subgraphs matching `target`, ordered closest-to-center first.
+pub(crate) fn locate_repeat_candidates(
+    scaffold: &Molecule,
+    target: &[u8],
+    unit_size: usize,
+) -> Result<Vec<Vec<usize>>, CxError> {
     let n = scaffold.atom_count();
     if unit_size == 0 || unit_size > n {
         return Err(CxError::RepeatTooLarge {
@@ -186,7 +301,7 @@ pub(crate) fn locate_repeat_in_scaffold(
         sorted: Vec::with_capacity(unit_size),
         multiset: Vec::with_capacity(unit_size),
         ext_stack: Vec::with_capacity(n),
-        best: None,
+        candidates: Vec::new(),
     };
     let n_u32 = usize_to_u32(n);
     for start in 0..n_u32 {
@@ -218,10 +333,18 @@ pub(crate) fn locate_repeat_in_scaffold(
             *slot = false;
         }
     }
+    if state.candidates.is_empty() {
+        return Err(CxError::RepeatNotFound);
+    }
     state
-        .best
+        .candidates
+        .sort_by_key(|cand| (center_dist(cand, n), cand.clone()));
+    state.candidates.dedup();
+    Ok(state
+        .candidates
+        .into_iter()
         .map(|v| v.into_iter().map(u32_to_usize).collect())
-        .ok_or(CxError::RepeatNotFound)
+        .collect())
 }
 
 fn extend_neighbors(
@@ -312,14 +435,8 @@ fn evaluate_candidate(ctx: &SearchCtx<'_>, state: &mut SearchState) {
     state.sorted.clear();
     state.sorted.extend_from_slice(&state.frag);
     state.sorted.sort_unstable();
-    match &mut state.best {
-        None => state.best = Some(state.sorted.clone()),
-        Some(best)
-            if center_dist(&state.sorted, ctx.atom_count) < center_dist(best, ctx.atom_count) =>
-        {
-            best.clone_from(&state.sorted);
-        }
-        _ => {}
+    if !state.candidates.contains(&state.sorted) {
+        state.candidates.push(state.sorted.clone());
     }
 }
 
