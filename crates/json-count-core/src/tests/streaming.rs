@@ -16,6 +16,7 @@ fn top_level_scalars_and_containers_match_expected_counts() {
         ("null", 0),
         (r#""""#, 0),
         (r#""hello""#, 1),
+        (r#""hello\nworld""#, 1),
         (r#"{"a":1,"b":null}"#, 1),
         (r#"{"a":null,"b":null}"#, 0),
         (r#"{"a":"hello"}"#, 1),
@@ -145,57 +146,100 @@ fn malformed_json_and_limits_are_rejected() {
         Err(JsonCountError::ExpectedColon),
         "missing colon rejected"
     );
-    for input in [
-        r#"{"a":1,}"#,
-        r#"[{"a":1},]"#,
-        r#"{"a":1"#,
-        r#"[{"a":1}"#,
-        r#"{"a":1 "b":2}"#,
-        r#"[{"a":1}{"b":2}]"#,
-        r#"{"a":1]}"#,
-        "{}{}",
-        "[]1",
-        r#"{"a":[}]}"#,
-        r#"{"a":{]}}"#,
-        r#"{"a":nulX}"#,
-        r#"{"a":[nul]}"#,
-        r#"{"a":tr}"#,
-        r#"{"a":-}"#,
-        r#"{"a":+1}"#,
-        r#"{"a":1.}"#,
-        r#"{"a":1./}"#,
-        r#"{"a":1e+}"#,
-        r#"{"a":01}"#,
-        r#"{"k":"a\"#,
-        r#"{"k":"abc"#,
-        r#"{"k":1"#,
-        r#"{"a":[1,2,"b":3]}"#,
-        r#"{"a":{"b"}}"#,
-        r#"{"a":{"b":1,}}"#,
-        r#"{"a":[1,]}"#,
-        r#"{"a":[1 2]}"#,
-        r#"{"a":{"x" "y":1}}"#,
-        r#"{"a":{"x":1 "y":2}}"#,
-        "{\"k\":\"bad\nchar\"}",
-        r#"{"k":"bad\qescape"}"#,
-        r#"{"k":"\u+041"}"#,
-        r#"{"k":{"nested":"\u00zz"}}"#,
+    for (input, expected) in [
+        (r#"{"a":1,}"#, JsonCountError::TrailingCommaInObject),
+        (r#"[{"a":1},]"#, JsonCountError::TrailingCommaInArray),
+        (r#"{"a":1 "b":2}"#, JsonCountError::ExpectedCommaOrBrace),
+        (
+            r#"[{"a":1}{"b":2}]"#,
+            JsonCountError::ExpectedCommaOrBracket,
+        ),
+        (r#"{"a":1]}"#, JsonCountError::ExpectedCommaOrBrace),
+        ("{}{}", JsonCountError::TrailingContent),
+        ("[]1", JsonCountError::TrailingContent),
+        (r#"{"a":]}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":}}"#, JsonCountError::InvalidBareScalar),
+        (
+            r#"{"a":{"b":]}"#,
+            JsonCountError::MismatchedClosingDelimiter,
+        ),
+        (
+            r#"{"a":{"b":}}"#,
+            JsonCountError::MismatchedClosingDelimiter,
+        ),
+        (r#"{"a":[}]}"#, JsonCountError::MismatchedClosingDelimiter),
+        (r#"{"a":{]}}"#, JsonCountError::ExpectedOpeningQuote),
+        (
+            r#"{"a":{"b":1]}"#,
+            JsonCountError::MismatchedClosingDelimiter,
+        ),
+        (r#"{"a":[1}"#, JsonCountError::MismatchedClosingDelimiter),
+        (r#"{"a":{"b":,"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":{"b"::"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":[,"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":[:"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":nulX}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":[nul]}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":tr}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":-}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":+1}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":1.}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":1./}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":1e+}"#, JsonCountError::InvalidBareScalar),
+        (r#"{"a":01}"#, JsonCountError::InvalidBareScalar),
+        (
+            r#"{"a":[1,2,"b":3]}"#,
+            JsonCountError::ExpectedCommaOrBracket,
+        ),
+        (r#"{"a":{"b"}}"#, JsonCountError::ExpectedColon),
+        (r#"{"a":{"b":1,}}"#, JsonCountError::TrailingCommaInObject),
+        (r#"{"a":[1,]}"#, JsonCountError::TrailingCommaInArray),
+        (r#"{"a":[1 2]}"#, JsonCountError::ExpectedCommaOrBracket),
+        (r#"{"a":{"x" "y":1}}"#, JsonCountError::ExpectedColon),
+        (
+            r#"{"a":{"x":1 "y":2}}"#,
+            JsonCountError::ExpectedCommaOrBrace,
+        ),
+        (
+            "{\"k\":\"bad\nchar\"}",
+            JsonCountError::UnescapedControlChar,
+        ),
+        (r#"{"k":"bad\qescape"}"#, JsonCountError::InvalidEscape),
+        (r#"{"k":"\u+041"}"#, JsonCountError::InvalidEscape),
+        (
+            r#"{"k":{"nested":"\u00zz"}}"#,
+            JsonCountError::InvalidEscape,
+        ),
     ] {
-        assert!(
-            columns(input, 4).is_err(),
-            "expected syntax error for {input}"
+        assert_eq!(
+            columns(input, 4),
+            Err(expected),
+            "expected exact error for {input}"
         );
     }
 
-    let bad_utf8 = b"{\"k\":\"\xff\"}";
+    for input in [
+        r#"{"a":1"#,
+        r#"[{"a":1}"#,
+        r#"{"k":"a\"#,
+        r#"{"k":"abc"#,
+        r#"{"k":1"#,
+    ] {
+        assert!(
+            matches!(columns(input, 4), Err(JsonCountError::UnexpectedEof(_))),
+            "expected UnexpectedEof for {input}"
+        );
+    }
+
     assert_eq!(
-        futures_executor::block_on(crate::scan_source_with_progress(
-            stream_io::SliceSource::new(bad_utf8),
-            |_, _| {}
-        )),
-        Err(JsonCountError::InvalidUtf8),
-        "invalid UTF-8 inside string value rejected"
+        columns(r#"{"a"::"#, 4),
+        Err(JsonCountError::InvalidBareScalar),
+        "colon where scalar starts inside object is InvalidBareScalar"
     );
+}
+
+#[test]
+fn deep_nesting_and_scalar_length_limits() {
     assert_eq!(
         columns(r#"{"a":{"b":{"c":[1,{"k":"v"},null,false]}}}"#, 2),
         Ok(vec![("a".to_string(), 3)]),
@@ -214,4 +258,31 @@ fn malformed_json_and_limits_are_rejected() {
         Err(JsonCountError::ScalarTooLong),
         "scalar over 64 KiB rejected"
     );
+}
+
+#[test]
+fn valid_and_invalid_utf8_in_streams() {
+    assert_eq!(
+        columns(r#"{"é":"€","😀":["é","€","😀"]}"#, 3),
+        Ok(vec![("é".to_string(), 1), ("😀".to_string(), 3)]),
+        "valid 2-, 3-, and 4-byte UTF-8 keys and values parse across chunks"
+    );
+
+    for bad_utf8 in [
+        b"{\"k\":\"\xff\"}".as_slice(),
+        b"{\"k\":\"\xc3\"}".as_slice(),
+        b"{\"k\":\"\xc3 \"}".as_slice(),
+        b"{\"k\":\"\xe0\x80\x80\"}".as_slice(),
+        b"{\"k\":\"\xed\xa0\x80\"}".as_slice(),
+        b"{\"k\":\"\xf4\x90\x80\x80\"}".as_slice(),
+    ] {
+        assert_eq!(
+            futures_executor::block_on(crate::scan_source_with_progress(
+                stream_io::SliceSource::new(bad_utf8),
+                |_, _| {}
+            )),
+            Err(JsonCountError::InvalidUtf8),
+            "invalid UTF-8 inside string value rejected: {bad_utf8:?}"
+        );
+    }
 }

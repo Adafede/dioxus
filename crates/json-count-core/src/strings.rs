@@ -23,33 +23,27 @@ fn scan_key_chunk(
     tail: &[u8],
     raw: &mut Vec<u8>,
     validator: &mut StringValidator,
-) -> Result<(usize, bool), JsonCountError> {
-    let mut i = 0usize;
-    while let Some(rest) = tail.get(i..) {
-        if rest.is_empty() {
-            break;
-        }
+) -> Result<Option<usize>, JsonCountError> {
+    let mut rest = tail;
+    loop {
         let run = validator.plain_ascii_run(rest);
-        if run > 0 {
+        if let Some((prefix, after)) = rest.split_at_checked(run) {
             let remaining_cap = MAX_KEY_BYTES.saturating_sub(raw.len());
-            if run > remaining_cap {
+            if prefix.len() > remaining_cap {
                 return Err(JsonCountError::KeyTooLong);
             }
-            if let Some(chunk) = rest.get(..run) {
-                raw.extend_from_slice(chunk);
-            }
-            i += run;
+            raw.extend_from_slice(prefix);
+            rest = after;
         }
-        let Some(&byte) = tail.get(i) else {
-            break;
+        let Some((&byte, after)) = rest.split_first() else {
+            return Ok(None);
         };
-        i += 1;
+        rest = after;
         if validator.step(byte)? {
-            return Ok((i, true));
+            return Ok(Some(tail.len() - rest.len()));
         }
         push_key_byte(raw, byte)?;
     }
-    Ok((tail.len(), false))
 }
 
 /// Reads and unescapes a JSON string key into `out`, reusing `raw` and `out` buffers.
@@ -65,12 +59,11 @@ pub(crate) async fn read_json_key_into<F: FnMut(u64, u64), S: ChunkSource>(
     raw.clear();
     let mut validator = StringValidator::default();
     drive_cursor_chunks(cursor, |tail| {
-        let (consumed, closed) = scan_key_chunk(tail, raw, &mut validator)?;
-        if closed {
+        if let Some(consumed) = scan_key_chunk(tail, raw, &mut validator)? {
             unescape_validated_json_string_into(raw, validator.has_backslash(), out)?;
-            Ok((consumed, Some(())))
+            Ok(Some((consumed, ())))
         } else {
-            Ok((consumed, None))
+            Ok(None)
         }
     })
     .await?
@@ -95,28 +88,24 @@ pub(crate) async fn read_json_key<F: FnMut(u64, u64), S: ChunkSource>(
 fn scan_skip_chunk(
     tail: &[u8],
     validator: &mut StringValidator,
-) -> Result<(usize, bool, bool), JsonCountError> {
-    let mut has_body = false;
-    let mut i = 0usize;
-    while let Some(rest) = tail.get(i..) {
-        if rest.is_empty() {
-            break;
-        }
+    has_body: &mut bool,
+) -> Result<Option<usize>, JsonCountError> {
+    let mut rest = tail;
+    loop {
         let run = validator.plain_ascii_run(rest);
-        if run > 0 {
-            has_body = true;
-            i += run;
+        if let Some((prefix, after)) = rest.split_at_checked(run) {
+            *has_body |= !prefix.is_empty();
+            rest = after;
         }
-        let Some(&byte) = tail.get(i) else {
-            break;
+        let Some((&byte, after)) = rest.split_first() else {
+            return Ok(None);
         };
-        i += 1;
+        rest = after;
         if validator.step(byte)? {
-            return Ok((i, has_body, true));
+            return Ok(Some(tail.len() - rest.len()));
         }
-        has_body = true;
+        *has_body = true;
     }
-    Ok((tail.len(), has_body, false))
 }
 
 /// Skips over a JSON string value and reports whether it was non-empty.
@@ -134,11 +123,7 @@ pub(crate) async fn skip_string_nonempty<F: FnMut(u64, u64), S: ChunkSource>(
     let mut validator = StringValidator::default();
     let mut any = false;
     drive_cursor_chunks(cursor, |tail| {
-        let (consumed, has_body, closed) = scan_skip_chunk(tail, &mut validator)?;
-        if has_body {
-            any = true;
-        }
-        Ok((consumed, closed.then_some(any)))
+        Ok(scan_skip_chunk(tail, &mut validator, &mut any)?.map(|consumed| (consumed, any)))
     })
     .await?
     .ok_or(JsonCountError::UnexpectedEof("while reading string"))

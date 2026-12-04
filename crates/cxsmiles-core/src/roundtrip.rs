@@ -199,7 +199,7 @@ pub(crate) fn enumerate_repeating(
             max: unit.max,
             unit_len: unit.atoms.len(),
         })?;
-    if widest > MAX_MOLECULE_ATOMS {
+    if !(..=MAX_MOLECULE_ATOMS).contains(&widest) {
         return Err(CxError::ExpansionTooLarge {
             widest,
             copies: unit.max,
@@ -209,11 +209,7 @@ pub(crate) fn enumerate_repeating(
     }
     let mut out = Vec::with_capacity(total);
     for n in unit.min..=unit.max {
-        if n == 1 || unit.atoms.is_empty() {
-            out.push(canonical_smiles(scaffold));
-        } else {
-            out.push(canonical_smiles(&splice_repeat(scaffold, &unit.atoms, n)));
-        }
+        out.push(canonical_smiles(&splice_repeat(scaffold, &unit.atoms, n)));
     }
     Ok(dedup_sort(out))
 }

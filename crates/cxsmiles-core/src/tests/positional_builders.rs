@@ -156,3 +156,21 @@ fn reorder_and_write_fragment_handle_empty_and_out_of_range_attachment() {
     assert_eq!(b2.len(), 1);
     assert_eq!(att2, 99);
 }
+
+#[test]
+fn write_fragment_first_remaps_nonzero_in_range_attachment() {
+    let m = mol("CCO");
+    let (atoms, bonds, _) = extract_subgraph(&m, &[1, 2]);
+    let def = FloatingDef {
+        atoms,
+        bonds,
+        attachment: 1,
+        attach_order: BondOrder::Single,
+        split: false,
+    };
+    assert_eq!(
+        write_fragment_first(&def),
+        "OC",
+        "attachment index 1 (oxygen) is placed first before carbon"
+    );
+}

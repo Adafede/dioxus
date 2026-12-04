@@ -83,13 +83,9 @@ pub fn generate_with_options(smiles: &[String], options: CxOptions) -> Result<Cx
     );
 
     let mut res = match build_repeating_with_canons(&group, &group_canons) {
-        Ok(rep) if rep.coverage.is_clean() => rep,
-        Ok(rep) => {
-            match build_positional_with_canons(&group, &group_canons, options.expand_aromatic) {
-                Ok(pos) if pos.coverage.covered > rep.coverage.covered => pos,
-                _ => rep,
-            }
-        }
+        Ok(rep) => select_best_construct(rep, || {
+            build_positional_with_canons(&group, &group_canons, options.expand_aromatic)
+        }),
         Err(_) => build_positional_with_canons(&group, &group_canons, options.expand_aromatic)?,
     };
 
@@ -98,6 +94,19 @@ pub fn generate_with_options(smiles: &[String], options: CxOptions) -> Result<Cx
     res.construct = construct;
     res.coverage = coverage;
     Ok(res)
+}
+
+fn select_best_construct(
+    rep: CxResult,
+    make_pos: impl FnOnce() -> Result<CxResult, CxError>,
+) -> CxResult {
+    if rep.coverage.is_clean() {
+        return rep;
+    }
+    match make_pos() {
+        Ok(pos) if pos.coverage.covered > rep.coverage.covered => pos,
+        _ => rep,
+    }
 }
 
 fn singleton_result(smi: &str) -> CxResult {
@@ -113,5 +122,66 @@ fn singleton_result(smi: &str) -> CxResult {
             total: 1,
         },
         enumerated: vec![owned],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::select_best_construct;
+    use crate::error::CxError;
+    use crate::types::{ConstructKind, Coverage, CxResult};
+
+    fn stub_result(cx: &str, construct: ConstructKind, covered: usize, total: usize) -> CxResult {
+        CxResult {
+            cx_smiles: cx.to_string(),
+            construct,
+            scaffold_smiles: cx.to_string(),
+            floating: Vec::new(),
+            repeat_unit: None,
+            coverage: Coverage { covered, total },
+            enumerated: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn select_best_construct_keeps_clean_repeat_or_better_positional() {
+        let mut called = false;
+        let clean =
+            select_best_construct(stub_result("rep", ConstructKind::Repeating, 3, 3), || {
+                called = true;
+                Ok(stub_result("pos", ConstructKind::Positional, 3, 3))
+            });
+        assert!(!called, "clean repeat skips positional fallback");
+        assert_eq!(clean.cx_smiles, "rep", "clean repeat is returned unchanged");
+
+        let better =
+            select_best_construct(stub_result("rep", ConstructKind::BestEffort, 2, 4), || {
+                Ok(stub_result("pos", ConstructKind::Positional, 3, 4))
+            });
+        assert_eq!(
+            better.cx_smiles, "pos",
+            "strictly higher positional coverage wins"
+        );
+
+        let tied =
+            select_best_construct(stub_result("rep", ConstructKind::BestEffort, 2, 4), || {
+                Ok(stub_result("pos", ConstructKind::Positional, 2, 4))
+            });
+        assert_eq!(tied.cx_smiles, "rep", "tie keeps repeating result");
+
+        let worse =
+            select_best_construct(stub_result("rep", ConstructKind::BestEffort, 2, 4), || {
+                Ok(stub_result("pos", ConstructKind::Positional, 1, 4))
+            });
+        assert_eq!(worse.cx_smiles, "rep", "lower positional coverage loses");
+
+        let err =
+            select_best_construct(stub_result("rep", ConstructKind::BestEffort, 2, 4), || {
+                Err(CxError::NoScaffoldMatch)
+            });
+        assert_eq!(
+            err.cx_smiles, "rep",
+            "positional error falls back to repeat"
+        );
     }
 }

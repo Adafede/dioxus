@@ -119,23 +119,22 @@ pub(crate) fn subgraph(mol: &Molecule, keep: &[bool]) -> Molecule {
 
 /// Connected components of `atoms` (`u32` indices) along `mol` edges.
 pub(crate) fn components(atoms: &[u32], mol: &Molecule) -> Vec<Vec<u32>> {
-    let mut set: FxHashSet<u32> = FxHashSet::with_capacity_and_hasher(atoms.len(), FxBuildHasher);
-    set.extend(atoms.iter().copied());
-    let mut seen: FxHashSet<u32> = FxHashSet::with_capacity_and_hasher(atoms.len(), FxBuildHasher);
+    let mut unvisited: FxHashSet<u32> =
+        FxHashSet::with_capacity_and_hasher(atoms.len(), FxBuildHasher);
+    unvisited.extend(atoms.iter().copied());
     let mut comps: Vec<Vec<u32>> = Vec::new();
     for &start in atoms {
-        if seen.contains(&start) {
+        if !unvisited.remove(&start) {
             continue;
         }
         let mut comp: Vec<u32> = Vec::new();
         let mut stack = vec![start];
-        seen.insert(start);
         while let Some(cur) = stack.pop() {
             comp.push(cur);
             stack.extend(
                 mol.neighbors(AtomIdx(cur))
                     .map(|(nbr, _)| nbr.0)
-                    .filter(|&n| set.contains(&n) && seen.insert(n)),
+                    .filter(|n| unvisited.remove(n)),
             );
         }
         comps.push(comp);

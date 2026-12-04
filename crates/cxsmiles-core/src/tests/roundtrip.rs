@@ -161,3 +161,70 @@ fn a_duplicate_input_is_counted_once_per_group_member() {
     assert_eq!(cov.total, 2, "out of two");
     assert!(cov.is_clean(), "2/2 is clean");
 }
+
+fn single_atom_frag(smiles: &str, attach_order: BondOrder) -> FloatingDef {
+    FloatingDef {
+        atoms: vec![mol(smiles).atom(AtomIdx(0)).clone()],
+        bonds: Vec::new(),
+        attachment: 0,
+        attach_order,
+        split: false,
+    }
+}
+
+#[test]
+fn enumerate_enforces_implicit_h_valence_for_double_triple_and_multi_single_bonds() {
+    let benzene = mol("c1ccccc1");
+    let propane = mol("CCC");
+    let oxo = single_atom_frag("O", BondOrder::Double);
+    let nitrido = single_atom_frag("N", BondOrder::Triple);
+    let fluoro = single_atom_frag("F", BondOrder::Single);
+
+    assert_eq!(
+        enumerate(
+            &benzene,
+            std::slice::from_ref(&oxo),
+            &[AttachmentTarget::Variable(vec![0])]
+        )
+        .expect("valid enumeration"),
+        Vec::<String>::new(),
+        "double-bonded attachment requires 2 implicit H; benzene CH has only 1"
+    );
+    assert_eq!(
+        enumerate(&propane, &[oxo], &[AttachmentTarget::Variable(vec![1])])
+            .expect("valid enumeration"),
+        vec![canonical_smiles(&mol("CC(=O)C"))],
+        "double-bonded attachment succeeds on CH2 with 2 implicit H"
+    );
+
+    assert_eq!(
+        enumerate(
+            &propane,
+            std::slice::from_ref(&nitrido),
+            &[AttachmentTarget::Variable(vec![1])]
+        )
+        .expect("valid enumeration"),
+        Vec::<String>::new(),
+        "triple-bonded attachment requires 3 implicit H; propane CH2 has only 2"
+    );
+    assert_eq!(
+        enumerate(&propane, &[nitrido], &[AttachmentTarget::Variable(vec![0])])
+            .expect("valid enumeration"),
+        vec![canonical_smiles(&mol("CCC#N"))],
+        "triple-bonded attachment succeeds on CH3 with 3 implicit H"
+    );
+
+    assert_eq!(
+        enumerate(
+            &benzene,
+            &[fluoro.clone(), fluoro],
+            &[
+                AttachmentTarget::Variable(vec![0]),
+                AttachmentTarget::Variable(vec![0]),
+            ],
+        )
+        .expect("valid enumeration"),
+        Vec::<String>::new(),
+        "second single bond to same CH must fail after first consumes its only implicit H"
+    );
+}
