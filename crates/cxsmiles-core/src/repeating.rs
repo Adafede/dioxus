@@ -188,9 +188,7 @@ pub(crate) fn formula_diff_unit_multiset(
             return None;
         }
         let reps = delta / k;
-        if reps > 0
-            && let Ok(el_u8) = u8::try_from(el)
-        {
+        if let Ok(el_u8) = u8::try_from(el) {
             unit.extend(std::iter::repeat_n(el_u8, reps));
         }
     }
@@ -233,9 +231,7 @@ pub(crate) fn unit_multiset(pattern: &[u32], longest: &Molecule, unit_size: usiz
     let mut v = Vec::new();
     for (el, &c) in counts.iter().enumerate() {
         let reps = c / k;
-        if reps > 0
-            && let Ok(el_u8) = u8::try_from(el)
-        {
+        if let Ok(el_u8) = u8::try_from(el) {
             v.extend(std::iter::repeat_n(el_u8, reps));
         }
     }
@@ -441,16 +437,11 @@ fn evaluate_candidate(ctx: &SearchCtx<'_>, state: &mut SearchState) {
 }
 
 pub(crate) fn is_internal(atoms: &[u32], mol: &Molecule) -> bool {
-    let mut ext = 0usize;
     let mut anchors: [Option<u32>; 2] = [None, None];
     for &a in atoms {
         for (nbr, bond_idx) in mol.neighbors(AtomIdx(a)) {
             if !atoms.contains(&nbr.0) && nbr.0 != a {
                 if mol.bond(bond_idx).order != BondOrder::Single {
-                    return false;
-                }
-                ext += 1;
-                if ext > 2 {
                     return false;
                 }
                 match anchors {
@@ -461,7 +452,7 @@ pub(crate) fn is_internal(atoms: &[u32], mol: &Molecule) -> bool {
             }
         }
     }
-    ext == 2 && anchors[1].is_some()
+    anchors[1].is_some()
 }
 
 pub(crate) fn center_dist(atoms: &[u32], n: usize) -> i64 {
@@ -485,4 +476,29 @@ pub(crate) const fn gcd(mut a: usize, mut b: usize) -> usize {
         b = r;
     }
     a
+}
+
+#[cfg(test)]
+mod tests {
+    use chematic::smiles::parse;
+
+    use super::extend_neighbors;
+
+    #[test]
+    fn extend_neighbors_only_adds_unvisited_atoms_above_start() {
+        if let Ok(c3) = parse("CCC") {
+            let mut visited = [false, true, false];
+            let mut out = Vec::new();
+            extend_neighbors(&c3, &mut visited, 1, 1, &mut out);
+            assert_eq!(out, vec![2], "neighbor 2 > start 1 is added");
+
+            let mut visited2 = [false, false, true];
+            let mut out2 = Vec::new();
+            extend_neighbors(&c3, &mut visited2, 2, 1, &mut out2);
+            assert!(
+                out2.is_empty(),
+                "neighbor 1 == start 1 is excluded by strict >"
+            );
+        }
+    }
 }

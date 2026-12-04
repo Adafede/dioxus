@@ -261,37 +261,32 @@ fn best_hit_positions(
     seen_pos: &[bool],
     scratch: &mut Vec<u8>,
 ) -> Option<Vec<usize>> {
-    let mut best_new: Option<Vec<usize>> = None;
-    for hit in hits {
-        let rev = reverse_match_table(&hit, mol);
-        let unf = unmatched_from_rev(&rev);
-        let mut candidate = Vec::new();
-        for mc in components(&unf, mol) {
-            if let Some(target) = target_multiset
-                && !matches_multiset(&mc, mol, target, scratch)
-            {
-                continue;
-            }
-            for &u in &mc {
-                for (nbr, _) in mol.neighbors(AtomIdx(u)) {
-                    if let Some(qi) = rev.get(atom_usize(nbr)).copied().flatten()
-                        && seen_pos.get(qi) == Some(&false)
-                        && !candidate.contains(&qi)
-                    {
-                        candidate.push(qi);
+    hits.into_iter()
+        .map(|hit| {
+            let rev = reverse_match_table(&hit, mol);
+            let unf = unmatched_from_rev(&rev);
+            let mut candidate = Vec::new();
+            for mc in components(&unf, mol) {
+                if let Some(target) = target_multiset
+                    && !matches_multiset(&mc, mol, target, scratch)
+                {
+                    continue;
+                }
+                for &u in &mc {
+                    for (nbr, _) in mol.neighbors(AtomIdx(u)) {
+                        if let Some(qi) = rev.get(atom_usize(nbr)).copied().flatten()
+                            && seen_pos.get(qi) == Some(&false)
+                            && !candidate.contains(&qi)
+                        {
+                            candidate.push(qi);
+                        }
                     }
                 }
             }
-        }
-        candidate.sort_unstable();
-        if best_new
-            .as_ref()
-            .is_none_or(|prev| (candidate.len(), &candidate) < (prev.len(), prev))
-        {
-            best_new = Some(candidate);
-        }
-    }
-    best_new
+            candidate.sort_unstable();
+            candidate
+        })
+        .min_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)))
 }
 
 /// Equivalent scaffold attachment positions for one floating component.
@@ -407,5 +402,56 @@ mod tests {
             ],
             "zero defs emit nothing and N>=2 defs anchor to the component's Variable target"
         );
+    }
+
+    #[test]
+    fn format_m_extension_joins_multiple_targets_with_commas() {
+        let targets = [
+            AttachmentTarget::Variable(vec![0, 1]),
+            AttachmentTarget::Fixed(0),
+        ];
+        assert_eq!(
+            format_m_extension(&targets, &[4, 6], &[5, 7]),
+            "m:4:0.1,m:6:5",
+            "two targets are separated by a single comma"
+        );
+    }
+
+    #[test]
+    fn best_hit_positions_prefers_fewer_then_lexicographically_smaller() {
+        if let Ok(mol) = parse("ClCCC") {
+            let mut hit_two = crate::graph::Match::default();
+            hit_two.insert(2, AtomIdx(1));
+            hit_two.insert(1, AtomIdx(2));
+            hit_two.insert(0, AtomIdx(3));
+
+            let mut hit_zero = crate::graph::Match::default();
+            hit_zero.insert(0, AtomIdx(1));
+            hit_zero.insert(1, AtomIdx(2));
+            hit_zero.insert(2, AtomIdx(3));
+
+            let mut hit_longer = crate::graph::Match::default();
+            hit_longer.insert(0, AtomIdx(1));
+            hit_longer.insert(1, AtomIdx(2));
+
+            let seen = [false, false, false];
+            let mut scratch = Vec::new();
+            assert_eq!(
+                best_hit_positions(
+                    vec![hit_two.clone(), hit_zero],
+                    &mol,
+                    None,
+                    &seen,
+                    &mut scratch
+                ),
+                Some(vec![0]),
+                "equal length prefers lexicographically smaller candidate"
+            );
+            assert_eq!(
+                best_hit_positions(vec![hit_longer, hit_two], &mol, None, &seen, &mut scratch),
+                Some(vec![2]),
+                "shorter candidate beats longer lexicographically smaller candidate"
+            );
+        }
     }
 }

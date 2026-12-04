@@ -79,12 +79,10 @@ fn is_isolated_homocyclic_monocycle(
     cid: usize,
 ) -> bool {
     let mut expected: Option<AtomInvariant> = None;
-    let mut count = 0usize;
     for (idx, c) in comp.iter().enumerate() {
         if *c != Some(cid) {
             continue;
         }
-        count += 1;
         let inv = atom_invariant(scaffold, idx);
         match expected {
             None => expected = Some(inv),
@@ -98,15 +96,14 @@ fn is_isolated_homocyclic_monocycle(
             return false;
         }
     }
-    count > 0 && expected.is_some_and(|(_, _, _, _, _, deg)| deg == 2)
+    expected.is_some_and(|(_, _, _, _, _, deg)| deg == 2)
 }
 
 /// 1-WL color refinement over the entire scaffold graph.
-fn wl_colors(scaffold: &Molecule) -> Vec<u32> {
+fn wl_colors(scaffold: &Molecule) -> (Vec<u32>, usize) {
     let n = scaffold.atom_count();
     let initial: Vec<AtomInvariant> = (0..n).map(|i| atom_invariant(scaffold, i)).collect();
-    let mut colors = assign_dense_colors(&initial);
-    let mut num_colors = colors.iter().copied().max().map_or(0, |m| m + 1);
+    let (mut colors, mut num_colors) = assign_dense_colors(&initial);
 
     let mut sigs: Vec<(u32, Vec<(u8, u32)>)> = vec![(0, Vec::new()); n];
     for _ in 0..n {
@@ -119,27 +116,28 @@ fn wl_colors(scaffold: &Molecule) -> Vec<u32> {
             }
             slot.1.sort_unstable();
         }
-        let next = assign_dense_colors(&sigs);
-        let next_num = next.iter().copied().max().map_or(0, |m| m + 1);
+        let (next, next_num) = assign_dense_colors(&sigs);
         colors = next;
         if next_num <= num_colors {
             break;
         }
         num_colors = next_num;
     }
-    colors
+    (colors, num_colors)
 }
 
-fn assign_dense_colors<T: Ord + Clone>(keys: &[T]) -> Vec<u32> {
+fn assign_dense_colors<T: Ord + Clone>(keys: &[T]) -> (Vec<u32>, usize) {
     let mut unique: Vec<T> = keys.to_vec();
     unique.sort_unstable();
     unique.dedup();
-    keys.iter()
+    let colors = keys
+        .iter()
         .map(|k| {
             let pos = unique.binary_search(k).unwrap_or(0);
             u32::try_from(pos).unwrap_or(u32::MAX)
         })
-        .collect()
+        .collect();
+    (colors, unique.len())
 }
 
 struct UnionFind {
@@ -154,9 +152,13 @@ impl UnionFind {
     }
 
     fn find(&mut self, mut x: usize) -> usize {
-        while let Some(&p) = self.parent.get(x)
-            && p != x
-        {
+        for _ in 0..self.parent.len() {
+            let Some(&p) = self.parent.get(x) else {
+                break;
+            };
+            if p == x {
+                return x;
+            }
             if let Some(&gp) = self.parent.get(p)
                 && let Some(slot) = self.parent.get_mut(x)
             {
@@ -195,7 +197,7 @@ impl AutoSearch<'_> {
         if !self.assign(p, q) {
             return None;
         }
-        if self.backtrack(0) {
+        if self.backtrack() {
             Some(self.map_fwd.iter().map(|slot| slot.unwrap_or(0)).collect())
         } else {
             None
@@ -239,32 +241,32 @@ impl AutoSearch<'_> {
         }
     }
 
-    fn backtrack(&mut self, step: usize) -> bool {
+    fn backtrack(&mut self) -> bool {
         if self.budget == 0 {
             return false;
         }
         self.budget -= 1;
-        let mut cursor = step;
-        while let Some(&u) = self.order.get(cursor) {
-            if self.map_fwd.get(u).copied().flatten().is_some() {
-                cursor += 1;
-            } else {
-                let c = usize::try_from(self.colors.get(u).copied().unwrap_or(0)).unwrap_or(0);
-                let Some(candidates) = self.buckets.get(c) else {
-                    return false;
-                };
-                for &v in candidates {
-                    if self.assign(u, v) {
-                        if self.backtrack(cursor + 1) {
-                            return true;
-                        }
-                        self.unassign(u, v);
-                    }
+        let Some(u) = self
+            .order
+            .iter()
+            .copied()
+            .find(|&atom| self.map_fwd.get(atom).copied().flatten().is_none())
+        else {
+            return true;
+        };
+        let c = usize::try_from(self.colors.get(u).copied().unwrap_or(0)).unwrap_or(0);
+        let Some(candidates) = self.buckets.get(c) else {
+            return false;
+        };
+        for &v in candidates {
+            if self.assign(u, v) {
+                if self.backtrack() {
+                    return true;
                 }
-                return false;
+                self.unassign(u, v);
             }
         }
-        true
+        false
     }
 }
 
@@ -273,17 +275,11 @@ pub(crate) fn expand_aromatic_equiv(positions: &[usize], scaffold: &Molecule) ->
     let comp = aromatic_components(scaffold);
     let mut out = Vec::new();
     let mut arom_positions = Vec::new();
-    let mut fast_cids = Vec::new();
 
     for &p in positions {
         match comp.get(p) {
             Some(Some(cid)) => {
-                if !fast_cids.contains(cid)
-                    && is_isolated_homocyclic_monocycle(scaffold, &comp, *cid)
-                {
-                    fast_cids.push(*cid);
-                }
-                if fast_cids.contains(cid) {
+                if is_isolated_homocyclic_monocycle(scaffold, &comp, *cid) {
                     for (q, qc) in comp.iter().enumerate() {
                         if *qc == Some(*cid) {
                             out.push(q);
@@ -300,8 +296,7 @@ pub(crate) fn expand_aromatic_equiv(positions: &[usize], scaffold: &Molecule) ->
 
     if !arom_positions.is_empty() {
         let n = scaffold.atom_count();
-        let colors = wl_colors(scaffold);
-        let num_colors = colors.iter().copied().max().map_or(0, |m| m + 1) as usize;
+        let (colors, num_colors) = wl_colors(scaffold);
         let mut buckets = vec![Vec::new(); num_colors];
         for (idx, &c) in colors.iter().enumerate() {
             if let Some(bucket) = buckets.get_mut(usize::try_from(c).unwrap_or(0)) {
@@ -350,4 +345,172 @@ pub(crate) fn expand_aromatic_equiv(positions: &[usize], scaffold: &Molecule) ->
     out.sort_unstable();
     out.dedup();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use chematic::core::{Atom, BondOrder, Element, Molecule, MoleculeBuilder};
+    use chematic::smiles::parse;
+
+    use super::{
+        AUTOMORPHISM_NODE_BUDGET, AutoSearch, UnionFind, aromatic_components, bond_order_code,
+        expand_aromatic_equiv, is_isolated_homocyclic_monocycle, wl_colors,
+    };
+
+    fn build_double_diamond() -> Molecule {
+        let mut b = MoleculeBuilder::new();
+        let mut atom = Atom::new(Element::C);
+        atom.aromatic = true;
+        let nodes: Vec<_> = (0..8).map(|_| b.add_atom(atom.clone())).collect();
+        for &(u, v) in &[
+            (0usize, 1usize),
+            (0, 2),
+            (0, 3),
+            (1, 2),
+            (2, 3),
+            (4, 5),
+            (4, 6),
+            (4, 7),
+            (5, 6),
+            (6, 7),
+            (1, 5),
+            (3, 7),
+        ] {
+            if let (Some(&nu), Some(&nv)) = (nodes.get(u), nodes.get(v)) {
+                let _ = b.add_bond(nu, nv, BondOrder::Aromatic);
+            }
+        }
+        b.build()
+    }
+
+    #[test]
+    fn bond_order_codes_are_distinct() {
+        let codes = [
+            bond_order_code(BondOrder::Single),
+            bond_order_code(BondOrder::Double),
+            bond_order_code(BondOrder::Triple),
+            bond_order_code(BondOrder::Aromatic),
+            bond_order_code(BondOrder::Up),
+            bond_order_code(BondOrder::Down),
+        ];
+        assert_eq!(
+            codes,
+            [1, 2, 3, 4, 5, 6],
+            "each bond order maps to its own code distinct from fallback 7"
+        );
+    }
+
+    #[test]
+    fn isolated_homocyclic_monocycle_checks_ring_and_bond_invariants() {
+        if let Ok(benzene) = parse("c1ccccc1") {
+            let comp = aromatic_components(&benzene);
+            assert!(
+                is_isolated_homocyclic_monocycle(&benzene, &comp, 0),
+                "benzene is an isolated homocyclic monocycle"
+            );
+            assert!(
+                !is_isolated_homocyclic_monocycle(&benzene, &comp, 99),
+                "missing component id returns false"
+            );
+            let split = [Some(0), Some(0), Some(0), Some(0), Some(0), Some(1)];
+            assert!(
+                !is_isolated_homocyclic_monocycle(&benzene, &split, 0),
+                "ring crossing component boundary returns false"
+            );
+        }
+        if let Ok(two_comp) = parse("c1ccccc1.C") {
+            let comp = aromatic_components(&two_comp);
+            assert!(
+                is_isolated_homocyclic_monocycle(&two_comp, &comp, 0),
+                "disconnected aliphatic atom does not disqualify benzene"
+            );
+        }
+        if let Ok(pyridine) = parse("c1ccncc1") {
+            let comp = aromatic_components(&pyridine);
+            assert!(
+                !is_isolated_homocyclic_monocycle(&pyridine, &comp, 0),
+                "heterocycle is not homocyclic"
+            );
+        }
+        if let Ok(toluene) = parse("Cc1ccccc1") {
+            let comp = aromatic_components(&toluene);
+            assert!(
+                !is_isolated_homocyclic_monocycle(&toluene, &comp, 0),
+                "substituted ring has non-aromatic exocyclic bond"
+            );
+        }
+        if let Ok(naphthalene) = parse("c1ccc2ccccc2c1") {
+            let comp = aromatic_components(&naphthalene);
+            assert!(
+                !is_isolated_homocyclic_monocycle(&naphthalene, &comp, 0),
+                "fused bicyclic ring has degree 3 bridgehead atoms"
+            );
+        }
+        if let Ok(cyclohexane) = parse("C1CCCCC1") {
+            let fake_comp = [Some(0); 6];
+            assert!(
+                !is_isolated_homocyclic_monocycle(&cyclohexane, &fake_comp, 0),
+                "aliphatic ring has Single bonds, not Aromatic"
+            );
+        }
+    }
+
+    #[test]
+    fn wl_colors_and_union_find_refine_across_hops() {
+        if let Ok(chain) = parse("CCCCCO") {
+            let (colors, num_colors) = wl_colors(&chain);
+            assert_eq!(num_colors, 6, "six-atom asymmetric chain separates all 6");
+            assert_eq!(colors.len(), 6, "one color per atom");
+        }
+        let mut uf = UnionFind::new(6);
+        uf.union(0, 1);
+        uf.union(1, 2);
+        uf.union(2, 3);
+        uf.union(4, 5);
+        assert_eq!(uf.find(3), uf.find(0), "path 3->2->1->0 shares root");
+        assert_eq!(uf.find(4), uf.find(5), "4 and 5 share root");
+        assert_ne!(uf.find(0), uf.find(4), "disjoint components stay distinct");
+    }
+
+    #[test]
+    fn double_diamond_orbits_exercise_automorphism_backtracking_and_budget() {
+        let dd = build_double_diamond();
+        assert_eq!(
+            expand_aromatic_equiv(&[0, 2], &dd),
+            vec![0, 2, 4, 6],
+            "degree-3 central-neighborhood orbit"
+        );
+        assert_eq!(
+            expand_aromatic_equiv(&[1], &dd),
+            vec![1, 3, 5, 7],
+            "bridge-head orbit stays disjoint from 0"
+        );
+
+        let (colors, num_colors) = wl_colors(&dd);
+        assert_eq!(num_colors, 1, "all 8 double-diamond atoms share 1-WL color");
+        let buckets = vec![(0..8).collect::<Vec<_>>()];
+        let order: Vec<usize> = (0..8).collect();
+        let mut search = AutoSearch {
+            scaffold: &dd,
+            colors: &colors,
+            buckets: &buckets,
+            order: &order,
+            map_fwd: vec![None; 8],
+            used_tgt: vec![false; 8],
+            budget: 1,
+        };
+        assert!(
+            search.find_mapping(0, 2).is_none(),
+            "budget of 1 exhausts before completing 8-atom mapping"
+        );
+        search.budget = AUTOMORPHISM_NODE_BUDGET;
+        assert!(
+            search.find_mapping(0, 2).is_some(),
+            "full budget finds automorphism 0 -> 2"
+        );
+        assert!(
+            search.find_mapping(0, 1).is_none(),
+            "no automorphism maps 0 -> 1"
+        );
+    }
 }

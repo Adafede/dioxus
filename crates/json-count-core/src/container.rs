@@ -57,7 +57,7 @@ impl ScanBuffers {
 
 pub(crate) async fn drive_cursor_chunks<F, S, T>(
     cursor: &mut BlobCursor<F, S>,
-    mut on_chunk: impl FnMut(&[u8]) -> Result<(usize, Option<T>), JsonCountError>,
+    mut on_chunk: impl FnMut(&[u8]) -> Result<Option<(usize, T)>, JsonCountError>,
 ) -> Result<Option<T>, JsonCountError>
 where
     F: FnMut(u64, u64),
@@ -65,11 +65,11 @@ where
 {
     loop {
         let tail = cursor.remaining();
-        let (consumed, finished) = on_chunk(tail)?;
-        cursor.advance(consumed);
-        if finished.is_some() {
-            return Ok(finished);
+        if let Some((consumed, finished)) = on_chunk(tail)? {
+            cursor.advance(consumed);
+            return Ok(Some(finished));
         }
+        cursor.advance(tail.len());
         if !cursor.fill().await? {
             return Ok(None);
         }
@@ -232,25 +232,24 @@ fn scan_container_chunk(
     state: &mut ContainerState,
     bufs: &mut ScanBuffers,
     count: &mut u64,
-) -> Result<(usize, bool), JsonCountError> {
-    let mut i = 0usize;
-    while i < tail.len() {
+) -> Result<Option<usize>, JsonCountError> {
+    let mut rest = tail;
+    loop {
         match state {
             ContainerState::String {
                 is_key,
                 has_content,
                 validator,
             } => {
-                let rest = tail.get(i..).unwrap_or_default();
                 let run = validator.plain_ascii_run(rest);
-                if run > 0 {
-                    *has_content = true;
-                    i += run;
+                if let Some((prefix, after)) = rest.split_at_checked(run) {
+                    *has_content |= !prefix.is_empty();
+                    rest = after;
                 }
-                let Some(&byte) = tail.get(i) else {
-                    break;
+                let Some((&byte, after)) = rest.split_first() else {
+                    return Ok(None);
                 };
-                i += 1;
+                rest = after;
                 if validator.step(byte)? {
                     if *is_key {
                         if let Some(frame) = bufs.stack.last_mut() {
@@ -268,10 +267,10 @@ fn scan_container_chunk(
                 }
             }
             ContainerState::Token => {
-                let Some(&byte) = tail.get(i) else {
-                    break;
+                let Some((&byte, after)) = rest.split_first() else {
+                    return Ok(None);
                 };
-                i += 1;
+                rest = after;
                 if is_scalar_delimiter(byte) {
                     *count += validate_bare_scalar(&bufs.scalar)?;
                     bufs.scalar.clear();
@@ -280,27 +279,26 @@ fn scan_container_chunk(
                         step_in_container(byte, &mut bufs.stack, &mut bufs.scalar)?;
                     *state = next_state;
                     if closed {
-                        return Ok((i, true));
+                        return Ok(Some(tail.len() - rest.len()));
                     }
                 } else {
                     push_scalar_byte(&mut bufs.scalar, byte)?;
                 }
             }
             ContainerState::Container => {
-                let Some(&byte) = tail.get(i) else {
-                    break;
+                let Some((&byte, after)) = rest.split_first() else {
+                    return Ok(None);
                 };
-                i += 1;
+                rest = after;
                 let (next_state, closed) =
                     step_in_container(byte, &mut bufs.stack, &mut bufs.scalar)?;
                 *state = next_state;
                 if closed {
-                    return Ok((i, true));
+                    return Ok(Some(tail.len() - rest.len()));
                 }
             }
         }
     }
-    Ok((i, false))
 }
 
 /// Counts non-null leaf values inside a `{...}` or `[...]` container.
@@ -325,8 +323,8 @@ pub(crate) async fn scan_container<F: FnMut(u64, u64), S: ChunkSource>(
     let mut count = 0u64;
 
     drive_cursor_chunks(cursor, |tail| {
-        let (consumed, closed) = scan_container_chunk(tail, &mut state, bufs, &mut count)?;
-        Ok((consumed, closed.then_some(count)))
+        Ok(scan_container_chunk(tail, &mut state, bufs, &mut count)?
+            .map(|consumed| (consumed, count)))
     })
     .await?
     .ok_or(JsonCountError::UnexpectedEof(
@@ -348,16 +346,54 @@ pub(crate) async fn scan_bare_scalar<F: FnMut(u64, u64), S: ChunkSource>(
         for (i, &byte) in tail.iter().enumerate() {
             if is_scalar_delimiter(byte) {
                 let count = validate_bare_scalar(&bufs.scalar)?;
-                return Ok((i, Some(count)));
+                return Ok(Some((i, count)));
             }
             push_scalar_byte(&mut bufs.scalar, byte)?;
         }
-        Ok((tail.len(), None))
+        Ok(None)
     })
     .await?
     {
         Ok(count)
     } else {
         validate_bare_scalar(&bufs.scalar)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ScanBuffers;
+
+    #[test]
+    fn begin_row_advances_generation_and_resets_seen_on_wraparound() {
+        let mut bufs = ScanBuffers::default();
+        bufs.begin_row();
+        assert_eq!(bufs.row_gen, 1, "first row starts at generation 1");
+        assert!(
+            bufs.mark_counted_in_row(0),
+            "first hit in row 1 marks column 0"
+        );
+        assert!(
+            !bufs.mark_counted_in_row(0),
+            "duplicate hit in row 1 is ignored"
+        );
+
+        bufs.begin_row();
+        assert_eq!(
+            bufs.row_gen, 2,
+            "second row advances generation without clearing"
+        );
+        assert!(
+            bufs.mark_counted_in_row(0),
+            "column 0 is countable again in row 2"
+        );
+
+        bufs.row_gen = u64::MAX;
+        bufs.begin_row();
+        assert_eq!(bufs.row_gen, 1, "overflow wraps generation back to 1");
+        assert!(
+            bufs.mark_counted_in_row(0),
+            "row_seen was cleared on wraparound so column 0 is countable at gen 1"
+        );
     }
 }

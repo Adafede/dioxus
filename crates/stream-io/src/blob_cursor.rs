@@ -161,6 +161,11 @@ where
             if !self.ensure_any().await? {
                 return Ok(());
             }
+            if self.remaining().is_empty() {
+                return Err(StreamError::io(
+                    "ensure_any returned true without buffered bytes",
+                ));
+            }
         }
     }
 
@@ -352,6 +357,35 @@ mod tests {
             }
             cursor.skip_ws().await?;
             assert_eq!(cursor.peek().await?, None, "trailing ws should reach EOF");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn ensure_any_reports_availability_before_and_after_refill_and_at_eof()
+    -> Result<(), StreamError> {
+        block_on(async {
+            let mut cursor = BlobCursor::new(SliceSource::new(b"ab"), |_, _| {}).with_chunk_size(1);
+            assert!(
+                cursor.ensure_any().await?,
+                "initial ensure_any must refill and return true"
+            );
+            assert_eq!(cursor.current_byte(), Some(b'a'), "first byte available");
+            assert!(
+                cursor.ensure_any().await?,
+                "ensure_any with unconsumed byte returns true"
+            );
+            cursor.advance(1);
+            assert!(
+                cursor.ensure_any().await?,
+                "ensure_any after consuming first chunk refills and returns true"
+            );
+            assert_eq!(cursor.current_byte(), Some(b'b'), "second byte available");
+            cursor.advance(1);
+            assert!(
+                !cursor.ensure_any().await?,
+                "ensure_any at EOF must return false"
+            );
             Ok(())
         })
     }

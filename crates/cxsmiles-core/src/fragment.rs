@@ -39,32 +39,27 @@ pub(crate) fn write_fragment_first(def: &FloatingDef) -> String {
         return String::new();
     }
     let mut b = MoleculeBuilder::new();
-    if def.attachment == 0 || def.attachment >= def.atoms.len() {
-        drop(add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds));
-    } else {
-        let n = def.atoms.len();
-        let mut remap = vec![0usize; n];
-        let mut idx = Vec::with_capacity(n);
-        if let (Some(atom), Some(slot)) =
-            (def.atoms.get(def.attachment), remap.get_mut(def.attachment))
+    let n = def.atoms.len();
+    let mut remap = vec![0usize; n];
+    let mut idx = Vec::with_capacity(n);
+    if let (Some(atom), Some(slot)) = (def.atoms.get(def.attachment), remap.get_mut(def.attachment))
+    {
+        *slot = idx.len();
+        idx.push(b.add_atom(atom.clone()));
+    }
+    for (old, atom) in def.atoms.iter().enumerate() {
+        if old != def.attachment
+            && let Some(slot) = remap.get_mut(old)
         {
             *slot = idx.len();
             idx.push(b.add_atom(atom.clone()));
         }
-        for (old, atom) in def.atoms.iter().enumerate() {
-            if old != def.attachment
-                && let Some(slot) = remap.get_mut(old)
-            {
-                *slot = idx.len();
-                idx.push(b.add_atom(atom.clone()));
-            }
-        }
-        for &(a1, a2, order) in &def.bonds {
-            if let (Some(&m1), Some(&m2)) = (remap.get(a1), remap.get(a2))
-                && let (Some(&x), Some(&y)) = (idx.get(m1), idx.get(m2))
-            {
-                let _ = b.add_bond(x, y, order);
-            }
+    }
+    for &(a1, a2, order) in &def.bonds {
+        if let (Some(&m1), Some(&m2)) = (remap.get(a1), remap.get(a2))
+            && let (Some(&x), Some(&y)) = (idx.get(m1), idx.get(m2))
+        {
+            let _ = b.add_bond(x, y, order);
         }
     }
     write(&b.build())
@@ -87,8 +82,12 @@ pub(crate) fn build_base_smiles_with_frags(
     frag_smiles: &[String],
     scaffold_len: usize,
 ) -> (String, Vec<usize>, Vec<usize>) {
-    let total_len =
-        scaffold_smiles.len() + frag_smiles.iter().map(|frag| 1 + frag.len()).sum::<usize>();
+    let total_len = scaffold_smiles.len().saturating_add(
+        frag_smiles
+            .iter()
+            .map(|frag| frag.len().saturating_add(1))
+            .sum(),
+    );
     let mut out = String::with_capacity(total_len);
     out.push_str(scaffold_smiles);
     let mut star_idx: Vec<usize> = Vec::with_capacity(defs.len());

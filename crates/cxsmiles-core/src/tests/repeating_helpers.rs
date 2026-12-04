@@ -4,9 +4,11 @@
 use chematic::smiles::canonical_smiles;
 
 use super::{chain_mol, mol};
+use crate::error::CxError;
 use crate::graph::{components, multiset};
 use crate::repeating::{
-    center_dist, gcd, gcd_vec, is_internal, locate_repeat_in_scaffold, unit_multiset,
+    build_repeating, center_dist, formula_diff_unit_multiset, gcd, gcd_vec, is_internal,
+    locate_repeat_in_scaffold, unit_multiset,
 };
 use crate::splice::{endpoint_for, splice_repeat};
 
@@ -244,5 +246,80 @@ fn endpoint_and_splice_repeat_preserve_connectivity_and_atom_counts() {
         components(&every_atom, &out).len(),
         1,
         "spliced molecule stays one connected component"
+    );
+}
+
+#[test]
+fn is_internal_rejects_two_external_bonds_to_same_anchor() {
+    let ring = mol("C1CC1");
+    assert!(
+        !is_internal(&[0, 1], &ring),
+        "two external bonds terminating on the same anchor atom are not a valid chain repeat"
+    );
+}
+
+#[test]
+fn formula_diff_unit_multiset_rejects_zero_or_indivisible_diff() {
+    let c2 = mol("CC");
+    let c1 = mol("C");
+    let c3 = mol("CCC");
+    assert_eq!(
+        formula_diff_unit_multiset(&c2, &c2, 1),
+        None,
+        "zero atom difference cannot define a repeat unit"
+    );
+    assert_eq!(
+        formula_diff_unit_multiset(&c1, &c3, 0),
+        None,
+        "zero unit_size is invalid"
+    );
+    assert_eq!(
+        formula_diff_unit_multiset(&c1, &c2, 2),
+        None,
+        "difference smaller than unit_size is not a multiple of unit_size"
+    );
+}
+
+#[test]
+fn build_repeating_two_member_failure_and_best_candidate_selection() {
+    let err = build_repeating(&[mol("CO"), mol("CCO")])
+        .expect_err("two-member non-internal series has no second-shortest fallback");
+    assert_eq!(
+        err,
+        CxError::RepeatNotFound,
+        "two-member series fails with RepeatNotFound"
+    );
+
+    let off_center_wins = build_repeating(&[
+        mol("CCCCOCC"),
+        mol("CCCCOCCC"),
+        mol("CCCCCOCC"),
+        mol("CCCCOCCCC"),
+    ])
+    .expect("off-center candidate reproduces 3 of 4");
+    assert_eq!(
+        off_center_wins.coverage.covered, 3,
+        "candidate reproducing 3/4 beats centered candidate reproducing 2/4"
+    );
+
+    let tie_keeps_centered = build_repeating(&[
+        mol("CCCCOCC"),
+        mol("CCCCCOCC"),
+        mol("CCCCCCOCC"),
+        mol("CCCCOCCC"),
+    ])
+    .expect("tied candidates reproduce 3 of 4");
+    assert_eq!(
+        tie_keeps_centered.coverage.covered, 3,
+        "tied candidate reproduces 3/4"
+    );
+    let repeat_atoms = tie_keeps_centered
+        .repeat_unit
+        .expect("repeat_unit present")
+        .atoms;
+    assert_eq!(
+        repeat_atoms,
+        vec![3],
+        "on coverage tie, first (closest-to-center atom 3) candidate is kept"
     );
 }

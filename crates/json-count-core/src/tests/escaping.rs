@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Contributors to the json-count-rs project
 
 use crate::JsonCountError;
-use crate::unescape::{unescape_json_string, unicode_code_unit};
+use crate::unescape::{StringValidator, unescape_json_string, unicode_code_unit};
 
 fn unescape(s: &str) -> Result<String, JsonCountError> {
     unescape_json_string(s.as_bytes())
@@ -224,4 +224,69 @@ fn trailing_backslash_and_invalid_utf8_are_rejected() {
         Ok("AB\u{1F400}".to_string()),
         "mixed BMP and supplementary surrogate escapes"
     );
+}
+
+#[test]
+fn string_validator_tracks_escapes_ascii_runs_and_utf8_sequences() {
+    let mut plain = StringValidator::default();
+    assert!(!plain.has_backslash(), "fresh validator has no backslash");
+    assert_eq!(
+        plain.plain_ascii_run(b"abc\"def"),
+        3,
+        "plain_ascii_run stops at quote"
+    );
+    assert_eq!(plain.step(b'a'), Ok(false), "ordinary ASCII stays open");
+    assert!(!plain.has_backslash(), "plain ASCII sets no backslash");
+    assert_eq!(plain.step(0x20), Ok(false), "space is valid ASCII");
+    assert_eq!(plain.step(0x7F), Ok(false), "DEL is valid unescaped byte");
+    assert_eq!(plain.step(b'\\'), Ok(false), "backslash starts escape");
+    assert!(plain.has_backslash(), "backslash flips has_backslash");
+    assert_eq!(
+        plain.plain_ascii_run(b"abc"),
+        0,
+        "plain_ascii_run returns 0 mid-escape"
+    );
+    assert_eq!(plain.step(b'n'), Ok(false), "valid escape closes escape");
+    assert_eq!(plain.step(b'"'), Ok(true), "closing quote finishes string");
+
+    for seq in [
+        [0xC3, 0xA9].as_slice(),
+        [0xE2, 0x82, 0xAC].as_slice(),
+        [0xF0, 0x9F, 0x98, 0x80].as_slice(),
+    ] {
+        let mut v = StringValidator::default();
+        if let Some((&first, rest)) = seq.split_first() {
+            assert_eq!(v.step(first), Ok(false), "leading UTF-8 byte {first:#x}");
+            assert_eq!(
+                v.plain_ascii_run(b"abc"),
+                0,
+                "plain_ascii_run returns 0 mid-UTF-8"
+            );
+            for &b in rest {
+                assert_eq!(v.step(b), Ok(false), "continuation UTF-8 byte {b:#x}");
+            }
+        }
+        assert_eq!(v.step(b'"'), Ok(true), "quote after {seq:?}");
+    }
+
+    for bad in [
+        [0xC3, 0x41].as_slice(),
+        [0xC3, 0xC0].as_slice(),
+        [0xE0, 0x80, 0x80].as_slice(),
+    ] {
+        let mut v = StringValidator::default();
+        let mut saw_err = false;
+        for &b in bad {
+            if let Err(err) = v.step(b) {
+                assert_eq!(
+                    err,
+                    JsonCountError::InvalidUtf8,
+                    "bad UTF-8 {bad:?} must return InvalidUtf8"
+                );
+                saw_err = true;
+                break;
+            }
+        }
+        assert!(saw_err, "bad UTF-8 {bad:?} must fail");
+    }
 }
