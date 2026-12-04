@@ -2,8 +2,7 @@
 # Every `.rs` file in the workspace carries both AGPL SPDX headers, on lines 1
 # and 2.
 #
-# `target/` and `graphify-out/` are build output and generated graph data
-# respectively -- neither is source. The copyright line is checked as a prefix
+# `target/` is build output -- not source. The copyright line is checked as a prefix
 # rather than an exact string because each crate names its own project: the
 # licence has to be identical everywhere, the copyright holder may not be.
 set -euo pipefail
@@ -15,5 +14,5 @@ while IFS= read -r f; do
     echo "missing or misplaced SPDX header: $f" >&2
     missing=1
   fi
-done < <(find . \( -name target -o -name graphify-out -o -name .git \) -prune -o -name '*.rs' -print)
+done < <(find . \( -name target -o -name .git \) -prune -o -name '*.rs' -print)
 exit "$missing"

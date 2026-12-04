@@ -97,9 +97,9 @@ SESSION_LOG.md
 /smiles_sets/
 
 # --- local agent tooling (not for publication) ---
-# Knowledge graph output, the review ledger, and the per-agent instruction
-# files. Nothing here is source: it is regenerated per machine, and shipping it
-# would make the repository carry a second, silently-stale copy of its own rules.
+# The review ledger and per-agent instruction files. Nothing here is source:
+# it is regenerated per machine, and shipping it would make the repository carry
+# a second, silently-stale copy of its own rules.
 #
 # These entries are a convenience, not a lock. `git add -f` overrides them and an
 # already-tracked file stays tracked however many rules are added. The tracked
@@ -107,7 +107,6 @@ SESSION_LOG.md
 # deliberately, not deleted in passing.
 .kb/
 /.agent-work/
-graphify-out/
 # `.gemini/` and `.agents/` hold local skill/plugin configs that are not
 # source. They are not listed in setup.sh or CI, so a file that lands here
 # without an explicit `git add -f` is someone's machine-local state.

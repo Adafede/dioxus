@@ -25,11 +25,6 @@ Cargo.lock text eol=lf -diff linguist-generated=true
 apps/*/README.md linguist-generated=true
 crates/*/README.md linguist-generated=true
 
-# The knowledge graph is a generated artefact with an external merge driver:
-# two people regenerating it on different commits produce a file that merges as
-# one node rather than as a conflict over 20 000 lines.
-graphify-out/graph.json merge=graphify
-
 # Shell scripts must keep LF even on Windows: a CRLF shebang is not a shebang.
 # `mk` has no extension, so it is named rather than matched.
 *.sh text eol=lf

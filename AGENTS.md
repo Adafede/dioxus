@@ -43,5 +43,5 @@ cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction
 
 ## Knowledge Graph
 
-`graphify query "<question>"` queries `graphify-out/graph.json`; run
-`graphify update .` to refresh AST nodes without API calls.
+When available, use the global `codebase-memory-mcp` MCP tools (`search_graph`,
+`trace_path`, `get_architecture`) for symbol and dependency queries.
