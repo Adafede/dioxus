@@ -6,7 +6,7 @@
 # channel manifest dated 2026-10-01).
 # `Cargo.toml` sets `rust-version = "1.100.0"` to match this pinned compiler;
 # `./mk msrv` verifies every workspace crate builds against `rust-version`.
-channel = "1.100.0"
+channel = "1.100.1"
 profile = "minimal"
 # `llvm-tools-preview` supplies the `llvm-profdata`/`llvm-cov` pair that
 # `cargo llvm-cov nextest` shells out to for the coverage report.
