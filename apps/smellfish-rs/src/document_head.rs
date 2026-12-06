@@ -107,7 +107,7 @@ pub(crate) fn SmellfishDocumentHead() -> Element {
         // Resource hints — preconnect for external origins
         document::Link { rel: "preconnect", href: "https://unpkg.com", crossorigin: "anonymous" }
         document::Link { rel: "preconnect", href: "https://qlever.dev", crossorigin: "anonymous" }
-        document::Link { rel: "preconnect", href: "https://qlever.cs.uni-freiburg.de", crossorigin: "anonymous" }
+        document::Link { rel: "preconnect", href: "https://query-next.wikidata.org", crossorigin: "anonymous" }
     }
 }
 

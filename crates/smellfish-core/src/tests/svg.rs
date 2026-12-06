@@ -64,4 +64,28 @@ fn accepts_plain_and_xml_prefixed_svg_and_rejects_active_payloads() {
         is_safe_svg(r#"<svg data_onclick="ok" data-onload="ok"></svg>"#),
         "underscore/hyphen attributes prefixed before `on` must remain allowed"
     );
+    assert!(
+        !is_safe_svg(r#"<svg a=">" onload="alert(1)"></svg>"#),
+        "quoted `>` inside attribute must not hide trailing event handlers"
+    );
+    assert!(
+        !is_safe_svg(r#"<svg></svg><img a=">" onerror="alert(1)"></svg>"#),
+        "trailing markup after closing </svg> must be rejected"
+    );
+    assert!(
+        !is_safe_svg(r#"<svg><a href="&#106;avascript:alert(1)">x</a></svg>"#),
+        "entity-encoded href schemes and anchor elements must be rejected"
+    );
+    assert!(
+        !is_safe_svg(r#"<svg><use href="data:image/svg+xml;base64,PHN2Zz4="/></svg>"#),
+        "external/data <use> elements must be rejected"
+    );
+    assert!(
+        !is_safe_svg(r"<svg><style>body { color: red; }</style></svg>"),
+        "<style> injection must be rejected"
+    );
+    assert!(
+        !is_safe_svg("<svg on\0load=\"alert(1)\"></svg>"),
+        "control-char obfuscated event handlers must be rejected"
+    );
 }

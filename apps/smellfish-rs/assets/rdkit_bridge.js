@@ -50,20 +50,11 @@ function numericField(descriptors, names) {
 }
 
 /*
- * Ertl natural-product-likeness model.
+ * Ertl natural-product-likeness model bytes loader.
  *
- * The fragment contribution dictionary is derived from Ertl, Roggo &
- * Schuffenhauer (J. Chem. Inf. Model. 2008, 48, 68–74,
- * DOI 10.1021/ci700286x) using sparse Morgan fingerprints (radius 2).
- *
- * Because RDKit_minimal.js exposes only binary folded Morgan bit vectors
- * (`get_morgan_fp_as_uint8array`) rather than unfolded count fingerprints,
- * `np_model.bin` pre-folds fragment keys modulo N_MODEL_BITS by summing
- * colliding contributions. This provides an empirical folded approximation
- * rather than exact bit-count Ertl scoring.
+ * Raw bytes of `np_model.bin` are passed directly to Rust (`smellfish_core::np_score::NpModel`),
+ * which computes unfolded radius-2 Morgan scores in pure Rust.
  */
-const N_MODEL_BITS = 1048576; /* 2^20 */
-const FP_OPTS = JSON.stringify({ radius: 2, nBits: N_MODEL_BITS });
 const CANONICAL_SMILES_OPTS = JSON.stringify({
   canonical: true,
   isomericSmiles: false,
@@ -72,9 +63,8 @@ const ISOMERIC_SMILES_OPTS = JSON.stringify({
   canonical: true,
   isomericSmiles: true,
 });
-let npModelKeys = null; /* Uint32Array (sorted) */
-let npModelScores = null; /* Float32Array (parallel) */
 let npModelBytes = null; /* Uint8Array */
+let npModelLoadError = null;
 
 async function loadNpModel() {
   try {
@@ -86,106 +76,13 @@ async function loadNpModel() {
     if (buffer.byteLength === 0 || buffer.byteLength % 8 !== 0) {
       throw new Error(`Invalid np_model.bin byteLength: ${buffer.byteLength}`);
     }
-    const n = buffer.byteLength / 8;
-    const dv = new DataView(buffer);
-    const keys = new Uint32Array(n);
-    const scores = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      keys[i] = dv.getUint32(i * 8, true);
-      scores[i] = dv.getFloat32(i * 8 + 4, true);
-    }
-    npModelKeys = keys;
-    npModelScores = scores;
     npModelBytes = new Uint8Array(buffer);
+    npModelLoadError = null;
   } catch (e) {
+    const msg = e?.message || String(e);
+    npModelLoadError = msg;
     console.error("np_model.bin could not be loaded:", e);
-    npModelKeys = null;
-    npModelScores = null;
     npModelBytes = null;
-  }
-}
-
-function binarySearch(keys, target) {
-  let lo = 0,
-    hi = keys.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >>> 1;
-    if (keys[mid] === target) return mid;
-    if (keys[mid] < target) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return -1;
-}
-
-/*
- * Compute the real Ertl NP-likeness score for a molecule.
- *
- * Returns { np_score, np_confidence, num_atoms }.
- * np_score is null when the model is unavailable.
- */
-function computeNpLikeness(mol, heavyAtoms) {
-  let numAtoms =
-    typeof heavyAtoms === "number" && Number.isFinite(heavyAtoms) && heavyAtoms > 0
-      ? heavyAtoms
-      : 0;
-  if (numAtoms === 0) {
-    try {
-      numAtoms = mol.get_num_atoms();
-    } catch (_e) {
-      numAtoms = 0;
-    }
-  }
-  if (numAtoms === 0) {
-    return { np_score: null, np_confidence: null, num_atoms: 0 };
-  }
-  if (!npModelKeys || !npModelScores || npModelKeys.length === 0) {
-    return {
-      np_score: null,
-      np_confidence: null,
-      num_atoms: numAtoms,
-    };
-  }
-  try {
-    let rawScore = 0;
-    let bitsFound = 0;
-    let totalBits = 0;
-    const fp = mol.get_morgan_fp_as_uint8array(FP_OPTS);
-    for (let i = 0; i < fp.length; i++) {
-      const byte = fp[i];
-      if (byte === 0) continue;
-      for (let b = 0; b < 8; b++) {
-        if ((byte & (1 << b)) !== 0) {
-          totalBits++;
-          const bitId = i * 8 + b;
-          const idx = binarySearch(npModelKeys, bitId);
-          if (idx >= 0) {
-            rawScore += npModelScores[idx];
-            bitsFound++;
-          }
-        }
-      }
-    }
-    /* size-normalised score (Ertl 2008) */
-    let score = rawScore / numAtoms;
-    /* log-compress extreme values to prevent score explosion */
-    if (score > 4) {
-      score = 4 + Math.log10(score - 4 + 1);
-    } else if (score < -4) {
-      score = -4 - Math.log10(-4 - score + 1);
-    }
-    const confidence = totalBits > 0 ? bitsFound / totalBits : 0;
-    return {
-      np_score: score,
-      np_confidence: confidence,
-      num_atoms: numAtoms,
-    };
-  } catch (e) {
-    console.error("NP-likeness computation failed:", e);
-    return {
-      np_score: null,
-      np_confidence: null,
-      num_atoms: numAtoms,
-    };
   }
 }
 
@@ -201,8 +98,13 @@ const rdkitReady = (async () => {
     MOTIF_LIBRARY: [],
     ERTL_SUBSTITUENTS: [],
   };
+  const motifLibraryError = motifsObj
+    ? (motifsObj.initError ?? null)
+    : "motif-library.js did not initialize before timeout";
   let skippedMotifs = 0;
   let skippedSubstituents = 0;
+  let skippedLotusScaffolds = 0;
+  let lotusLoadError = null;
   function compilePattern(pattern, kind) {
     try {
       const qmol = RDKit.get_qmol(pattern.smarts);
@@ -239,10 +141,17 @@ const rdkitReady = (async () => {
       if (!s || s.startsWith("#")) continue;
       try {
         const qmol = RDKit.get_qmol(s);
-        if (qmol) lotusScaffoldQueries.push({ smiles: s, qmol });
-      } catch (_e) { /* skip invalid SMILES */ }
+        if (qmol) {
+          lotusScaffoldQueries.push({ smiles: s, qmol });
+        } else {
+          skippedLotusScaffolds++;
+        }
+      } catch (_e) {
+        skippedLotusScaffolds++;
+      }
     }
   } catch (e) {
+    lotusLoadError = e?.message || String(e);
     console.warn("lotus_1percent_scaffolds.txt could not be loaded:", e);
   }
 
@@ -313,7 +222,11 @@ const rdkitReady = (async () => {
         substituentCount: compiledSubstituents.length,
         skippedSubstituents,
         lotusScaffoldCount: lotusScaffoldQueries.length,
-        modelLoaded: Boolean(npModelKeys && npModelScores && npModelKeys.length > 0),
+        skippedLotusScaffolds,
+        motifLibraryError,
+        lotusLoadError,
+        modelLoadError: npModelLoadError,
+        modelLoaded: Boolean(npModelBytes && npModelBytes.byteLength > 0),
       };
     },
     getNpModelBytes() {
@@ -504,7 +417,13 @@ const rdkitReady = (async () => {
           svg = mol.get_svg();
         }
 
-        const npResult = computeNpLikeness(mol, heavyAtoms);
+        let numAtoms =
+          typeof heavyAtoms === "number" && Number.isFinite(heavyAtoms) && heavyAtoms > 0
+            ? heavyAtoms
+            : 0;
+        if (numAtoms === 0 && typeof mol.get_num_atoms === "function") {
+          numAtoms = mol.get_num_atoms();
+        }
 
         // Check Ertl's top-2000 most common natural-product substituents
         const matchedSubstituents = [];
@@ -528,9 +447,7 @@ const rdkitReady = (async () => {
           lotus_scaffolds: lotusScaffolds,
           descriptors,
           stereo_tags: stereoTags,
-          np_score: npResult.np_score,
-          np_confidence: npResult.np_confidence,
-          num_atoms: npResult.num_atoms,
+          num_atoms: numAtoms,
           substituents: matchedSubstituents,
         };
       });

@@ -63,7 +63,7 @@ pub fn app() -> Element {
                     MotifPanel { motifs: signals.motifs }
                 }
                 if !signals.rows.read().is_empty() {
-                    ResultsView { rows: signals.rows }
+                    ResultsView { rows: signals.rows, status: signals.status }
                 }
             }
             Footer {}

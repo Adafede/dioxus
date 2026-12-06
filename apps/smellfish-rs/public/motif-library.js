@@ -9,6 +9,7 @@ async function fetchText(path) {
 window.__SMELLFISH_MOTIFS = {
   MOTIF_LIBRARY: [],
   ERTL_SUBSTITUENTS: [],
+  initError: null,
   ready: (async () => {
     try {
       const [ertlSourceText, ertlKingdomText, substText] = await Promise.all([
@@ -25,6 +26,8 @@ window.__SMELLFISH_MOTIFS = {
       window.__SMELLFISH_MOTIFS.MOTIF_LIBRARY = motifs;
       window.__SMELLFISH_MOTIFS.ERTL_SUBSTITUENTS = substituents;
     } catch (err) {
+      const msg = err?.message || String(err);
+      window.__SMELLFISH_MOTIFS.initError = msg;
       console.error("Failed to initialize smellfish motif library:", err);
     }
   })(),
@@ -109,8 +112,8 @@ function classifyKingdom(values) {
       bestDelta = delta;
     }
     if (
-      value >= 0.05 &&
-      delta >= 0.05 &&
+      value >= 5.0 &&
+      delta >= 5.0 &&
       (synthetic === 0 || value >= synthetic * 1.5)
     ) {
       enriched.push(labels[i]);
@@ -157,7 +160,17 @@ function classifyKind(label, sourceSplit) {
   return "decoration";
 }
 
+const EXACT_FG_SMARTS = {
+  "O[Cal]": "[OX2H][CX4]",
+  "O[Car]": "[OX2H]c",
+  "N[Cal]": "[NX3H2][CX4]",
+  "[R]C(O)=O": "[#6]C(=O)[OX2H1]",
+};
+
 function labelToSmarts(label) {
+  if (Object.hasOwn(EXACT_FG_SMARTS, label)) {
+    return EXACT_FG_SMARTS[label];
+  }
   return label
     .replaceAll("[R]", "[#6]")
     .replaceAll("[Oar+]", "[o+]")

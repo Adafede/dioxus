@@ -62,7 +62,7 @@ pub(super) fn InputPanel(
                     input {
                         id: "smiles-csv",
                         r#type: "file",
-                        accept: ".csv,text/csv",
+                        accept: ".csv,.tsv,.smi,.txt,text/csv,text/plain",
                         disabled: busy,
                         onchange: on_file_change,
                     }
@@ -87,7 +87,10 @@ pub(super) fn InputPanel(
                                     pasted_smiles.set(String::new());
                                 }
                             },
-                            oninput: move |evt| pasted_smiles.set(evt.value()),
+                            oninput: move |evt| {
+                                demo_cleared.set(true);
+                                pasted_smiles.set(evt.value());
+                            },
                         }
                     }
                     div { class: "paste-actions",

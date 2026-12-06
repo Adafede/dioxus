@@ -40,4 +40,10 @@ fn display_label_synthetic_and_unclassified_prefixes() {
 
     let unknown = display_label(SourceClass::Unknown, "methyl", "", &[]);
     assert!(unknown.contains("unclassified") && unknown.contains("methyl"));
+
+    let nat_no_kingdom = display_label(SourceClass::Natural, "hydroxyl", "unknown", &[]);
+    assert_eq!(nat_no_kingdom, "natural \u{00b7} hydroxyl");
+
+    let nat_empty_kingdom = display_label(SourceClass::Natural, "hydroxyl", "", &[]);
+    assert_eq!(nat_empty_kingdom, "natural \u{00b7} hydroxyl");
 }

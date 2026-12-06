@@ -5,7 +5,9 @@
 //! `smellfish_core` while guarding signals against concurrent import races.
 
 use crate::app::browser::ImportSignals;
-use crate::rdkit::{ensure_np_model, inspect_smiles, read_file_text, score_smiles_rust};
+use crate::rdkit::{
+    bridge_warnings, ensure_np_model, inspect_smiles, read_file_text, score_smiles_rust,
+};
 use dioxus::prelude::{Signal, WritableExt, spawn};
 use lotus_search::reqwest_client::ReqwestClient;
 use smellfish_core::csv::parse_csv_rows;
@@ -71,7 +73,11 @@ async fn run_import(
     let total = raw_rows.len();
 
     set_status_if_current(status, generation, expected_gen, "Loading RDKit module…");
-    ensure_np_model().await;
+    let mut local_warnings = bridge_warnings().await;
+    if let Err(err) = ensure_np_model().await {
+        local_warnings.push(format!("Rust NP-likeness model unavailable: {err}"));
+    }
+    let mut np_score_failures = 0usize;
     let mut inspections = Vec::with_capacity(total);
     for (idx, raw) in raw_rows.into_iter().enumerate() {
         if !generation.is_current(expected_gen) {
@@ -87,15 +93,25 @@ async fn run_import(
         let mut outcome = inspect_smiles(&raw.smiles).await;
         if let Ok(ref mut inspect) = outcome
             && inspect.error.is_none()
-            && let Some(np) = score_smiles_rust(&raw.smiles)
         {
-            inspect.np_score = Some(np.score);
-            inspect.np_confidence = Some(np.confidence);
+            if let Ok(np) = score_smiles_rust(&raw.smiles) {
+                inspect.np_score = Some(np.score);
+                inspect.np_confidence = Some(np.confidence);
+            } else {
+                np_score_failures += 1;
+                inspect.np_score = None;
+                inspect.np_confidence = None;
+            }
         }
         if !generation.is_current(expected_gen) {
             return Err("cancelled".to_string());
         }
         inspections.push(RowInspection { raw, outcome });
+    }
+    if np_score_failures > 0 {
+        local_warnings.push(format!(
+            "Rust Ertl NP-likeness scoring unavailable for {np_score_failures} row(s)"
+        ));
     }
 
     if !generation.is_current(expected_gen) {
@@ -132,7 +148,12 @@ async fn run_import(
         return Err("cancelled".to_string());
     }
     set_status_if_current(status, generation, expected_gen, "Assessing NP evidence…");
-    Ok(finalize_pass2(batch, enrichment))
+    let mut final_outcome = finalize_pass2(batch, enrichment);
+    if !local_warnings.is_empty() {
+        local_warnings.append(&mut final_outcome.warnings);
+        final_outcome.warnings = local_warnings;
+    }
+    Ok(final_outcome)
 }
 
 fn set_status_if_current(
@@ -156,11 +177,7 @@ fn apply_import_outcome(outcome: ImportOutcome, prefix: &str, mut signals: Impor
     signals.motifs.set(outcome.motifs);
     signals.endpoints.set(outcome.endpoints);
     signals.warnings.set(outcome.warnings);
-    let suffix = if has_warnings {
-        " with QLever warnings"
-    } else {
-        ""
-    };
+    let suffix = if has_warnings { " with warnings" } else { "" };
     signals.status.set(format!(
         "{prefix}{suffix} — {row_count} results, {motif_count} motifs, {sub_count} Ertl substituents, {unique} unique InChIKeys"
     ));

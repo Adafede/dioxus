@@ -38,7 +38,12 @@ pub(super) fn display_label(
             if let [only] = kingdoms {
                 format!("{only} \u{00b7} {label}")
             } else if kingdoms.is_empty() {
-                format!("{kingdom} \u{00b7} {label}")
+                let prefix = if kingdom.is_empty() || kingdom == "unknown" {
+                    "natural"
+                } else {
+                    kingdom
+                };
+                format!("{prefix} \u{00b7} {label}")
             } else {
                 format!("{} \u{00b7} {label}", kingdoms.join(" + "))
             }

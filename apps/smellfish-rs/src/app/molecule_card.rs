@@ -65,6 +65,15 @@ fn render_checklist_section(row: &MoleculeRow) -> Element {
     }
 }
 
+fn is_valid_qid(qid: &str) -> bool {
+    qid.strip_prefix('Q')
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn is_valid_cid(cid: &str) -> bool {
+    !cid.is_empty() && cid.bytes().all(|b| b.is_ascii_digit())
+}
+
 fn render_database_section(row: &MoleculeRow) -> Element {
     rsx! {
         if !row.lotus_compounds.is_empty() || !row.lotus_taxa.is_empty() {
@@ -79,13 +88,21 @@ fn render_database_section(row: &MoleculeRow) -> Element {
                         }
                     }
                     for compound in row.lotus_compounds.iter() {
-                        a {
-                            key: "{compound.qid}",
-                            class: if compound.has_taxa { "cid-link green" } else { "cid-link red" },
-                            href: "https://www.wikidata.org/wiki/{compound.qid}",
-                            target: "_blank",
-                            rel: "noopener noreferrer",
-                            "{compound.qid}"
+                        if is_valid_qid(&compound.qid) {
+                            a {
+                                key: "{compound.qid}",
+                                class: if compound.has_taxa { "cid-link green" } else { "cid-link red" },
+                                href: "https://www.wikidata.org/wiki/{compound.qid}",
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                                "{compound.qid}"
+                            }
+                        } else {
+                            span {
+                                key: "{compound.qid}",
+                                class: "cid-link red",
+                                "{compound.qid}"
+                            }
                         }
                     }
                     for taxon in row.lotus_taxa.iter() {
@@ -99,13 +116,17 @@ fn render_database_section(row: &MoleculeRow) -> Element {
                 strong { class: "blue", "PubChem" }
                 div { class: "chip-list",
                     for cid in row.pubchem_cids.iter() {
-                        a {
-                            key: "{cid}",
-                            class: "cid-link",
-                            href: "https://pubchem.ncbi.nlm.nih.gov/compound/{cid}",
-                            target: "_blank",
-                            rel: "noopener noreferrer",
-                            "CID {cid}"
+                        if is_valid_cid(cid) {
+                            a {
+                                key: "{cid}",
+                                class: "cid-link",
+                                href: "https://pubchem.ncbi.nlm.nih.gov/compound/{cid}",
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                                "CID {cid}"
+                            }
+                        } else {
+                            span { key: "{cid}", class: "cid-link", "CID {cid}" }
                         }
                     }
                 }
@@ -121,15 +142,17 @@ fn render_motif_sections(row: &MoleculeRow) -> Element {
                 strong { "Functional groups" }
                 div { class: "motif-groups",
                     for (heading, title, matches_group) in MOTIF_GROUPS {
-                        div { key: "{heading}", class: "motif-group",
-                            h4 { class: "small", "{heading}" }
-                            div { class: "chip-list",
-                                for motif in row.motif_hits.iter().filter(|m| matches_group(m.source_class)) {
-                                    span {
-                                        key: "{motif.label}",
-                                        class: "{chip_class_for(motif.source_class)}",
-                                        title: "{title}",
-                                        "{display_label(motif.source_class, &motif.label, &motif.kingdom, &motif.kingdoms)}"
+                        if row.motif_hits.iter().any(|m| matches_group(m.source_class)) {
+                            div { key: "{heading}", class: "motif-group",
+                                h4 { class: "small", "{heading}" }
+                                div { class: "chip-list",
+                                    for motif in row.motif_hits.iter().filter(|m| matches_group(m.source_class)) {
+                                        span {
+                                            key: "{motif.label}",
+                                            class: "{chip_class_for(motif.source_class)}",
+                                            title: "{title}",
+                                            "{display_label(motif.source_class, &motif.label, &motif.kingdom, &motif.kingdoms)}"
+                                        }
                                     }
                                 }
                             }
