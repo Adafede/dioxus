@@ -15,13 +15,9 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
-# Least privilege, and the only reason this file asks for more than `read`:
-# deploying to Pages needs a write to Pages and an OIDC token to prove the deploy
-# came from this workflow rather than from somebody with a shell.
+# Least privilege at workflow level; `deploy` requests Pages write + OIDC.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deploy at a time, and the older one is pointless once a newer push lands.
 concurrency:
@@ -143,8 +139,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      pages: write
-      id-token: write
+      pages: write # publish built static site to GitHub Pages
+      id-token: write # OIDC attestation for Pages deployment
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

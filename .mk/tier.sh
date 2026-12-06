@@ -49,6 +49,19 @@ run_tier() {
         desc="$(gate_desc "$gate")"
         if [ -n "$desc" ]; then echo "--- $gate ($desc) ---"; else echo "--- $gate ---"; fi
         if [ "$skip_rust" = 1 ] && is_rust_compile_gate "$gate"; then
+            if [ "$gate" = test ]; then
+                start=$SECONDS
+                rc=0
+                echo "($gate: docs/config-only diff against $(base_ref); running workspace-gates gate_consistency only)"
+                cargo test -p workspace-gates --test gate_consistency --locked || rc=$?
+                if [ "$rc" = 0 ]; then
+                    report+=("PASS  $gate (gate_consistency, $((SECONDS - start))s)")
+                else
+                    report+=("FAIL  $gate (gate_consistency, exit $rc)")
+                    failed=1
+                fi
+                continue
+            fi
             echo "[skip] $gate: docs/config-only diff against $(base_ref)"
             report+=("SKIP  $gate")
             continue

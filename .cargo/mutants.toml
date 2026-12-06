@@ -18,9 +18,9 @@
 # Two limits on what is here, both from this file's schema:
 #
 # * There is no package-exclusion key. Which packages are mutated is decided on
-#   the command line: `./mk mutants` names the two whose logic is pure,
-#   and `./mk mutants-ui` names the two Dioxus apps. That is why the split
-#   lives in `make/test.toml` and not here.
+#   the command line: `MUTANTS_PACKAGES` in `mk.local` selects the Layer 0 logic
+#   crates, and `make/test.toml` exposes `./mk local:mutants-ui` / `mutants-mgf`.
+#   That is why the split lives in `mk.local` and `make/test.toml` rather than here.
 # * `#[cfg(target_arch = "wasm32")]` code is unreachable from a host test run,
 #   so no mutant in it can be killed either way. Roughly half of these files is
 #   behind that gate. Those paths are covered by `./mk lint-wasm`, which
@@ -50,6 +50,8 @@ exclude_globs = [
   "**/app/**",
   "**/examples.rs",
   "**/plotting/**",
+  # Generated / curated static SMARTS lookup tables, not procedural logic.
+  "**/lmsd_part*.rs",
   # The browser entry points of `json-count-rs`, in a file of their own for this
   # reason. Every function in it takes a `Blob`, a Dioxus `Signal`, or both, and
   # `dioxus` is a wasm-only dependency of that crate, so the host test run that

@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 concurrency:
   group: codeql-${{ github.workflow }}-${{ github.ref }}
@@ -22,8 +21,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      security-events: write
-      actions: read
+      security-events: write # upload CodeQL SARIF scan results
+      actions: read # inspect GitHub Actions workflows during analysis
     strategy:
       fail-fast: false
       matrix:

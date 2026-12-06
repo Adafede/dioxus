@@ -8,10 +8,11 @@ review](https://github.com/Adafede/dioxus/actions/workflows/dependency-review.ym
 
 Cargo workspace for six client-side Dioxus WebAssembly applications in chemistry
 and mass spectrometry, backed by shared domain and UI crates under `crates/` and
-pinned to Rust `1.100.0` via `rust-toolchain.toml`.
+pinned to Rust `1.100.1` via `rust-toolchain.toml` (MSRV `1.100.0`).
 
 - **index**: accessible landing page linking all applications in the suite.
-- **json-count-rs**: streaming non-null field counter for uploaded JSON files.
+- **json-count-rs**: streaming key and value-type counter (objects, arrays,
+  strings, numbers, booleans, and nulls) for uploaded JSON files.
 - **mgf-precursor-erro-rs**: MGF precursor *m/z* recalibration, mass-error
   analysis in Da and ppm, and SVG histogram plotting.
 - **lipid-selecto-rs**: browser-side MGF/SMILES lipid classification and
@@ -57,11 +58,11 @@ dioxus/
 └── crates/
     ├── stream-io/            async byte and line streaming (BlobCursor, BlobLines, ChunkSource)
     ├── upload/               browser BlobSource, Dioxus FileData extraction, DOM downloads
-    ├── ui/                   Dioxus components, StyleBuilder, theme tokens, signal macros
+    ├── ui/                   Dioxus components, StyleBuilder, and theme tokens
     ├── mgf/                  streaming MGF block parser and header/peak model
     ├── chem-depict/          panic-guarded SMILES parsing and 2D SVG depiction
     ├── cxsmiles-core/        CX-SMILES positional and repeating series synthesis
-    ├── json-count-core/      streaming JSON non-null counter and column unescaping
+    ├── json-count-core/      streaming JSON key/value-type counter and column unescaping
     ├── lipid-core/           LIPID MAPS classification, LMSD SMARTS rules, filtered exports
     ├── mgf-analysis-core/    adduct grammar, precursor statistics, MS2 recalibration
     ├── smellfish-core/       natural-product evidence, verdicts, CSV, SPARQL queries
