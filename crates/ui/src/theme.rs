@@ -56,8 +56,6 @@ pub struct ColorScheme {
     pub text3: &'static str,
     /// Primary brand/action accent color.
     pub accent: &'static str,
-    /// Hover/active accent color.
-    pub accent2: &'static str,
     /// Positive status color.
     pub green: &'static str,
     /// Error/danger status color.
@@ -66,8 +64,6 @@ pub struct ColorScheme {
     pub blue: &'static str,
     /// Warning status color.
     pub yellow: &'static str,
-    /// Secondary category highlight color.
-    pub(crate) purple: &'static str,
 }
 
 impl ColorScheme {
@@ -82,12 +78,10 @@ impl ColorScheme {
         text2: "#233548",
         text3: "#516274",
         accent: "#0b5cab",
-        accent2: "#084b8a",
         green: "#166534",
         red: "#990000",
         blue: "#006699",
         yellow: "#8a4b0f",
-        purple: "#6941c6",
     };
 
     /// Dark theme colors optimized for low-light viewing.
@@ -101,16 +95,14 @@ impl ColorScheme {
         text2: "#d5deea",
         text3: "#a7b4c7",
         accent: "#8cbcff",
-        accent2: "#5e98f3",
         green: "#4ade80",
         red: "#f87171",
         blue: "#60a5fa",
         yellow: "#f0b35e",
-        purple: "#c3a0ff",
     };
 }
 
-/// Spacing scale derived from a 6px base unit.
+/// Spacing scale tokens in pixels.
 #[derive(Clone, Copy, Debug)]
 pub struct Spacing;
 

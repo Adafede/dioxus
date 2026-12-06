@@ -3,13 +3,13 @@
 
 //! Unified UI design system for Dioxus applications.
 //!
-//! Provides a complete, type-safe design system with reusable components,
-//! theme constants, and styling utilities—all defined in pure Rust.
+//! Defines reusable components, light/dark [`ColorScheme`] palettes, spacing
+//! and typography tokens, and [`StyleBuilder`] utilities in Rust.
 //!
-//! # Design Philosophy
+//! # Features
 //!
-//! - **Pure-Rust theme tokens**: Colors, spacing, and typography defined in
-//!   Rust via `StyleBuilder`, `Theme`, `ColorScheme`, `Spacing`, and `Typography`
+//! - **Theme tokens**: Light/dark palettes via `ColorScheme`, `Theme`,
+//!   `StyleBuilder`, `Spacing`, and `Typography`
 //! - **Document head helper**: [`DocumentHead`] manages
 //!   page metadata, theme setup, and JSON-LD directly from Rust
 //! - **Accessible components**: Semantic HTML landmarks, keyboard navigation,
@@ -45,7 +45,6 @@
 mod a11y;
 mod components;
 mod document;
-mod signals;
 mod theme;
 mod url;
 mod webmcp;

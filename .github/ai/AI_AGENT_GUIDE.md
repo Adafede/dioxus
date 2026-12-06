@@ -9,9 +9,8 @@
   `NoticeBar`, `NoticeTone`, `SegmentedControl`, `SegmentedControlItem`,
   `SimpleAnalyticsBadge`, `UploadZone`), `DocumentHead`, `skip_link`,
   `WebMcpConfig`, `EdamAnnotations`, `EdamTerm`, `StyleBuilder`, theme tokens
-  (`ColorScheme`, `Radius`, `Shadow`, `Spacing`, `Typography`), and macros
-  (`shared_signal!`, `shared_signals!`). Apps must use `StyleBuilder` or local
-  style helpers instead of raw `style: "..."` strings.
+  (`ColorScheme`, `Radius`, `Shadow`, `Spacing`, `Typography`). Apps must use
+  `StyleBuilder` or local style helpers instead of raw `style: "..."` strings.
 - `crates/stream-io` --- Portable async chunked byte and line readers
   (`BlobCursor`, `BlobLines`, `ChunkSource`, `SliceSource`, `StreamError`).
 - `crates/upload` --- Browser `BlobSource` (`wasm32`), Dioxus `FileData`
@@ -26,7 +25,7 @@
 ### Applications (`apps/`)
 
 - `apps/index` --- Portal landing page (`wasm32`).
-- `apps/json-count-rs` --- Streaming JSON key/non-null counter (`wasm32` + host
+- `apps/json-count-rs` --- Streaming JSON key/value/type counter (`wasm32` + host
   streaming tests).
 - `apps/lipid-selecto-rs` --- MGF SMILES lipid classifier, SVG grid, and MGF
   filter (`wasm32` + host library tests).

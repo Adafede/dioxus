@@ -64,7 +64,7 @@ const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     },
 };
 
-/// Root application component: theme-aware landing page.
+/// Root application component: light-themed portal landing page.
 #[component]
 fn app() -> Element {
     let container_style = StyleBuilder::new()
@@ -170,10 +170,10 @@ fn app() -> Element {
             }
 
             Footer {}
-        }
-        SimpleAnalyticsBadge {
-            domain: "adafede.github.io".to_string(),
-            path: "/dioxus/".to_string(),
+            SimpleAnalyticsBadge {
+                domain: "adafede.github.io".to_string(),
+                path: "/dioxus/".to_string(),
+            }
         }
     }
 }
@@ -190,7 +190,7 @@ const APPS: &[AppInfo] = &[
         id: "json-count-rs",
         title: "JSON Count-rs",
         path: "./json-count-rs/",
-        description: "Stream gigabyte-scale JSON files in the browser and count booleans, numbers, strings, and nulls with zero server upload.",
+        description: "Stream gigabyte-scale JSON files in the browser and count keys across objects, arrays, strings, numbers, booleans, and nulls with zero server upload.",
     },
     AppInfo {
         id: "mgf-precursor-erro-rs",
@@ -202,7 +202,7 @@ const APPS: &[AppInfo] = &[
         id: "lipid-selecto-rs",
         title: "Lipid Selecto-rs",
         path: "./lipid-selecto-rs/",
-        description: "Filter and visualize lipid mass spectrometry data by chemical class. Interactive structure viewer for lipidomics analysis with support for SMILES and SMARTS queries.",
+        description: "Filter and classify MGF spectra by lipid class using curated SMARTS rules, inspect precursor mass windows and 2D structure cards, and export matching MGF files.",
     },
     AppInfo {
         id: "smellfish-rs",
@@ -232,16 +232,22 @@ mod tests {
     }
 
     #[test]
-    fn app_renders_every_catalog_entry() {
+    fn app_renders_every_catalog_entry_and_analytics_badge() {
         let mut dom = VirtualDom::new(app);
         let rendered = format!("{:?}", dom.rebuild_to_vec());
         for entry in APPS {
             assert!(
-                rendered.contains(entry.path),
-                "landing page missing link for {} ({rendered})",
+                rendered.contains(entry.path)
+                    && rendered.contains(entry.title)
+                    && rendered.contains(entry.description),
+                "landing page missing catalog details for {} ({rendered})",
                 entry.id
             );
         }
+        assert!(
+            rendered.contains("adafede.github.io") && rendered.contains("%2Fdioxus%2F"),
+            "landing page missing SimpleAnalyticsBadge: {rendered}"
+        );
     }
 
     #[test]
@@ -261,7 +267,8 @@ mod tests {
         assert!(
             rendered.contains("Demo Tool")
                 && rendered.contains("./demo/")
-                && rendered.contains("Inspect demo data"),
+                && rendered.contains("Inspect demo data")
+                && rendered.contains("text-decoration: underline"),
             "AppCard output missing fields: {rendered}"
         );
     }

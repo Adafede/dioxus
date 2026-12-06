@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `tests` tests, extracted from `webmcp.rs`.
-//
-// They were inline, and together they were several times the size of the
-// code they cover. `super` is still the `webmcp` module, so
-// `use super::*` below reaches exactly what it did before the move.
 use super::*;
 
 #[test]
@@ -52,7 +47,8 @@ fn script_is_guarded_iife_with_readonly_tool() {
     assert!(script.ends_with("})();"), "unterminated IIFE: {script}");
     assert!(script.contains("document.modelContext || (navigator && navigator.modelContext)"));
     assert!(script.contains("typeof mc.registerTool !== \"function\""));
-    assert!(script.contains(".catch(() => {});"));
+    assert!(script.contains("try {\n    Promise.resolve(mc.registerTool("));
+    assert!(script.contains(".catch(() => {});\n  } catch (_) {}"));
     assert!(script.contains("\"test_app_capabilities\""));
     assert!(script.contains("readOnlyHint: true"));
     assert!(script.contains("inputSchema: { \"type\": \"object\""));
@@ -66,7 +62,14 @@ fn script_is_guarded_iife_with_readonly_tool() {
     );
 
     let ld = bioschemas_json_ld(cfg);
-    assert!(ld.contains("\"@type\":\"SoftwareApplication\""), "ld: {ld}");
+    assert!(ld.starts_with('{') && ld.ends_with("}}"), "ld braces: {ld}");
+    assert!(
+        ld.contains(r#""@context":["https://schema.org",{"edam":"http://edamontology.org/"}]"#)
+            && ld.contains(r#""@type":"SoftwareApplication""#)
+            && ld.contains(r#""identifier":"test_app""#)
+            && ld.contains(r#""applicationCategory":"ScientificApplication""#),
+        "ld context/type mismatch: {ld}"
+    );
     assert!(
         ld.contains("http://edamontology.org/topic_2258"),
         "ld topic: {ld}"

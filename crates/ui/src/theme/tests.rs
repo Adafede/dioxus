@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `tests` tests, extracted from `theme.rs`.
-//
-// They were inline, and together they were several times the size of the
-// code they cover. `super` is still the `theme` module, so
-// `use super::*` below reaches exactly what it did before the move.
 use super::*;
 
 #[test]
@@ -109,19 +104,27 @@ fn srgb_to_linear(channel: u8) -> f64 {
     }
 }
 
-fn relative_luminance(hex: &str) -> f64 {
-    let raw = hex.strip_prefix('#').unwrap_or(hex);
-    let r = u8::from_str_radix(&raw[0..2], 16).unwrap_or(0);
-    let g = u8::from_str_radix(&raw[2..4], 16).unwrap_or(0);
-    let b = u8::from_str_radix(&raw[4..6], 16).unwrap_or(0);
-    0.2126 * srgb_to_linear(r) + 0.7152 * srgb_to_linear(g) + 0.0722 * srgb_to_linear(b)
+fn parse_hex_color(hex: &str) -> Option<(u8, u8, u8)> {
+    let raw = hex.strip_prefix('#')?;
+    if raw.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(raw.get(0..2)?, 16).ok()?;
+    let g = u8::from_str_radix(raw.get(2..4)?, 16).ok()?;
+    let b = u8::from_str_radix(raw.get(4..6)?, 16).ok()?;
+    Some((r, g, b))
 }
 
-fn wcag_contrast_ratio(fg: &str, bg: &str) -> f64 {
-    let l1 = relative_luminance(fg);
-    let l2 = relative_luminance(bg);
+fn relative_luminance(hex: &str) -> Option<f64> {
+    let (r, g, b) = parse_hex_color(hex)?;
+    Some(0.2126 * srgb_to_linear(r) + 0.7152 * srgb_to_linear(g) + 0.0722 * srgb_to_linear(b))
+}
+
+fn wcag_contrast_ratio(fg: &str, bg: &str) -> Option<f64> {
+    let l1 = relative_luminance(fg)?;
+    let l2 = relative_luminance(bg)?;
     let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
-    (hi + 0.05) / (lo + 0.05)
+    Some((hi + 0.05) / (lo + 0.05))
 }
 
 #[test]
@@ -137,17 +140,15 @@ fn palette_foregrounds_meet_wcag_aa_contrast() {
                 ("text2", scheme.text2),
                 ("text3", scheme.text3),
                 ("accent", scheme.accent),
-                ("accent2", scheme.accent2),
                 ("green", scheme.green),
                 ("red", scheme.red),
                 ("blue", scheme.blue),
                 ("yellow", scheme.yellow),
-                ("purple", scheme.purple),
             ] {
                 let ratio = wcag_contrast_ratio(fg, bg);
                 assert!(
-                    ratio >= 4.5,
-                    "{name}.{fg_name} ({fg}) on {bg_name} ({bg}) has contrast {ratio:.2}:1 < 4.5:1"
+                    ratio.is_some_and(|r| r >= 4.5),
+                    "{name}.{fg_name} ({fg}) on {bg_name} ({bg}) failed 6-hex / WCAG AA contrast: {ratio:?}"
                 );
             }
         }

@@ -26,13 +26,14 @@ pub(crate) struct AppInfo {
     pub(crate) description: &'static str,
 }
 
-/// Card for a single application: `<article>` wrapping an `<h2>` link and a description.
+/// Card for a single application: `<article>` wrapping an `<h3>` link and a description.
 #[component]
 pub(crate) fn AppCard(app: AppInfo) -> Element {
     rsx! {
         Card {
             title: app.title.to_string(),
             href: Some(app.path.to_string()),
+            heading_level: 3,
             "{app.description}"
         }
     }

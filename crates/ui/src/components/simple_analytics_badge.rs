@@ -57,7 +57,6 @@ pub fn SimpleAnalyticsBadge(
         div { style: container_style,
             a {
                 href: href,
-                "referrerpolicy": "origin",
                 target: "_blank",
                 rel: "noopener noreferrer",
                 picture {
@@ -87,6 +86,7 @@ pub fn SimpleAnalyticsBadge(
             "fetchpriority": "low",
             "aria-hidden": "true",
             class: "analytics-pixel",
+            style: "position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none;",
         }
     }
 }

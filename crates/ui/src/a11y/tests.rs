@@ -14,6 +14,11 @@ fn the_focus_rule_overrides_the_offset_the_inline_style_parks_it_with() {
         SKIP_LINK_FOCUS_CSS.contains("top: 0 !important"),
         "SKIP_LINK_FOCUS_CSS must override inline top with !important"
     );
+    assert!(
+        SKIP_LINK_FOCUS_CSS.contains("@media (prefers-color-scheme: dark)")
+            && SKIP_LINK_FOCUS_CSS.contains("#8cbcff"),
+        "SKIP_LINK_FOCUS_CSS must adapt focus outline for dark theme contrast"
+    );
 }
 
 #[test]
