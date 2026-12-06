@@ -332,16 +332,70 @@ fn filter_monotonicity_and_idempotence_hold_under_tightening_bounds() {
     )
     .matches("BEGIN IONS")
     .count();
-    let tight_count = build_filtered_mgf_content(
+    let tight_first = build_filtered_mgf_content(
         &analysis.blocks,
         &analysis.gallery,
         analysis.all_classes,
         &tight,
-    )
-    .matches("BEGIN IONS")
-    .count();
+    );
+    let tight_count = tight_first.matches("BEGIN IONS").count();
+    let tight_reexported = build_analysis(extract_blocks(&tight_first), 16);
+    let tight_second = build_filtered_mgf_content(
+        &tight_reexported.blocks,
+        &tight_reexported.gallery,
+        tight_reexported.all_classes,
+        &tight,
+    );
     assert!(
         tight_count <= wide_count && tight_count == 119,
         "tightened filter must be monotonic: tight={tight_count}, wide={wide_count}"
     );
+    assert_eq!(
+        tight_second, tight_first,
+        "filtered MGF re-export under identical criteria must be idempotent"
+    );
+}
+
+#[test]
+fn insert_class_comment_deduplicates_existing_lipid_maps_tags_and_skips_tsv_header() {
+    let mgf = "\
+BEGIN IONS SMILES=CCCCCCCCCCCCCCCC(=O)O PEPMASS=256.2
+COMMENT=LIPID_MAPS_CATEGORY=Old
+COMMENT=LIPID_MAPS_MAIN_CLASS=Old
+COMMENT=LIPID_MAPS_SUB_CLASS=-
+COMMENT=KEEP_ME=1
+TITLE=palmitic_acid
+END IONS
+";
+    let analysis = build_analysis(extract_blocks(mgf), 16);
+    let classes = lmsd_classes();
+    let criteria = wide_criteria(ClassMatchSet::all(classes.len()));
+    let exported =
+        build_filtered_mgf_content(&analysis.blocks, &analysis.gallery, classes, &criteria);
+    assert_eq!(
+        exported.matches("COMMENT=LIPID_MAPS_CATEGORY=").count(),
+        1,
+        "re-export must replace existing LIPID_MAPS comments without duplicating"
+    );
+    assert!(
+        !exported.contains("COMMENT=LIPID_MAPS_CATEGORY=Old"),
+        "stale LIPID_MAPS comment removed on re-export"
+    );
+    assert!(
+        exported.contains("COMMENT=KEEP_ME=1"),
+        "unrelated COMMENT lines preserved"
+    );
+
+    let tsv = "SMILES\tTitle\tCATEGORY\tMAIN_CLASS\t-\nCCCCCCCCCCCCCCCC(=O)O\tpalmitic_acid\tFatty Acyls [FA]\tFA01\t-\n";
+    let tsv_blocks = extract_blocks(tsv);
+    assert_eq!(
+        tsv_blocks.len(),
+        1,
+        "exported TSV header row must be skipped"
+    );
+    assert_eq!(
+        tsv_blocks[0].index, 1,
+        "first data row must keep 1-based index 1 after header skip"
+    );
+    assert_eq!(tsv_blocks[0].title.as_deref(), Some("palmitic_acid"));
 }

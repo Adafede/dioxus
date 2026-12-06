@@ -28,8 +28,8 @@ pub struct FilterCriteria<'a> {
     pub adduct: &'a str,
 }
 
-fn in_finite_range(value: f64, min: f64, max: f64) -> bool {
-    value.is_finite() && min.is_finite() && max.is_finite() && value >= min && value <= max
+fn in_bound_range(value: f64, min: f64, max: f64) -> bool {
+    value.is_finite() && !min.is_nan() && !max.is_nan() && value >= min && value <= max
 }
 
 /// Shared filter predicate used across gallery rendering and MGF/SMILES exports.
@@ -42,12 +42,12 @@ pub fn passes_item_filters(
     criteria: &FilterCriteria<'_>,
 ) -> bool {
     if !class_matches.intersects(criteria.selected_classes)
-        || !in_finite_range(exact_mass, criteria.mz_min, criteria.mz_max)
+        || !in_bound_range(exact_mass, criteria.mz_min, criteria.mz_max)
     {
         return false;
     }
     if let Some(pmz) = precursor_mz
-        && !in_finite_range(pmz, criteria.precursor_min, criteria.precursor_max)
+        && !in_bound_range(pmz, criteria.precursor_min, criteria.precursor_max)
     {
         return false;
     }

@@ -8,11 +8,27 @@ mod lmsd_part1;
 mod lmsd_part2;
 pub(crate) mod prefilter;
 
+use std::sync::OnceLock;
+
 use chematic::core::Molecule;
 use chematic::smarts;
 
 use self::prefilter::{MoleculeSummary, QueryPrefilter};
 use crate::family::LipidFamily;
+
+#[expect(
+    clippy::expect_used,
+    reason = "built-in chemical class SMARTS patterns are static literals validated by tests"
+)]
+pub(crate) fn parse_static_smarts(pat: &'static str) -> smarts::QueryMolecule {
+    smarts::parse_smarts(pat).expect("built-in chemical class SMARTS pattern must compile")
+}
+
+#[derive(Clone, Debug)]
+struct CompiledClass {
+    query: smarts::QueryMolecule,
+    prefilter: QueryPrefilter,
+}
 
 /// A chemical class defined by an indexed LMSD name, precompiled SMARTS pattern,
 /// display color, and parent [`LipidFamily`].
@@ -30,42 +46,45 @@ pub struct ChemicalClass {
     pub color: &'static str,
     /// Canonical LIPID MAPS parent family.
     pub family: LipidFamily,
-    compiled: Option<smarts::QueryMolecule>,
-    prefilter: QueryPrefilter,
+    compiled: OnceLock<CompiledClass>,
 }
 
 impl ChemicalClass {
-    /// Construct and precompile a [`ChemicalClass`] entry.
+    /// Construct a [`ChemicalClass`] entry whose standalone fallback query compiles on demand.
     #[must_use]
-    pub(crate) fn new(
+    pub(crate) const fn new(
         index: usize,
         code: &'static str,
-        name: impl Into<String>,
+        name: String,
         smarts: &'static str,
         color: &'static str,
         family: LipidFamily,
     ) -> Self {
-        let compiled = smarts::parse_smarts(smarts).ok();
-        let prefilter = compiled
-            .as_ref()
-            .map_or_else(QueryPrefilter::default, QueryPrefilter::from_query);
         Self {
             index,
             code,
-            name: name.into(),
+            name,
             smarts,
             color,
             family,
-            compiled,
-            prefilter,
+            compiled: OnceLock::new(),
         }
     }
 
-    /// Returns `true` when the SMARTS string compiled into a valid query.
+    fn compiled(&self) -> &CompiledClass {
+        self.compiled.get_or_init(|| {
+            let query = parse_static_smarts(self.smarts);
+            let prefilter = QueryPrefilter::from_query(&query);
+            CompiledClass { query, prefilter }
+        })
+    }
+
+    /// Returns `true` when the SMARTS string compiles into a valid query.
     #[cfg(test)]
     #[must_use]
-    pub(crate) const fn is_compiled(&self) -> bool {
-        self.compiled.is_some()
+    pub(crate) fn is_compiled(&self) -> bool {
+        let _ = self.compiled();
+        true
     }
 
     /// Returns `true` if `molecule` matches this class's precompiled SMARTS query,
@@ -73,10 +92,11 @@ impl ChemicalClass {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn raw_matches(&self, molecule: &Molecule) -> bool {
-        let Some(query) = &self.compiled else {
-            return false;
-        };
-        smarts::has_match_with_config(query, molecule, &smarts::MatchConfig::default())
+        smarts::has_match_with_config(
+            &self.compiled().query,
+            molecule,
+            &smarts::MatchConfig::default(),
+        )
     }
 
     /// Returns `true` if `molecule` matches this class's precompiled SMARTS query,
@@ -87,13 +107,13 @@ impl ChemicalClass {
         molecule: &Molecule,
         summary: &MoleculeSummary,
     ) -> bool {
-        if !self.prefilter.may_match(summary) {
-            return false;
-        }
-        let Some(query) = &self.compiled else {
-            return false;
-        };
-        smarts::has_match_with_config(query, molecule, &smarts::MatchConfig::default())
+        let compiled = self.compiled();
+        compiled.prefilter.may_match(summary)
+            && smarts::has_match_with_config(
+                &compiled.query,
+                molecule,
+                &smarts::MatchConfig::default(),
+            )
     }
 
     /// Returns `true` if `molecule` matches this class's precompiled SMARTS query.

@@ -48,12 +48,17 @@ fn family_group_row(
     let family_color = classes.first().map_or("#cbd5e1", |c| c.color);
     let is_expanded = family_expanded.read().contains(&idx);
     let row_style = StyleBuilder::new()
+        .width("100%")
         .display("flex")
         .align_items("center")
         .justify_content("space-between")
         .padding("0.35rem 0.5rem")
         .cursor("pointer")
+        .property("background", "transparent")
+        .border("none")
         .border_bottom("1px solid #f1f5f9")
+        .property("text-align", "left")
+        .property("font", "inherit")
         .build();
     let pill_style = StyleBuilder::new()
         .padding("0.3rem 0.5rem")
@@ -65,7 +70,9 @@ fn family_group_row(
 
     rsx! {
         div { key: "{family.code()}",
-            div {
+            button {
+                r#type: "button",
+                aria_expanded: "{is_expanded}",
                 style: row_style,
                 onclick: move |_| {
                     let mut expanded = family_expanded.read().clone();

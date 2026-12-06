@@ -46,6 +46,7 @@ pub struct SpectrumBlock {
     /// Verbatim text of the block (used for filtered MGF export).
     pub raw: String,
     pub(crate) parsed_molecule: Option<Molecule>,
+    title_priority: u8,
 }
 
 impl fmt::Debug for SpectrumBlock {
@@ -82,6 +83,7 @@ impl SpectrumBlock {
             exact_mass: 0.0,
             raw: String::new(),
             parsed_molecule: None,
+            title_priority: 0,
         }
     }
 
@@ -98,28 +100,44 @@ impl SpectrumBlock {
         self.gallery_item_matches.unwrap_or_default()
     }
 
+    fn set_title_with_priority(&mut self, value: &str, priority: u8) {
+        if !value.is_empty() && priority >= self.title_priority {
+            self.title = Some(value.to_string());
+            self.title_priority = priority;
+        }
+    }
+
     pub(super) fn consume_metadata(&mut self, line: &str) {
         let Some((key, value)) = line.trim().split_once('=') else {
             return;
         };
+        let key = key.trim();
         let value = value.trim();
-        match key {
-            "SMILES" => {
+        if key.eq_ignore_ascii_case("SMILES") {
+            if !value.is_empty() {
                 self.psm_smiles = Some(value.to_string());
                 self.parsed_molecule = None;
             }
-            "FORMULA" => self.formula = Some(value.to_string()),
-            "CHARGE" => self.charge = Some(value.to_string()),
-            "ADDUCT" => self.adduct = Some(value.to_string()),
-            "IONMODE" => self.ion_mode = Some(value.to_ascii_lowercase()),
-            "PEPMASS" | "PRECURSOR_MZ" => {
-                if let Some(parsed) = parse_leading_float(value) {
-                    self.precursor_mz = Some(parsed);
-                }
+        } else if key.eq_ignore_ascii_case("FORMULA") {
+            if !value.is_empty() {
+                self.formula = Some(value.to_string());
             }
-            "TITLE" => self.title = Some(value.to_string()),
-            "NAME" | "SCANS" if self.title.is_none() => self.title = Some(value.to_string()),
-            _ => {}
+        } else if key.eq_ignore_ascii_case("CHARGE") {
+            self.charge = Some(value.to_string());
+        } else if key.eq_ignore_ascii_case("ADDUCT") {
+            self.adduct = Some(value.to_string());
+        } else if key.eq_ignore_ascii_case("IONMODE") {
+            self.ion_mode = Some(value.to_ascii_lowercase());
+        } else if key.eq_ignore_ascii_case("PEPMASS") || key.eq_ignore_ascii_case("PRECURSOR_MZ") {
+            if let Some(parsed) = parse_leading_float(value).filter(|v| v.is_finite() && *v > 0.0) {
+                self.precursor_mz = Some(parsed);
+            }
+        } else if key.eq_ignore_ascii_case("TITLE") {
+            self.set_title_with_priority(value, 3);
+        } else if key.eq_ignore_ascii_case("NAME") {
+            self.set_title_with_priority(value, 2);
+        } else if key.eq_ignore_ascii_case("SCANS") {
+            self.set_title_with_priority(value, 1);
         }
     }
 
@@ -157,34 +175,32 @@ impl SpectrumBlock {
                         derived_from_smiles: true,
                     });
             }
-            if std::ptr::eq(classes, crate::lmsd_classes())
-                && let Some(smarts_set) = lmsd_smarts_set()
-            {
-                smarts_set.for_each_match(&molecule, |idx| {
+            if std::ptr::eq(classes, crate::lmsd_classes()) {
+                lmsd_smarts_set().for_each_match(&molecule, |idx| {
                     if let Some(class) = classes.get(idx) {
-                        if smiles_classification.is_none() {
-                            smiles_classification = Some(LipidClassification {
-                                family: class.family,
-                                derived_from_smiles: true,
-                            });
-                        }
                         matches.insert(class.index);
                     }
                 });
             } else {
                 for class in classes {
                     if class.matches_with_summary(&molecule, &summary) {
-                        if smiles_classification.is_none() {
-                            smiles_classification = Some(LipidClassification {
-                                family: class.family,
-                                derived_from_smiles: true,
-                            });
-                        }
                         matches.insert(class.index);
                     }
                 }
             }
-            if !matches.is_empty() {
+            if smiles_classification.is_none()
+                && !matches.is_empty()
+                && let Some(primary) =
+                    crate::parser::analysis::primary_class(classes, matches, None)
+            {
+                smiles_classification = Some(LipidClassification {
+                    family: primary.family,
+                    derived_from_smiles: true,
+                });
+            }
+            if matches.is_empty() {
+                self.raw = String::new();
+            } else {
                 self.parsed_molecule = Some(molecule);
             }
             self.classification = smiles_classification;
@@ -211,19 +227,24 @@ impl SpectrumBlock {
             } else {
                 self.classification = None;
             }
+            if matches.is_empty() {
+                self.raw = String::new();
+            }
         }
         self.gallery_item_matches = Some(matches);
     }
 }
 
 fn formula_exact_mass(counts: &HashMap<String, u32, impl std::hash::BuildHasher>) -> f64 {
-    counts
+    let mut terms: Vec<(&str, f64)> = counts
         .iter()
         .filter_map(|(symbol, &count)| {
             let element = Element::from_symbol(symbol)?;
-            Some(element.atomic_mass() * f64::from(count))
+            Some((symbol.as_str(), element.atomic_mass() * f64::from(count)))
         })
-        .sum()
+        .collect();
+    terms.sort_unstable_by(|a, b| a.0.cmp(b.0));
+    terms.into_iter().map(|(_, mass)| mass).sum()
 }
 
 fn formula_fallback_class_index(classes: &[ChemicalClass], family: LipidFamily) -> Option<usize> {

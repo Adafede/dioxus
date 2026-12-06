@@ -4,9 +4,26 @@
 use std::collections::HashMap;
 
 use crate::LipidFamily;
+use crate::chemical_class::prefilter::MoleculeSummary;
 use crate::lipids::classify::{
-    classify_formula, classify_formula_map, classify_smiles, formula_counts,
+    classify_acyclic_molecule_with_summary, classify_formula_map, formula_counts,
 };
+
+fn classify_smiles(smiles: &str) -> Option<crate::LipidClassification> {
+    let mut block = crate::parser::block::SpectrumBlock::new(1);
+    block.psm_smiles = Some(smiles.to_string());
+    block.classify_and_match(crate::lmsd_classes());
+    block.classification
+}
+
+fn classify_formula(formula: &str) -> Option<LipidFamily> {
+    let trimmed = formula.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let map = chematic::chem::parse_formula(trimmed).ok()?;
+    classify_formula_map(&map)
+}
 
 fn class_of(smiles: &str) -> Option<LipidFamily> {
     classify_smiles(smiles).map(|c| c.family)
@@ -43,6 +60,37 @@ fn acyclic_lipids_are_recognized() {
         class_of("CCCCCCCCCC=CC=CC=CC=CC=CC(=O)OC(C)COP(=O)(O)OCC[N+](C)(C)C"),
         Some(LipidFamily::Glycerophospholipids)
     );
+
+    // Exercise every Q_* static pattern directly via classify_acyclic_molecule_with_summary.
+    for (smi, expected) in [
+        (
+            "CCCCCCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCCCCCCCCCC)COC(=O)CCCCCCCCCCCCCCC",
+            LipidFamily::Glycerolipids,
+        ),
+        (
+            "CCCCCCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCCCCCCCCCC)CO",
+            LipidFamily::Glycerolipids,
+        ),
+        (
+            "CCCCCCCCCCCCCCCC(=O)OCC(O)COC(=O)CCCCCCCCCCCCCCC",
+            LipidFamily::Glycerolipids,
+        ),
+        ("CCCCCCCCCCCCCCCC(=O)OCC(O)CO", LipidFamily::Glycerolipids),
+        ("OCC(OC(=O)CCCCCCCCCCCCCCC)CO", LipidFamily::Glycerolipids),
+        (
+            "CCCCCCCCCCCCCCCC(=O)OCC(O)COP(=O)(O)O",
+            LipidFamily::Glycerophospholipids,
+        ),
+        ("CCCCCCCCCCCCC=CC(C(CO)N)O", LipidFamily::Sphingolipids),
+        ("CCCCCCCCCCCCCCCC(=O)O", LipidFamily::FattyAcyls),
+    ] {
+        let mol = chem_depict::parse_smiles_safe(smi).ok();
+        let fam = mol.as_ref().and_then(|m| {
+            let summary = MoleculeSummary::from_molecule(m);
+            classify_acyclic_molecule_with_summary(m, &summary)
+        });
+        assert_eq!(fam, Some(expected), "failed broad acyclic check for {smi}");
+    }
 }
 
 #[test]
@@ -122,7 +170,11 @@ fn spectrum_formula_fallback_and_missing_annotations_work_as_expected()
         ("Fe".to_string(), 1),
     ]);
     let hal = formula_counts(&map);
-    assert_eq!((hal.carbon, hal.halogens, hal.oxygen), (10, 5, 0));
+    assert_eq!(
+        (hal.carbon, hal.halogens, hal.oxygen, hal.other_elements),
+        (10, 5, 0, 1),
+        "halogens and non-organic elements counted accurately"
+    );
     map.clear();
     assert_eq!(formula_counts(&map).carbon, 0);
 
@@ -209,4 +261,106 @@ fn lipid_family_and_class_match_set_invariants() {
         ClassMatchSet::from_indices([1, 2]).intersects(ClassMatchSet::from_indices([2, 4])),
         "overlapping sets intersect"
     );
+}
+
+#[test]
+fn complex_cyclic_and_n_free_glycerophospholipids_are_not_hijacked_to_fatty_acyls()
+-> Result<(), Box<dyn std::error::Error>> {
+    let classes = crate::lmsd_classes();
+    let cases = [
+        (
+            "PI 16:0/18:1(9Z)",
+            "[C@]([H])(OC(CCCCCCC/C=C\\CCCCCCCC)=O)(COP(=O)(O)O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O)COC(CCCCCCCCCCCCCCC)=O",
+            LipidFamily::Glycerophospholipids,
+        ),
+        (
+            "PAT16",
+            "CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O",
+            LipidFamily::Saccharolipids,
+        ),
+        (
+            "Cholesterol",
+            "CC(C)CCCC(C)C1CCC2C1(CCC3C2CC=C4C3(CCC(C4)O)C)C",
+            LipidFamily::SterolLipids,
+        ),
+        (
+            "Strongylosterol",
+            "C1[C@]2(C)[C@@]3([H])CC[C@]4(C)[C@@]([H])([C@]([H])(C)CC[C@@H](CC)C(CC)=C)CC[C@@]4([H])[C@]3([H])CC=C2C[C@@H](O)C1",
+            LipidFamily::SterolLipids,
+        ),
+        (
+            "GlcCer(d18:1/16:0)",
+            "CCCCCCCCCCCCCCC(=O)NC(CO[C@@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O)C(O)/C=C/CCCCCCCCCCCCC",
+            LipidFamily::Sphingolipids,
+        ),
+        (
+            "PA 16:0/16:0",
+            "CCCCCCCCCCCCCCCC(=O)OCC(COP(=O)(O)O)OC(=O)CCCCCCCCCCCCCCC",
+            LipidFamily::Glycerophospholipids,
+        ),
+        (
+            "PG 12:0/13:0",
+            "[C@](COP(=O)(O)OCC(O)CO)([H])(OC(CCCCCCCCCCCC)=O)COC(CCCCCCCCCCC)=O",
+            LipidFamily::Glycerophospholipids,
+        ),
+        (
+            "CL(1'-[18:0/18:0],3'-[16:0/20:0])",
+            "P(OC[C@]([H])(OC(CCCCCCCCCCCCCCCCC)=O)COC(CCCCCCCCCCCCCCCCC)=O)(O)(OC[C@](O)([H])COP(OC[C@]([H])(OC(=O)CCCCCCCCCCCCCCCCCCC)COC(=O)CCCCCCCCCCCCCCC)(O)=O)=O",
+            LipidFamily::Glycerophospholipids,
+        ),
+    ];
+
+    for (label, smi, expected_family) in cases {
+        let mut block = crate::parser::block::SpectrumBlock::new(1);
+        block.title = Some(label.to_string());
+        block.psm_smiles = Some(smi.to_string());
+        block.classify_and_match(classes);
+        let cls = block
+            .classification
+            .ok_or_else(|| format!("missing classification for {label}"))?;
+        assert_eq!(
+            cls.family, expected_family,
+            "{label} classification hijacked to {:?}",
+            cls.family
+        );
+        let tags = crate::export::class_tags_from_block(&block, classes);
+        assert!(
+            tags.category.contains(expected_family.code()),
+            "{label} exported CATEGORY `{}` lacked {}",
+            tags.category,
+            expected_family.code()
+        );
+    }
+
+    // Cholesteryl ester must match ST01 and never be hijacked into FattyAcyls (H-04 documents SL05 overlap).
+    let mut ce = crate::parser::block::SpectrumBlock::new(2);
+    ce.psm_smiles = Some(
+        "C(=C/C/C=C\\CC(OO)/C=C/C=C\\CCCCC)/CCCC(O[C@@H]1CC2=CC[C@@]3([H])[C@]4([H])CC[C@]([H])([C@]([H])(C)CCCC(C)C)[C@@]4(C)CC[C@]3([H])[C@@]2(C)CC1)=O"
+            .to_string(),
+    );
+    ce.classify_and_match(classes);
+    let ce_cls = ce.classification.ok_or("missing cholesteryl ester class")?;
+    assert_ne!(
+        ce_cls.family,
+        LipidFamily::FattyAcyls,
+        "cholesteryl ester must not be hijacked to FattyAcyls"
+    );
+    assert!(
+        classes
+            .iter()
+            .any(|c| c.family == LipidFamily::SterolLipids && ce.class_matches().contains(c.index)),
+        "cholesteryl ester must match at least one ST LMSD class"
+    );
+    Ok(())
+}
+
+#[test]
+fn formula_fallback_rejects_heteroatom_and_metal_formulas() {
+    for formula in ["C16H32O2Fe", "C16H32O2Si", "C16H32O2As"] {
+        assert_eq!(
+            classify_formula(formula),
+            None,
+            "formula {formula} containing metal/metalloid must not match FattyAcyls"
+        );
+    }
 }

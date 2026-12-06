@@ -155,36 +155,6 @@ O(P(OC[C@](OC(CCCCCCC/C=C\CCCCCCCC)=O)([H])CO)(O)=O)C[C@@]([H])(OC(CCCCCCC/C=C\C
 [C@](COP(=O)(O)O)([H])(OC(CCCCCCCCCCCCCCC)=O)COC(CCCCCCCCCCCCCCCCCCC)=O	PA 20:0/16:0
 [2H]C(C(CCCCC/C=C\CCCCCCCC(O[C@@](COC(=O)CCCCCCCCCCCCCC)([H])COP(O)(O)=O)=O)([2H])[2H])(C([2H])([2H])[2H])[2H]	PA 15:0/18:1(9Z)-d7
 [C@](COP(=O)(O)O)([H])(OC(CCCCCCCCCCC)=O)CO/C=C\CCCCCCCCCCCCCCCC	PA P-18:0/12:0
-C1(O)C=C2[O+]=C(C3=CC(O)=C(O)C(O)=C3)C(O)=CC2=C(O)C=1	Delphinidin
-C1(OC)C=C2O[C@@H](C3=CC=C(OC)C=C3)[C@]([H])([C@@]3([H])[C@H](C4=CC=C(O)C=C4)OC4=CC(O)=CC(O)=C4C3=O)C(=O)C2=C(O)C=1	Chamaeflavone A
-C1(O)C=CC2[C@]3([H])OC4=CC(O)=C(C/C=C(/C)\C)C=C4[C@]3([H])COC=2C=1	Sophorapterocarpan A
-C[C@@H]1O[C@H]([C@@H]([C@@H]([C@H]1O)O)O)O[C@H]1[C@@H](O[C@@H]([C@H]([C@@H]1O)O)CO)C1C(=CC2OC(=CC(C=2C=1O)=O)C1=CC=C(C=C1)O)O[C@@H]1O[C@@H]([C@@H]([C@@H]([C@H]1O)O)O)CO	Isovitexin 7-O-galactoside-2''-O-rhamnoside
-C1(O)=CC2OC(C3C=C(OC)C(OC)=C(OC)C=3)=CC(=O)C=2C(O)=C1	Tricetin 3',4',5'-trimethyl ether
-C1(O)=C([C@H]2[C@H](O)[C@@H](O)[C@H](O)[C@@H](CO)O2)C2OC(C3C=CC(O)=CC=3)=C(O)C(=O)C=2C=C1	8-C-Glucosyl-5-deoxykaempferol
-C1(O)=CC2OC(C3C=C(O)C(O)=CC=3)=C(O[C@H]3[C@H](O)[C@@H](O)[C@H](O)[C@@H](COC(=O)C)O3)C(=O)C=2C(O)=C1	Quercetin 3-(6''-acetylglucoside)
-C1(O[C@H]2[C@H](O)[C@@H](O)[C@H](O)[C@@H](CO)O2)=CC2OC(C3C=C(O)C(O)=CC=3)=C(OC)C(=O)C=2C(O)=C1	Quercetin 3-methyl ether 7-glucoside
-C1(OC)=CC2OC[C@@H](C3C(O)=CC(O)=CC=3)CC=2C(OC)=C1C/C=C(\C)/C	Glyasperin D
-C1(O)=C(C/C=C(\C)/C)C2OC(C3C=C4OCOC4=CC=3)CC(=O)C=2C=C1C/C=C(\C)/C	Ovaliflavanone D
-C(=O)(OC)/C=C(\C)/CC/C=C(\C)/CC[C@H]1O[C@]1(C)CC	Juvenile Hormone II
-C1C=C([C@]2([H])C[C@]12C(C)C)C	(+)-alpha-thujene
-[C@]12([H])C3(CC=C([C@@]31[H])C)[C@H](C)CC[C@H]2C(C)C	alpha-Cubebene
-C1C(C)(C)C(/C=C/C(/C)=C/C=C/C(/C)=C/C)=C(C)CC1	Axerophthene
-C12[C@@]([H])(O)[C@](C)(O)[C@@]3([H])[C@@]4([H])C(C)(C)[C@@]4([H])CCC(=C)[C@]3([H])C=1C(=O)[C@@](O)(C)C2	Lagaspholone B
-C1[C@@]2(C)[C@@]([H])(CC[C@]3(C)[C@]2([H])CC=C2[C@@]3(C)CC[C@]3(C)[C@@]2([H])C[C@](C)(C(=O)O)CC3)C(C)(C)[C@@H](O)C1	3-Epikatonic acid
-C1(=C(C)C[C@@H](O)[C@H](O)C1(C)C)/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/C=C/C=C(\C)/C=C/C1=C(C)C[C@@H](OS(O)(=O)=O)CC1(C)C	Caloxanthin sulfate
-C(=C(/C)\C=C\CC(C)(OC)C)/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/CC/C=C(\C)/CC/C=C(\C)/CC/C=C(\C)/C	11',12'-Dihydrospheroidene
-C1C(C)(C)C(/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/C=C/C=C(\C)/C=C/C2=C(C)CCCC2(C)C)=C(C)C[C@H]1O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](CO)O1	Cryptoxanthin glucoside
-C1C(C)(C)C(/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/C=C/C=C(\C)/C=C/[C@H]2C(=C)C=CCC2(C)C)=C(C)C[C@H]1O	Anhydrolutein I
-CCCCCCCCCCCCCCC[C@H](C)C[C@H](C)[C@H]([C@@H](C)C(=O)O[C@H]1[C@@H]([C@@H](CO)O[C@@H]([C@@H]1OC(=O)CCCCCCCCCCCCCCC)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](CO)O1)O)O)O)O)O	DAT(16:0/21:0(2Me[R],3OH[R],4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O	PAT16(22:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/25:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O	PAT16(24:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC	PAT16(25:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/25:1(2E)(2Me,4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)OC(=O)CCCCCCCCCCCCCCC	PAT16(24:0(2Me[R],3OH[R],4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCCCC)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O	PAT18(22:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCCCC	PAT18(24:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@H]1[C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O[C@@H]([C@@H]1OC(=O)CCCCCCCCCCCCCCCCC)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](CO)O1)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O	PAT18(25:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCCCC	PAT18(26:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/25:1(2E)(2Me,4Me[S],6Me[S]))
-CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)OC(=O)CCCCCCCCCCCCCCCCC	PAT18(24:0(2Me[R],3OH[R],4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S]))
 [C@](C)([H])(NC(CCCCCCCCCCCCCCC)=O)[C@]([H])(O)/C=C/CCCCCCCCCCCCC	Cer(m18:1(4E)/16:0)
 [C@](CO)([H])(NC(CCCCCCCCCCCCCCCCCCCCCCC)=O)[C@]([H])(O)/C=C/CCCCCCCCCCC	Cer(d16:1/24:0)
 [C@](CO)([H])(NC(CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCO)=O)[C@]([H])(O)/C=C/CCCCCCCCCCCCC	Cer(d18:1/35:0(35OH))
@@ -205,3 +175,33 @@ C1[C@]2(C)[C@@]3([H])CC[C@]4(C)[C@@]([H])([C@]([H])(C)CC[C@@H](CC)C(CC)=C)CC[C@@
 C1C[C@H](O)CC2=CC(=O)[C@@]3([H])[C@]4([H])CC[C@]([H])([C@H](C)[C@H]5C[C@]5(C)[C@H](C)C(C)C)[C@@]4(C)CC(=O)[C@]3([H])[C@@]12C	Klyflaccisteroid D
 C1C=C2[C@@]3(C[C@]43CC[C@H](O[C@@H]3OC[C@@H](O)[C@H](O[C@@H]5OC[C@@H](O)[C@H](O)[C@H]5O)[C@H]3OC(=O)CC(=O)O)C(C)(C)[C@]14[H])[C@@H](O)C[C@@]1(C)[C@@]2(C)CC(=O)[C@]1([H])[C@@H](CC(=O)[C@@H]1OC1(C)C)C	Cimimanol F
 C1[C@@]2(C=O)[C@](OC(C)=O)(CC[C@]3([H])[C@]2([H])CC[C@]2(C)[C@@]([H])(C4C=CC(=O)OC=4)CC[C@]32O)C[C@@H](OC(C)=O)[C@H]1OC(C)=O	2beta-acetoxy-3,5-di-O-acetylhellebrigenin
+C(=O)(OC)/C=C(\C)/CC/C=C(\C)/CC[C@H]1O[C@]1(C)CC	Juvenile Hormone II
+C1C=C([C@]2([H])C[C@]12C(C)C)C	(+)-alpha-thujene
+[C@]12([H])C3(CC=C([C@@]31[H])C)[C@H](C)CC[C@H]2C(C)C	alpha-Cubebene
+C1C(C)(C)C(/C=C/C(/C)=C/C=C/C(/C)=C/C)=C(C)CC1	Axerophthene
+C12[C@@]([H])(O)[C@](C)(O)[C@@]3([H])[C@@]4([H])C(C)(C)[C@@]4([H])CCC(=C)[C@]3([H])C=1C(=O)[C@@](O)(C)C2	Lagaspholone B
+C1[C@@]2(C)[C@@]([H])(CC[C@]3(C)[C@]2([H])CC=C2[C@@]3(C)CC[C@]3(C)[C@@]2([H])C[C@](C)(C(=O)O)CC3)C(C)(C)[C@@H](O)C1	3-Epikatonic acid
+C1(=C(C)C[C@@H](O)[C@H](O)C1(C)C)/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/C=C/C=C(\C)/C=C/C1=C(C)C[C@@H](OS(O)(=O)=O)CC1(C)C	Caloxanthin sulfate
+C(=C(/C)\C=C\CC(C)(OC)C)/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/CC/C=C(\C)/CC/C=C(\C)/CC/C=C(\C)/C	11',12'-Dihydrospheroidene
+C1C(C)(C)C(/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/C=C/C=C(\C)/C=C/C2=C(C)CCCC2(C)C)=C(C)C[C@H]1O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](CO)O1	Cryptoxanthin glucoside
+C1C(C)(C)C(/C=C/C(/C)=C/C=C/C(/C)=C/C=C/C=C(\C)/C=C/C=C(\C)/C=C/[C@H]2C(=C)C=CCC2(C)C)=C(C)C[C@H]1O	Anhydrolutein I
+CCCCCCCCCCCCCCC[C@H](C)C[C@H](C)[C@H]([C@@H](C)C(=O)O[C@H]1[C@@H]([C@@H](CO)O[C@@H]([C@@H]1OC(=O)CCCCCCCCCCCCCCC)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](CO)O1)O)O)O)O)O	DAT(16:0/21:0(2Me[R],3OH[R],4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O	PAT16(22:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/25:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O	PAT16(24:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC	PAT16(25:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/25:1(2E)(2Me,4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)OC(=O)CCCCCCCCCCCCCCC	PAT16(24:0(2Me[R],3OH[R],4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCCCC)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O	PAT18(22:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCCCC	PAT18(24:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@H]1[C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O[C@@H]([C@@H]1OC(=O)CCCCCCCCCCCCCCCCC)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](CO)O1)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O	PAT18(25:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/24:0(2Me[R],3OH[R],4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCCCC	PAT18(26:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/22:1(2E)(2Me,4Me[S],6Me[S])/25:1(2E)(2Me,4Me[S],6Me[S]))
+CCCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\C)/C(=O)O[C@@H]1[C@@H](CO)O[C@@H]([C@@H]([C@H]1O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)/C)O1)O)OC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)OC(=O)CCCCCCCCCCCCCCCCC	PAT18(24:0(2Me[R],3OH[R],4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/24:1(2E)(2Me,4Me[S],6Me[S])/26:1(2E)(2Me,4Me[S],6Me[S]))
+C1(O)C=C2[O+]=C(C3=CC(O)=C(O)C(O)=C3)C(O)=CC2=C(O)C=1	Delphinidin
+C1(OC)C=C2O[C@@H](C3=CC=C(OC)C=C3)[C@]([H])([C@@]3([H])[C@H](C4=CC=C(O)C=C4)OC4=CC(O)=CC(O)=C4C3=O)C(=O)C2=C(O)C=1	Chamaeflavone A
+C1(O)C=CC2[C@]3([H])OC4=CC(O)=C(C/C=C(/C)\C)C=C4[C@]3([H])COC=2C=1	Sophorapterocarpan A
+C[C@@H]1O[C@H]([C@@H]([C@@H]([C@H]1O)O)O)O[C@H]1[C@@H](O[C@@H]([C@H]([C@@H]1O)O)CO)C1C(=CC2OC(=CC(C=2C=1O)=O)C1=CC=C(C=C1)O)O[C@@H]1O[C@@H]([C@@H]([C@@H]([C@H]1O)O)O)CO	Isovitexin 7-O-galactoside-2''-O-rhamnoside
+C1(O)=CC2OC(C3C=C(OC)C(OC)=C(OC)C=3)=CC(=O)C=2C(O)=C1	Tricetin 3',4',5'-trimethyl ether
+C1(O)=C([C@H]2[C@H](O)[C@@H](O)[C@H](O)[C@@H](CO)O2)C2OC(C3C=CC(O)=CC=3)=C(O)C(=O)C=2C=C1	8-C-Glucosyl-5-deoxykaempferol
+C1(O)=CC2OC(C3C=C(O)C(O)=CC=3)=C(O[C@H]3[C@H](O)[C@@H](O)[C@H](O)[C@@H](COC(=O)C)O3)C(=O)C=2C(O)=C1	Quercetin 3-(6''-acetylglucoside)
+C1(O[C@H]2[C@H](O)[C@@H](O)[C@H](O)[C@@H](CO)O2)=CC2OC(C3C=C(O)C(O)=CC=3)=C(OC)C(=O)C=2C(O)=C1	Quercetin 3-methyl ether 7-glucoside
+C1(OC)=CC2OC[C@@H](C3C(O)=CC(O)=CC=3)CC=2C(OC)=C1C/C=C(\C)/C	Glyasperin D
+C1(O)=C(C/C=C(\C)/C)C2OC(C3C=C4OCOC4=CC=3)CC(=O)C=2C=C1C/C=C(\C)/C	Ovaliflavanone D

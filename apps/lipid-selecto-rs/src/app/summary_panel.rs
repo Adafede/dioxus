@@ -138,17 +138,20 @@ fn download_buttons(
     filters: SummaryFilters,
     input_format: LipidFormat,
     analysis_signal: Signal<Option<Analysis>>,
+    filtered_count: usize,
     status: Signal<String>,
 ) -> Element {
     let label = match input_format {
         LipidFormat::Mgf => "Download Filtered MGF (.mgf)",
         LipidFormat::Smiles => "Download Annotated SMILES (.smi TSV)",
     };
+    let disabled = filtered_count == 0;
     rsx! {
         div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").align_items("center").gap("0.65rem").property("margin-top", "0.75rem").build(),
             button {
                 r#type: "button",
-                style: StyleBuilder::new().border("1px solid #cbd5e1").border_radius("8px").property("background", "#f8fafc").color("#334155").font_size("0.85rem").font_weight("600").padding("0.45rem 0.8rem").cursor("pointer").build(),
+                disabled,
+                style: StyleBuilder::new().border("1px solid #cbd5e1").border_radius("8px").property("background", "#f8fafc").color("#334155").font_size("0.85rem").font_weight("600").padding("0.45rem 0.8rem").cursor(if disabled { "not-allowed" } else { "pointer" }).property("opacity", if disabled { "0.55" } else { "1" }).build(),
                 onclick: move |_| {
                     if let Some(analysis) = analysis_signal.read().as_ref() {
                         filters.with_criteria(|criteria| {
@@ -161,7 +164,9 @@ fn download_buttons(
             if input_format == LipidFormat::Smiles {
                 span {
                     style: StyleBuilder::new().font_size("0.78rem").color("#64748b").build(),
-                    "5-column TSV (`lipids.smi`): SMILES, Title, CATEGORY, MAIN_CLASS, -"
+                    "5-column TSV ("
+                    code { "lipids.smi" }
+                    "): SMILES, Title, CATEGORY, MAIN_CLASS, -"
                 }
             }
         }
@@ -227,7 +232,7 @@ pub(super) fn SummaryPanel(
             }
             { filter_controls_row(filters, &adduct_options.read()) }
             { family_filter_panel(data.all_classes.len(), filters.selected_classes, families) }
-            { download_buttons(filters, input_format, analysis, status) }
+            { download_buttons(filters, input_format, analysis, filtered_count, status) }
         }
     }
 }
