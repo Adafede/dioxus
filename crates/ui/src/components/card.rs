@@ -9,6 +9,7 @@
 )]
 
 use crate::theme::{Interaction, Radius, Spacing, StyleBuilder, Theme, Typography};
+use crate::url::is_safe_href;
 use dioxus::prelude::*;
 
 /// Properties for the [`Card`] component.
@@ -19,9 +20,12 @@ pub struct CardProps {
     /// Card content (description or body).
     #[props(default)]
     pub children: Option<Element>,
-    /// Optional href making the card heading clickable.
+    /// Optional href making the card heading a link (`http:`, `https:`, `mailto:`, `#fragment`, or relative path).
     #[props(default)]
     pub href: Option<String>,
+    /// Semantic heading level (`1..=6`, clamped; defaults to `2`).
+    #[props(default = 2)]
+    pub heading_level: u8,
     /// Light/dark theme.
     #[props(default)]
     pub theme: Theme,
@@ -75,28 +79,47 @@ pub fn Card(props: CardProps) -> Element {
         .build();
 
     let content_style = StyleBuilder::body_text_style(colors.text2).build();
+    let safe_href = props.href.filter(|h| is_safe_href(h));
+    let heading = render_card_heading(props.heading_level, title_style, &props.title, safe_href);
 
     rsx! {
         article {
             style: card_style,
-            if let Some(href) = props.href {
-                a {
-                    href: href,
-                    style: StyleBuilder::with_capacity(96)
-                        .text_decoration("none")
-                        .color("inherit")
-                        .display("block")
-                        .cursor("pointer")
-                        .build(),
-                    h2 { style: title_style, "{props.title}" }
-                }
-            } else {
-                h2 { style: title_style, "{props.title}" }
-            }
+            {heading}
             if let Some(children) = props.children {
                 div { style: content_style, {children} }
             }
         }
+    }
+}
+
+fn render_card_heading(
+    level: u8,
+    title_style: String,
+    title: &str,
+    href: Option<String>,
+) -> Element {
+    let inner = href.map_or_else(
+        || rsx! { "{title}" },
+        |href| {
+            let link_style = StyleBuilder::with_capacity(64)
+                .text_decoration("underline")
+                .color("inherit")
+                .cursor("pointer")
+                .build();
+            rsx! {
+                a { href, style: link_style, "{title}" }
+            }
+        },
+    );
+
+    match level.clamp(1, 6) {
+        1 => rsx! { h1 { style: title_style, {inner} } },
+        3 => rsx! { h3 { style: title_style, {inner} } },
+        4 => rsx! { h4 { style: title_style, {inner} } },
+        5 => rsx! { h5 { style: title_style, {inner} } },
+        6 => rsx! { h6 { style: title_style, {inner} } },
+        _ => rsx! { h2 { style: title_style, {inner} } },
     }
 }
 
@@ -133,7 +156,8 @@ mod tests {
         assert!(
             linked.contains("MS/MS Viewer")
                 && linked.contains("https://example.org/msms")
-                && linked.contains("Interactive spectrum inspection"),
+                && linked.contains("Interactive spectrum inspection")
+                && linked.contains("text-decoration: underline"),
             "missing linked card contents in {linked}"
         );
 
@@ -146,5 +170,32 @@ mod tests {
             !plain.contains("cursor: pointer"),
             "non-linked card added link cursor"
         );
+    }
+
+    #[test]
+    fn card_rejects_unsafe_href_schemes() {
+        for bad in [
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            "   javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+        ] {
+            let mut dom = VirtualDom::new_with_props(
+                Card,
+                CardProps {
+                    title: "Unsafe".to_string(),
+                    children: None,
+                    href: Some(bad.to_string()),
+                    heading_level: 3,
+                    theme: Theme::Light,
+                },
+            );
+            let out = format!("{:?}", dom.rebuild_to_vec());
+            assert!(
+                !out.contains(bad) && !out.contains("cursor: pointer"),
+                "unsafe href {bad:?} leaked into Card output: {out}"
+            );
+        }
     }
 }

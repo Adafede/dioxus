@@ -34,12 +34,12 @@ pub struct NoticeBarProps {
     /// Visual tone/style of the notice bar.
     #[props(default = NoticeTone::Neutral)]
     pub tone: NoticeTone,
-    /// ARIA role attribute for accessibility.
-    #[props(default = "status")]
-    pub role: &'static str,
-    /// ARIA live region setting.
-    #[props(default = "polite")]
-    pub aria_live: &'static str,
+    /// ARIA role attribute (`"alert"` when `tone` is `Danger`, otherwise `"status"`, unless overridden).
+    #[props(default)]
+    pub role: Option<&'static str>,
+    /// ARIA live region setting (`"assertive"` when `tone` is `Danger`, otherwise `"polite"`, unless overridden).
+    #[props(default)]
+    pub aria_live: Option<&'static str>,
     /// Light/dark color theme.
     #[props(default)]
     pub theme: Theme,
@@ -88,6 +88,13 @@ pub fn NoticeBar(props: NoticeBarProps) -> Element {
         .font_size(Typography::UI)
         .build();
 
+    let (default_role, default_aria_live) = match props.tone {
+        NoticeTone::Danger => ("alert", "assertive"),
+        _ => ("status", "polite"),
+    };
+    let role = props.role.unwrap_or(default_role);
+    let aria_live = props.aria_live.unwrap_or(default_aria_live);
+
     let label_style = StyleBuilder::with_capacity(240)
         .display("inline-flex")
         .align_items("center")
@@ -103,7 +110,6 @@ pub fn NoticeBar(props: NoticeBarProps) -> Element {
         .property("letter-spacing", "0.08em")
         .property("text-transform", "uppercase")
         .property("flex-shrink", "0")
-        .property("white-space", "nowrap")
         .build();
 
     let body_style = StyleBuilder::flex_row_wrap(140, Spacing::SM)
@@ -118,8 +124,8 @@ pub fn NoticeBar(props: NoticeBarProps) -> Element {
 
     rsx! {
         div {
-            role: props.role,
-            aria_live: props.aria_live,
+            role: role,
+            aria_live: aria_live,
             class: "notice-bar",
             style: outer_style,
             span { style: label_style, "{props.label}" }
@@ -146,8 +152,6 @@ mod tests {
             NoticeBar {
                 label: "Failed".to_string(),
                 tone: NoticeTone::Danger,
-                role: "alert",
-                aria_live: "assertive",
                 trailing: Some(rsx! { span { "{retry}" } }),
                 "{body}"
             }
@@ -171,13 +175,16 @@ mod tests {
                 && danger.contains("Retry")
                 && danger.contains("Invalid SMILES line 4")
                 && danger.contains("alert")
+                && danger.contains("assertive")
                 && danger.contains(ColorScheme::LIGHT.red),
             "danger notice mismatch: {danger}"
         );
 
         let all_dark = render_debug(render_all_dark_tones);
         assert!(
-            all_dark.contains(ColorScheme::DARK.blue)
+            all_dark.contains("status")
+                && all_dark.contains("polite")
+                && all_dark.contains(ColorScheme::DARK.blue)
                 && all_dark.contains(ColorScheme::DARK.green)
                 && all_dark.contains(ColorScheme::DARK.yellow),
             "dark tones mismatch: {all_dark}"

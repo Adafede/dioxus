@@ -10,12 +10,6 @@
 //! no-op in browsers without a `WebMCP` context, so it is safe to inject
 //! unconditionally via [`DocumentHead`](crate::document::DocumentHead).
 
-#![expect(
-    clippy::empty_enums,
-    reason = "Dioxus Props derive macro generates an empty helper enum"
-)]
-
-use dioxus::prelude::*;
 use std::fmt::Write;
 
 /// An [EDAM ontology](https://edamontology.org/) term (`topic_*`,
@@ -48,7 +42,7 @@ pub struct EdamAnnotations {
 
 /// Metadata an app exposes as its read-only `WebMCP` `capabilities` tool
 /// and `BioSchemas` / Schema.org `SoftwareApplication` JSON-LD.
-#[derive(Clone, Copy, Debug, Eq, Props, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WebMcpConfig {
     /// Stable kebab-case identifier used to derive the tool name
     /// (`"<app_id>_capabilities"`).
@@ -62,7 +56,6 @@ pub struct WebMcpConfig {
     /// Human-readable output surface names (e.g. `"cx_smiles"`).
     pub outputs: &'static [&'static str],
     /// EDAM ontology terms describing topics, operations, data, and formats.
-    #[props(default)]
     pub edam: EdamAnnotations,
 }
 
@@ -151,7 +144,7 @@ fn write_edam_term_prop(out: &mut String, key: &str, terms: &[EdamTerm], quote_k
 pub(crate) fn capabilities_script(cfg: WebMcpConfig) -> String {
     let mut out = String::with_capacity(1024);
     out.push_str(
-        "(function() {\n  const mc = document.modelContext || (navigator && navigator.modelContext);\n  if (!mc || typeof mc.registerTool !== \"function\") return;\n  mc.registerTool({\n    name: \"",
+        "(function() {\n  const mc = document.modelContext || (navigator && navigator.modelContext);\n  if (!mc || typeof mc.registerTool !== \"function\") return;\n  try {\n    Promise.resolve(mc.registerTool({\n      name: \"",
     );
     write_json_escaped_body(&mut out, cfg.app_id);
     out.push_str("_capabilities\",\n    title: ");
@@ -180,7 +173,9 @@ pub(crate) fn capabilities_script(cfg: WebMcpConfig) -> String {
     write_edam_term_prop(&mut out, "data", cfg.edam.output_data, false);
     out.push_str(", ");
     write_edam_term_prop(&mut out, "formats", cfg.edam.output_formats, false);
-    out.push_str(" } } }),\n    annotations: { readOnlyHint: true }\n  }).catch(() => {});\n})();");
+    out.push_str(
+        " } } }),\n      annotations: { readOnlyHint: true }\n    })).catch(() => {});\n  } catch (_) {}\n})();",
+    );
     out
 }
 
@@ -189,7 +184,9 @@ pub(crate) fn capabilities_script(cfg: WebMcpConfig) -> String {
 #[must_use]
 pub(crate) fn bioschemas_json_ld(cfg: WebMcpConfig) -> String {
     let mut out = String::with_capacity(1024);
-    out.push_str(r#"{"@context":"https://schema.org","@type":"SoftwareApplication","identifier":"#);
+    out.push_str(
+        r#"{"@context":["https://schema.org",{"edam":"http://edamontology.org/"}],"@type":"SoftwareApplication","identifier":"#,
+    );
     write_json_string(&mut out, cfg.app_id);
     out.push_str(r#","name":"#);
     write_json_string(&mut out, cfg.title);

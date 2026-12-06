@@ -125,7 +125,10 @@ fn SegmentedButton(props: SegmentedButtonProps) -> Element {
     rsx! {
         button {
             r#type: "button",
-            aria_pressed: if props.active { "true" } else { "false" },
+            aria_pressed: props
+                .active_aria_current
+                .is_none()
+                .then_some(if props.active { "true" } else { "false" }),
             aria_current: props.active.then_some(props.active_aria_current).flatten(),
             style: button_style,
             onclick: move |_| on_select.call(value.to_string()),

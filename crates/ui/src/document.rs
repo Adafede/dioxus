@@ -14,9 +14,11 @@ use crate::webmcp::{WebMcpConfig, bioschemas_json_ld, capabilities_script, json_
 use dioxus::document::{Document, document};
 use dioxus::prelude::*;
 
-fn sync_document_lang(lang: &str) {
-    let escaped = json_string(lang);
-    document().eval(format!("document.documentElement.lang = {escaped};"));
+fn sync_document_lang(doc: &dyn Document, lang: &str) {
+    if !lang.is_empty() {
+        let escaped = json_string(lang);
+        doc.eval(format!("document.documentElement.lang = {escaped};"));
+    }
 }
 
 /// External `<script>` entry loaded by [`DocumentHead`].
@@ -88,9 +90,19 @@ pub struct DocumentHeadProps {
 /// Unified document `<head>` manager.
 ///
 /// Injects title, language, metadata, external/inline scripts, shared CSS rules,
-/// and optional `WebMCP` / JSON-LD descriptors once after the first render.
+/// and optional `WebMCP` / JSON-LD descriptors once on component mount (`use_hook`).
+/// Subsequent prop updates after mount are ignored.
 #[component]
 pub fn DocumentHead(props: DocumentHeadProps) -> Element {
+    use_hook(move || {
+        let doc = document();
+        apply_document_head(&*doc, props);
+    });
+
+    VNode::empty()
+}
+
+fn apply_document_head(doc: &dyn Document, props: DocumentHeadProps) {
     let DocumentHeadProps {
         title,
         lang,
@@ -106,27 +118,22 @@ pub fn DocumentHead(props: DocumentHeadProps) -> Element {
     } = props;
     let lang = lang.trim().to_string();
 
-    use_hook(move || {
-        let doc = document();
-        doc.set_title(title.clone());
-        sync_document_lang(&lang);
-        inject_meta_tags(
-            &*doc,
-            MetaTags {
-                title,
-                description,
-                og_type,
-                og_url,
-                og_site_name,
-                canonical,
-            },
-        );
-        inject_theme_meta(&*doc, theme_colors);
-        inject_scripts(&*doc, scripts, inline_script);
-        inject_structured_data(&*doc, webmcp);
-    });
-
-    VNode::empty()
+    doc.set_title(title.clone());
+    sync_document_lang(doc, &lang);
+    inject_meta_tags(
+        doc,
+        MetaTags {
+            title,
+            description,
+            og_type,
+            og_url,
+            og_site_name,
+            canonical,
+        },
+    );
+    inject_theme_meta(doc, theme_colors);
+    inject_scripts(doc, scripts, inline_script);
+    inject_structured_data(doc, webmcp);
 }
 
 struct MetaTags {
@@ -213,7 +220,7 @@ fn inject_scripts(doc: &dyn Document, scripts: Vec<ExternalScript>, inline_scrip
         doc.create_head_element("script", &script_attributes(script), None);
     }
     if let Some(js) = inline_script {
-        doc.create_head_element("script", &[], Some(format!("(function(){{{js}}})();")));
+        doc.create_head_element("script", &[], Some(format!("(function(){{\n{js}\n}})();")));
     }
 }
 
@@ -232,53 +239,173 @@ fn inject_structured_data(doc: &dyn Document, webmcp: Option<WebMcpConfig>) {
 mod tests {
     use super::*;
     use crate::webmcp::{EdamAnnotations, EdamTerm, WebMcpConfig};
+    use std::cell::RefCell;
+
+    struct RecordedHeadElement {
+        tag: String,
+        attrs: Vec<(String, String)>,
+        contents: Option<String>,
+    }
+
+    #[derive(Default)]
+    struct RecordingDocument {
+        titles: RefCell<Vec<String>>,
+        evals: RefCell<Vec<String>>,
+        head_elements: RefCell<Vec<RecordedHeadElement>>,
+    }
+
+    impl Document for RecordingDocument {
+        fn eval(&self, js: String) -> dioxus::document::Eval {
+            self.evals.borrow_mut().push(js);
+            dioxus::document::NoOpDocument.eval(String::new())
+        }
+
+        fn set_title(&self, title: String) {
+            self.titles.borrow_mut().push(title);
+        }
+
+        fn create_head_element(
+            &self,
+            name: &str,
+            attributes: &[(&str, String)],
+            contents: Option<String>,
+        ) {
+            self.head_elements.borrow_mut().push(RecordedHeadElement {
+                tag: name.to_string(),
+                attrs: attributes
+                    .iter()
+                    .map(|(k, v)| ((*k).to_string(), v.clone()))
+                    .collect(),
+                contents,
+            });
+        }
+    }
+
+    fn full_head_props() -> DocumentHeadProps {
+        DocumentHeadProps {
+            title: "Unit App".to_string(),
+            lang: "en".to_string(),
+            description: Some("Screen SMILES".to_string()),
+            og_type: Some("website".to_string()),
+            og_url: Some("https://example.org/app".to_string()),
+            og_site_name: Some("Suite".to_string()),
+            canonical: Some("https://example.org/app".to_string()),
+            theme_colors: Some(("#ffffff", "#000000")),
+            scripts: vec![ExternalScript::new("https://example.org/lib.js")],
+            inline_script: Some("const x = 1; // trailing comment".to_string()),
+            webmcp: Some(WebMcpConfig {
+                app_id: "unit_app",
+                title: "Unit App",
+                description: "desc",
+                inputs: &["csv"],
+                outputs: &["report"],
+                edam: EdamAnnotations {
+                    topics: &[EdamTerm {
+                        id: "topic_2258",
+                        label: "Cheminformatics",
+                    }],
+                    operations: &[EdamTerm {
+                        id: "operation_3432",
+                        label: "Clustering",
+                    }],
+                    input_data: &[],
+                    input_formats: &[],
+                    output_data: &[],
+                    output_formats: &[],
+                },
+            }),
+        }
+    }
 
     fn render_full_head() -> Element {
+        let props = full_head_props();
         rsx! {
             DocumentHead {
-                title: "Unit App".to_string(),
-                lang: "en".to_string(),
-                description: Some("Screen SMILES".to_string()),
-                og_type: Some("website".to_string()),
-                og_url: Some("https://example.org/app".to_string()),
-                og_site_name: Some("Suite".to_string()),
-                canonical: Some("https://example.org/app".to_string()),
-                theme_colors: Some(("#ffffff", "#000000")),
-                scripts: vec![ExternalScript::new("https://example.org/lib.js")],
-                inline_script: Some("const x = 1;".to_string()),
-                webmcp: Some(WebMcpConfig {
-                    app_id: "unit_app",
-                    title: "Unit App",
-                    description: "desc",
-                    inputs: &["csv"],
-                    outputs: &["report"],
-                    edam: EdamAnnotations {
-                        topics: &[EdamTerm {
-                            id: "topic_2258",
-                            label: "Cheminformatics",
-                        }],
-                        operations: &[EdamTerm {
-                            id: "operation_3432",
-                            label: "Clustering",
-                        }],
-                        input_data: &[],
-                        input_formats: &[],
-                        output_data: &[],
-                        output_formats: &[],
-                    },
-                }),
+                title: props.title,
+                lang: props.lang,
+                description: props.description,
+                og_type: props.og_type,
+                og_url: props.og_url,
+                og_site_name: props.og_site_name,
+                canonical: props.canonical,
+                theme_colors: props.theme_colors,
+                scripts: props.scripts,
+                inline_script: props.inline_script,
+                webmcp: props.webmcp,
             }
         }
     }
 
     #[test]
-    fn document_head_builds_empty_body_and_runs_head_hook() {
+    fn document_head_builds_empty_body_and_injects_all_head_elements() {
         let mut dom = VirtualDom::new(render_full_head);
         let edits = format!("{:?}", dom.rebuild_to_vec());
         assert!(
-            edits.contains("CreatePlaceholder") || !edits.is_empty(),
-            "DocumentHead rebuild should succeed: {edits}"
+            edits.contains("CreatePlaceholder"),
+            "DocumentHead must render an empty body placeholder: {edits}"
         );
+
+        let doc = RecordingDocument::default();
+        apply_document_head(&doc, full_head_props());
+        assert_eq!(doc.titles.borrow().as_slice(), ["Unit App"]);
+        assert_eq!(
+            doc.evals.borrow().as_slice(),
+            [r#"document.documentElement.lang = "en";"#]
+        );
+
+        let elements = doc.head_elements.borrow();
+        let has_meta = |attr: &str, key: &str, content: &str| {
+            elements.iter().any(|el| {
+                el.tag == "meta"
+                    && el.attrs.iter().any(|(k, v)| k == attr && v == key)
+                    && el.attrs.iter().any(|(k, v)| k == "content" && v == content)
+            })
+        };
+        assert!(has_meta("name", "description", "Screen SMILES"));
+        assert!(has_meta("property", "og:title", "Unit App"));
+        assert!(has_meta("name", "color-scheme", "light dark"));
+        assert!(elements.iter().any(|el| {
+            el.tag == "link" && el.attrs.iter().any(|(k, v)| k == "rel" && v == "canonical")
+        }));
+        assert!(elements.iter().any(|el| {
+            el.tag == "script"
+                && el.contents.as_deref().is_some_and(|js| {
+                    js.starts_with("(function(){\n") && js.ends_with("// trailing comment\n})();")
+                })
+        }));
+        assert!(elements.iter().any(|el| {
+            el.tag == "script"
+                && el
+                    .attrs
+                    .iter()
+                    .any(|(k, v)| k == "type" && v == "application/ld+json")
+                && el
+                    .contents
+                    .as_deref()
+                    .is_some_and(|s| s.contains("unit_app"))
+        }));
+    }
+
+    #[test]
+    fn blank_lang_skips_lang_eval_and_single_theme_sets_light_only_scheme() {
+        let doc = RecordingDocument::default();
+        let mut props = full_head_props();
+        props.lang = "   ".to_string();
+        props.theme_colors = Some(("#ffffff", "#ffffff"));
+        apply_document_head(&doc, props);
+
+        assert!(
+            doc.evals.borrow().is_empty(),
+            "blank lang should not overwrite documentElement.lang"
+        );
+        assert!(doc.head_elements.borrow().iter().any(|el| {
+            el.tag == "meta"
+                && el
+                    .attrs
+                    .iter()
+                    .any(|(k, v)| k == "name" && v == "color-scheme")
+                && el.attrs.iter().any(|(k, v)| k == "content" && v == "light")
+        }));
     }
 
     #[test]

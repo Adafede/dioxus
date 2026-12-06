@@ -12,16 +12,11 @@ use crate::theme::{ColorScheme, Radius, Spacing, StyleBuilder, Theme, Typography
 use dioxus::events::{DragData, FormData};
 use dioxus::prelude::*;
 
-fn status_color(message: &str, is_error: bool, colors: ColorScheme) -> &'static str {
-    if is_error
-        || message.contains("Error")
-        || message.contains("error")
-        || message.contains("Unexpected")
-    {
-        colors.red
-    } else {
-        colors.text
-    }
+fn status_color(message: &str, is_error: Option<bool>, colors: ColorScheme) -> &'static str {
+    let errored = is_error.unwrap_or_else(|| {
+        message.contains("Error") || message.contains("error") || message.contains("Unexpected")
+    });
+    if errored { colors.red } else { colors.text }
 }
 
 /// Properties for the [`UploadZone`] component.
@@ -47,9 +42,9 @@ pub struct UploadZoneProps {
     pub hint: &'static str,
     /// Leading glyph / badge.
     pub icon: &'static str,
-    /// Explicit error flag overriding substring detection on `status`.
+    /// Explicit error flag (`Some(true)` forces error styling; `Some(false)` forces normal styling; `None` falls back to status text heuristics).
     #[props(default)]
-    pub is_error: bool,
+    pub is_error: Option<bool>,
     /// Unique DOM ID prefix preventing collisions when multiple zones appear on one page.
     #[props(default = "upload")]
     pub id_prefix: &'static str,
@@ -86,56 +81,63 @@ pub fn UploadZone(props: UploadZoneProps) -> Element {
     let hidden_input_style = build_hidden_input_style(is_busy);
     let activate_drag = move |evt: Event<DragData>| {
         evt.prevent_default();
-        drag_active.set(true);
+        if !is_busy {
+            drag_active.set(true);
+        }
     };
 
     rsx! {
-        label {
-            r#for: "{input_id}",
-            class: "ui-upload-zone",
-            style: zone_style,
-            ondragenter: activate_drag,
-            ondragover: activate_drag,
-            ondragleave: move |evt: Event<DragData>| {
-                evt.prevent_default();
-                drag_active.set(false);
-            },
-            ondrop: move |evt: Event<DragData>| {
-                evt.prevent_default();
-                drag_active.set(false);
-                props.on_drop.call(evt);
-            },
-            span {
-                style: StyleBuilder::with_capacity(48).font_size(Typography::BODY).font_weight("600").build(),
-                "{props.icon} {props.label}"
+        div {
+            label {
+                r#for: "{input_id}",
+                class: "ui-upload-zone",
+                style: zone_style,
+                ondragenter: activate_drag,
+                ondragover: activate_drag,
+                ondragleave: move |evt: Event<DragData>| {
+                    evt.prevent_default();
+                    drag_active.set(false);
+                },
+                ondrop: move |evt: Event<DragData>| {
+                    evt.prevent_default();
+                    drag_active.set(false);
+                    if !is_busy {
+                        props.on_drop.call(evt);
+                    }
+                },
+                span {
+                    style: StyleBuilder::with_capacity(48).font_size(Typography::BODY).font_weight("600").build(),
+                    span { aria_hidden: "true", "{props.icon}" }
+                    " {props.label}"
+                }
+                span {
+                    style: StyleBuilder::with_capacity(80).font_size(Typography::LABEL).font_weight("500").color(colors.text3).build(),
+                    "{props.hint}"
+                }
+                input {
+                    id: "{input_id}",
+                    r#type: "file",
+                    accept: props.accept,
+                    disabled: is_busy,
+                    onchange: move |evt: Event<FormData>| props.on_file_change.call(evt),
+                    aria_describedby: "{status_id}",
+                    style: hidden_input_style,
+                }
             }
-            span {
-                style: StyleBuilder::with_capacity(80).font_size(Typography::LABEL).font_weight("500").color(colors.text3).build(),
-                "{props.hint}"
+            if !file_name.is_empty() {
+                p {
+                    style: StyleBuilder::with_capacity(96).property_fmt("margin", format_args!("{} 0 0", Spacing::MD)).color(colors.text2).font_size(Typography::BODY).build(),
+                    "Selected: {file_name}"
+                }
             }
-            input {
-                id: "{input_id}",
-                r#type: "file",
-                accept: props.accept,
-                disabled: is_busy,
-                onchange: move |evt: Event<FormData>| props.on_file_change.call(evt),
-                aria_describedby: "{status_id}",
-                style: hidden_input_style,
-            }
-        }
-        if !file_name.is_empty() {
             p {
-                style: StyleBuilder::with_capacity(96).property_fmt("margin", format_args!("{} 0 0", Spacing::MD)).color(colors.text2).font_size(Typography::BODY).build(),
-                "Selected: {file_name}"
+                id: "{status_id}",
+                role: "status",
+                aria_live: "polite",
+                aria_atomic: "true",
+                style: StyleBuilder::with_capacity(96).property_fmt("margin", format_args!("{} 0 0", Spacing::MD)).font_weight("600").color(tone_color).build(),
+                "{status_text}"
             }
-        }
-        p {
-            id: "{status_id}",
-            role: "status",
-            aria_live: "polite",
-            aria_atomic: "true",
-            style: StyleBuilder::with_capacity(96).property_fmt("margin", format_args!("{} 0 0", Spacing::MD)).font_weight("600").color(tone_color).build(),
-            "{status_text}"
         }
     }
 }
@@ -239,7 +241,10 @@ mod tests {
     #[test]
     fn upload_zone_renders_idle_and_drag_error_states() {
         let idle = render_debug(render_idle_upload_zone);
-        assert!(idle.contains("[MGF] Drop MGF file") && idle.contains(".mgf"));
+        assert!(
+            idle.contains("[MGF]") && idle.contains("Drop MGF file") && idle.contains(".mgf"),
+            "idle upload zone mismatch: {idle}"
+        );
         assert!(!idle.contains("Selected:"));
 
         let active = render_debug(render_active_error_upload_zone);
@@ -251,6 +256,65 @@ mod tests {
                 && active.contains(ColorScheme::LIGHT.red)
                 && active.contains(ColorScheme::LIGHT.blue),
             "active upload zone mismatch: {active}"
+        );
+    }
+
+    fn render_suppressed_error_upload_zone() -> Element {
+        let file_name = use_signal(String::new);
+        let status = use_signal(|| "Median mass error: 0.4 ppm".to_string());
+        let busy = use_signal(|| false);
+        let drag_active = use_signal(|| false);
+        rsx! {
+            UploadZone {
+                file_name,
+                status,
+                busy,
+                drag_active,
+                on_file_change: |_| {},
+                on_drop: |_| {},
+                accept: ".mgf",
+                label: "Drop MGF",
+                hint: "Hint",
+                icon: "[MGF]",
+                is_error: Some(false),
+            }
+        }
+    }
+
+    fn render_forced_error_upload_zone() -> Element {
+        let file_name = use_signal(String::new);
+        let status = use_signal(|| "Ready".to_string());
+        let busy = use_signal(|| false);
+        let drag_active = use_signal(|| false);
+        rsx! {
+            UploadZone {
+                file_name,
+                status,
+                busy,
+                drag_active,
+                on_file_change: |_| {},
+                on_drop: |_| {},
+                accept: ".mgf",
+                label: "Drop MGF",
+                hint: "Hint",
+                icon: "[MGF]",
+                is_error: Some(true),
+            }
+        }
+    }
+
+    #[test]
+    fn upload_zone_respects_explicit_is_error_override() {
+        let benign = render_debug(render_suppressed_error_upload_zone);
+        assert!(
+            !benign.contains(ColorScheme::LIGHT.red) && benign.contains(ColorScheme::LIGHT.text),
+            "is_error: Some(false) must suppress substring error styling: {benign}"
+        );
+
+        let forced = render_debug(render_forced_error_upload_zone);
+        assert!(
+            forced.contains(ColorScheme::LIGHT.red),
+            "is_error: Some(true) must apply error styling even on neutral text: {forced}"
         );
     }
 }

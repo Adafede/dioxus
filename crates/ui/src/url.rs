@@ -18,6 +18,30 @@ pub(crate) fn percent_encode_path(path: &str) -> String {
     out
 }
 
+/// Validates card/link hrefs against dangerous schemes (`javascript:`, `data:`, `vbscript:`).
+///
+/// Permits relative paths, same-document `#fragment` anchors, and `http:`,
+/// `https:`, or `mailto:` URLs; rejects empty values, ASCII control characters,
+/// and protocol-relative `//` URLs.
+pub(crate) fn is_safe_href(href: &str) -> bool {
+    let trimmed = href.trim();
+    if trimmed.is_empty()
+        || trimmed.bytes().any(|b| b.is_ascii_control())
+        || trimmed.starts_with("//")
+    {
+        return false;
+    }
+    let authority_end = trimmed.find(['/', '?', '#']).unwrap_or(trimmed.len());
+    match trimmed[..authority_end].split_once(':') {
+        Some((scheme, _)) => {
+            scheme.eq_ignore_ascii_case("https")
+                || scheme.eq_ignore_ascii_case("http")
+                || scheme.eq_ignore_ascii_case("mailto")
+        }
+        None => true,
+    }
+}
+
 /// Validates a DNS hostname according to RFC 1035/1123 label rules before interpolating into URLs.
 pub(crate) fn is_valid_domain(domain: &str) -> bool {
     !domain.is_empty()
@@ -54,5 +78,23 @@ mod tests {
         assert!(!is_valid_domain("a..b"));
         assert!(!is_valid_domain("foo/bar"));
         assert!(!is_valid_domain("evil.example\" onload=\"alert(1)"));
+    }
+
+    #[test]
+    fn validates_safe_hrefs_and_blocks_executable_schemes() {
+        assert!(is_safe_href("https://example.org/app"));
+        assert!(is_safe_href("HTTP://example.org"));
+        assert!(is_safe_href("mailto:team@example.org"));
+        assert!(is_safe_href("./lipid-selecto-rs/"));
+        assert!(is_safe_href("/dioxus/#apps"));
+        assert!(is_safe_href("#main-content"));
+
+        assert!(!is_safe_href(""));
+        assert!(!is_safe_href("   "));
+        assert!(!is_safe_href("//evil.example/payload"));
+        assert!(!is_safe_href("javascript:alert(1)"));
+        assert!(!is_safe_href("java\tscript:alert(1)"));
+        assert!(!is_safe_href("data:text/html,<script>alert(1)</script>"));
+        assert!(!is_safe_href("vbscript:msgbox(1)"));
     }
 }
