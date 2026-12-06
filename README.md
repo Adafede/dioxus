@@ -97,9 +97,10 @@ To pass arbitrary arguments directly to `dx`:
 
 ## Building for production
 
-Production builds pass `--profile wasm-release` (`panic = "unwind"`,
-`opt-level = "s"`) so third-party SMILES parser panics caught via `catch_unwind`
-recover cleanly instead of aborting in the browser:
+Production builds pass `--profile wasm-release` (`opt-level = "s"`,
+`strip = "debuginfo"` to strip DWARF while keeping `__wasm_bindgen_unstable`).
+Pre-parse byte-length and atom-count bounds in `chem-depict` guard third-party
+SMILES parsing on `wasm32-unknown-unknown`:
 
 ```bash
 ./mk web-build APP=cxsmiles-yoga      # one app (optional BASE_PATH=/subpath)
@@ -197,6 +198,7 @@ Workflows under `.github/workflows/` run through `./mk`:
 - Release process:
   [`.github/RELEASE_CHECKLIST.md`](./.github/RELEASE_CHECKLIST.md)
 - Architecture: [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
-- Technical debt & ratchets: [`docs/DEBT.md`](./docs/DEBT.md)
+- Decisions (ADRs): [`docs/decisions/`](./docs/decisions/0001-standalone-evoliposuction-and-external-contracts.md)
+- Open scientific questions: [`QUESTIONS.md`](./QUESTIONS.md)
 - Change history: [`CHANGELOG.md`](./CHANGELOG.md)
 - License: GNU AGPL v3.0 (`AGPL-3.0-only`)

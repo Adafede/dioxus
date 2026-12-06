@@ -78,7 +78,7 @@ glue exclusions and `mk.local` sets `MUTANTS_PACKAGES` (`json-count-core`,
 `crates/workspace-gates/tests/gate_consistency/` checks structural invariants across the
 repository (`apps`, `.gitignore` data exclusions, `mk`, `mutants` scope,
 `make/*.toml`, workflows, documentation surface separation, resolved relative
-links, and `docs/DEBT.md` ratchets).
+links, and ratchet floors).
 
 ## Required status checks
 
@@ -126,7 +126,7 @@ tested independently.
 
 `cargo deny check` verifies license compatibility (`AGPL-3.0-only` workspace)
 and duplicate bans (`deny.toml`). Any temporary `[bans] skip` entry must be
-recorded in [`../docs/DEBT.md`](../docs/DEBT.md).
+recorded in `deny.toml` and [`../docs/decisions/0003-workspace-lint-and-dependency-exceptions.md`](../docs/decisions/0003-workspace-lint-and-dependency-exceptions.md).
 
 ## Commit standards
 
@@ -153,5 +153,4 @@ None of the following is configured yet:
 - [ ] Standalone `smarts-evoliposuction` `--locked` tests/clippy run if touched
 - [ ] Any `//!` / `README.tpl` changes regenerated with
   `./mk local:readme-write`
-- [ ] Any new dependency passes `cargo deny check` and is documented in
-  `docs/DEBT.md` if skipped
+- [ ] Any new dependency passes `cargo deny check` and documents any `[bans] skip` rationale in `deny.toml` and `docs/decisions/`

@@ -11,6 +11,7 @@ use super::{Result, collect_dir, read, repo_root};
 const STALE_REMOVED_FILES: &[&str] = &[
     "AUDIT.md",
     "DEBT.md",
+    "docs/DEBT.md",
     "PROGRESS.md",
     "PROJECT_METADATA.json",
     "apps/lipid-selecto-rs/assets/lipid_rules.yaml",
@@ -39,13 +40,13 @@ fn human_doc_files(include_templates: bool) -> Result<Vec<(String, PathBuf)>> {
     let root = repo_root();
     let mut files = BTreeMap::new();
 
-    for rel in ["README.md", "CHANGELOG.md", ".vscode/README.md"] {
+    for rel in ["README.md", "CHANGELOG.md", "QUESTIONS.md", ".vscode/README.md"] {
         let path = root.join(rel);
         assert!(path.is_file(), "expected human doc {rel} is missing");
         files.insert(rel.to_owned(), path);
     }
 
-    collect_dir(&root, &root.join("docs"), false, &["md"], &mut files)?;
+    collect_dir(&root, &root.join("docs"), true, &["md"], &mut files)?;
     collect_dir(&root, &root.join(".github"), false, &["md"], &mut files)?;
     if include_templates {
         collect_dir(
@@ -145,7 +146,7 @@ fn count_workspace_lint_allows(cargo_toml: &str) -> usize {
             in_workspace_lints = line.starts_with("[workspace.lints.");
             continue;
         }
-        if in_workspace_lints && line.contains("= \"allow\"") {
+        if in_workspace_lints && (line.contains("= \"allow\"") || line.contains("level = \"allow\"")) {
             count += 1;
         }
     }
@@ -295,30 +296,27 @@ fn relative_markdown_links_resolve_on_disk() -> Result<()> {
 }
 
 #[test]
-fn debt_ledger_matches_ratchet_config() -> Result<()> {
+fn ratchet_config_and_allow_count_are_consistent() -> Result<()> {
     let mk_local = read("mk.local")?;
-    let coverage_floor = mk_local
+    let coverage_floor: u32 = mk_local
         .lines()
         .find_map(|line| {
             line.trim()
                 .strip_prefix("COVERAGE_FAIL_UNDER_LINES=\"")
                 .and_then(|rest| rest.strip_suffix('"'))
         })
-        .ok_or("COVERAGE_FAIL_UNDER_LINES not found in mk.local")?;
-
-    let debt_md = read("docs/DEBT.md")?;
-    let expected_cov = format!("`COVERAGE_FAIL_UNDER_LINES=\"{coverage_floor}\"`");
+        .ok_or("COVERAGE_FAIL_UNDER_LINES not found in mk.local")?
+        .parse()?;
     assert!(
-        debt_md.contains(&expected_cov),
-        "docs/DEBT.md does not match mk.local (`{expected_cov}` missing)"
+        coverage_floor >= 82,
+        "COVERAGE_FAIL_UNDER_LINES regressed below 82: {coverage_floor}"
     );
 
     let cargo_toml = read("Cargo.toml")?;
     let allow_count = count_workspace_lint_allows(&cargo_toml);
-    let expected_allow = format!("- `Cargo.toml` lint `allow` count: `{allow_count}`");
     assert!(
-        debt_md.contains(&expected_allow),
-        "docs/DEBT.md allow count out of date (expected `{expected_allow}`)"
+        allow_count <= 3,
+        "Cargo.toml [workspace.lints.*] allow count exceeded 3 (found {allow_count})"
     );
     Ok(())
 }

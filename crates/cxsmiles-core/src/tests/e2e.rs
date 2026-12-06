@@ -141,7 +141,7 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     assert_eq!(pair_r.enumerated.len(), 2);
     assert!(pair_r.coverage.is_clean());
 
-    // OQ-7: Alpha-omega capped series (-CF3 PFAS, n=0 TFA start, diacids, diols).
+    // Alpha-omega capped series (-CF3 PFAS, n=0 TFA start, diacids, diols).
     for capped_series in [
         "OC(=O)C(F)(F)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F",
         "OC(=O)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)(F)F",

@@ -335,12 +335,9 @@ debug = 1
 # survives it.
 # `./mk web-size` re-measures the shipped bundles on demand.
 #
-# `panic = "abort"` is compatible here and not everywhere: two apps wrap a
-# third-party parse in `catch_unwind` (`lipid-selecto-rs`'s class rule parsing,
-# `mgf-precursor-erro-rs`'s mass arithmetic), and abort turns that recovery into
-# a dead tab. The builds those two ship are `wasm-release` below, which keeps
-# unwinding; this profile is what `cargo build --release` on the host and the
-# generic wasm path use, and neither goes near a `catch_unwind`.
+# `[profile.release]` uses `panic = "abort"` to keep host release binaries small;
+# pre-parse SMILES and atom bounds in `chem-depict` guard untrusted input
+# across both `release` and `wasm-release`.
 [profile.release]
 opt-level = "z"
 # No debuginfo: nothing in a released wasm bundle is ever stepped through in a
@@ -355,11 +352,9 @@ codegen-units = 1
 # What the browser apps are actually built with, by `./mk web-build` and by
 # the Dioxus CLI's `--release`.
 #
-# The difference from `release` is the one line that matters: `panic = "abort"`
-# is dropped. Two of the six apps recover from a panic in a third-party parser
-# with `catch_unwind`, and under `abort` that recovery is a blank tab rather
-# than an error message — which is a behaviour change caused by a profile, and
-# the kind that only shows up in the browser.
+# Note: `wasm32-unknown-unknown` prebuilt `std` compiles with `panic = "abort"`,
+# so pre-parse size/atom bounds in `chem-depict` and `cxsmiles-core` protect
+# browser tabs against third-party parser panics rather than runtime unwinding.
 [profile.wasm-release]
 inherits = "release"
 # See the measurement above for why this is "s" and not "z".
@@ -393,4 +388,3 @@ opt-level = "s"
 # So "symbols" was buying nothing that "debuginfo" does not buy, and costing the
 # ability to build at all.
 strip = "debuginfo"
-panic = "unwind"

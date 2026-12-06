@@ -8,14 +8,10 @@
 # Each app has its own `Dioxus.toml`, so `dx` needs a package rather than a
 # directory when it runs from the workspace root.
 #
-# The production builds pass `--profile wasm-release`, not `--release`. The
-# difference is `panic`: `release` aborts on a panic, and two of the six apps
-# recover from a panic in a third-party SMILES parser with `catch_unwind`, so
-# under `--release` a malformed structure would take the whole tab down instead
-# of falling back to the formula classifier. That is a behaviour change made by a
-# profile flag, which is the worst place to find one. `wasm-release` is otherwise
-# the same profile, with `opt-level = "s"` rather than `"z"` — see the
-# measurement in the root `Cargo.toml`.
+# Production builds pass `--profile wasm-release` (`opt-level = "s"` rather than
+# `"z"` — see the measurement in the root `Cargo.toml`, and `strip = "debuginfo"`
+# to preserve `__wasm_bindgen_unstable` on LLVM 23+). On `wasm32-unknown-unknown`,
+# pre-parse SMILES and atom bounds in `chem-depict` guard third-party parsers.
 
 [tasks."web-dev"]
 cwd = "${REPO_ROOT}"
