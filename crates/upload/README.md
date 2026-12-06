@@ -4,12 +4,7 @@
 license](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
 [![CI](https://github.com/Adafede/dioxus/actions/workflows/ci.yml/badge.svg)](https://github.com/Adafede/dioxus/actions/workflows/ci.yml)
 
-> **Note:** Portable streaming primitives (`BlobCursor`, `BlobLines`,
-> `ChunkSource`, `SliceSource`, `StreamError`) live directly in
-> [`stream-io`](../stream-io/README.md). This crate provides browser
-> `BlobSource`, Dioxus `FileData` extraction, and DOM download helpers.
-
-## upload --- browser file I/O, extraction, and download adapters
+Browser file I/O, extraction, and download adapters.
 
 Browser-facing adapter over [`stream_io`] providing:
 
@@ -19,6 +14,9 @@ Browser-facing adapter over [`stream_io`] providing:
   over `&[FileData]`.
 - [`download_text`] / [`download_svg`] --- browser download helpers returning
   [`UploadError`].
+
+Streaming primitives (`BlobCursor`, `BlobLines`, `ChunkSource`, `SliceSource`,
+`StreamError`) live directly in [`stream_io`].
 
 ## License
 

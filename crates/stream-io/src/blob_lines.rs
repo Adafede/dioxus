@@ -13,6 +13,8 @@ use crate::progress::{PROGRESS_BYTE_INTERVAL, PROGRESS_TIME_INTERVAL_MS, Progres
 pub(crate) const DEFAULT_MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
 
 /// A line-oriented, chunked reader yielding lines without trailing `\n` or `\r\n`.
+///
+/// Invalid UTF-8 byte sequences are decoded lossily via [`String::from_utf8_lossy`].
 #[derive(Debug)]
 pub struct BlobLines<F, S: ChunkSource> {
     inner: ChunkBuffer<S>,
@@ -56,9 +58,8 @@ where
     }
 
     /// Overrides the maximum allowed line length in bytes, clamped to at least 1 byte.
-    #[cfg(test)]
     #[must_use]
-    pub(crate) const fn with_max_line_bytes(mut self, bytes: usize) -> Self {
+    pub const fn with_max_line_bytes(mut self, bytes: usize) -> Self {
         self.max_line_bytes = if bytes == 0 { 1 } else { bytes };
         self
     }
@@ -144,9 +145,19 @@ where
     async fn load_next_chunk(&mut self) -> Result<(), StreamError> {
         self.inner.compact_all();
         self.scan_offset = self.inner.buf.len();
+        let read_cap = self
+            .max_line_bytes
+            .saturating_add(2)
+            .saturating_sub(self.inner.buf.len());
+        if read_cap == 0 {
+            return Err(StreamError::LineTooLong {
+                max_bytes: self.max_line_bytes,
+            });
+        }
+        let read_size = self.chunk_size.min(read_cap);
         if self
             .inner
-            .pull_chunk(self.chunk_size, self.total_bytes)
+            .pull_chunk(read_size, self.total_bytes)
             .await?
             .is_some()
         {

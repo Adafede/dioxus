@@ -81,12 +81,16 @@ where
             .await?
             .is_none()
         {
-            return Ok(!self.inner.buf.is_empty());
+            if self.inner.buf.is_empty() {
+                self.progress
+                    .force_report(self.total_bytes, self.total_bytes);
+                return Ok(false);
+            }
+            return Ok(true);
         }
 
-        let processed = self.processed();
         self.inner
-            .report_and_yield(&mut self.progress, processed, self.total_bytes)
+            .report_and_yield(&mut self.progress, self.inner.source_read, self.total_bytes)
             .await;
 
         Ok(true)
@@ -385,6 +389,41 @@ mod tests {
             assert!(
                 !cursor.ensure_any().await?,
                 "ensure_any at EOF must return false"
+            );
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn fill_reports_progress_on_first_chunk_and_total_at_eof() -> Result<(), StreamError> {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        block_on(async {
+            let chunk = 4 * 1024 * 1024;
+            let total = 4 * 1024 * 1024 + 512;
+            let data = vec![b'a'; total];
+            let events = Rc::new(RefCell::new(Vec::new()));
+            let sink = Rc::clone(&events);
+            let mut cursor = BlobCursor::new(SliceSource::new(&data), move |p, t| {
+                sink.borrow_mut().push((p, t));
+            })
+            .with_chunk_size(chunk);
+
+            assert!(cursor.fill().await?, "first chunk available");
+            assert_eq!(
+                events.borrow().first().copied(),
+                Some((chunk as u64, total as u64)),
+                "first fill must report bytes read from source, not buffered pos=0"
+            );
+            cursor.advance(chunk);
+            assert!(cursor.fill().await?, "tail chunk available");
+            cursor.advance(512);
+            assert!(!cursor.fill().await?, "EOF fill returns false");
+            assert_eq!(
+                events.borrow().last().copied(),
+                Some((total as u64, total as u64)),
+                "EOF fill must flush final (total, total) progress report"
             );
             Ok(())
         })

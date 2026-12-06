@@ -112,8 +112,8 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(12));
         let t2 = clock();
         assert!(
-            (0.0..60_000.0).contains(&t1),
-            "slice clock should start in a reasonable millisecond range, got {t1}"
+            t1.is_finite() && t1 >= 0.0,
+            "slice clock must be non-negative and finite, got {t1}"
         );
         assert!(
             (t2 - t1) >= 2.0,

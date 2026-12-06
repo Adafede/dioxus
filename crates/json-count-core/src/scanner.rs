@@ -12,25 +12,17 @@ use crate::error::JsonCountError;
 use crate::model::ColumnResult;
 use crate::strings::{read_json_key_into, skip_string_nonempty};
 
-/// Counts non-null leaf values inside any JSON value starting at `cursor`.
+/// Counts non-empty leaf values inside any JSON value starting at `cursor`.
 ///
 /// # Errors
 ///
 /// Returns [`JsonCountError`] on malformed RFC 8259 JSON, invalid escapes/UTF-8, or stream failures.
-#[cfg(test)]
-pub(crate) async fn count_value<F: FnMut(u64, u64), S: ChunkSource>(
-    cursor: &mut BlobCursor<F, S>,
-) -> Result<u64, JsonCountError> {
-    let mut bufs = ScanBuffers::default();
-    count_value_with_bufs(cursor, &mut bufs).await
-}
-
-async fn count_value_with_bufs<F: FnMut(u64, u64), S: ChunkSource>(
+pub(crate) async fn count_value_with_bufs<F: FnMut(u64, u64), S: ChunkSource>(
     cursor: &mut BlobCursor<F, S>,
     bufs: &mut ScanBuffers,
 ) -> Result<u64, JsonCountError> {
     if !cursor.ensure_any().await? {
-        return Ok(0);
+        return Err(JsonCountError::UnexpectedEof("expected JSON value"));
     }
     let first = cursor
         .current_byte()
@@ -93,10 +85,11 @@ async fn expect_comma_or_close<F: FnMut(u64, u64), S: ChunkSource>(
     match cur.next_byte().await? {
         Some(b',') => {
             cur.skip_ws().await?;
-            if cur.peek().await? == Some(spec.close) {
-                return Err(spec.trailing);
+            match cur.peek().await? {
+                None => Err(JsonCountError::UnexpectedEof(spec.eof)),
+                Some(b) if b == spec.close => Err(spec.trailing),
+                Some(_) => Ok(true),
             }
-            Ok(true)
         }
         Some(b) if b == spec.close => Ok(false),
         Some(_) => Err(spec.expected),
@@ -124,8 +117,14 @@ async fn scan_object<F: FnMut(u64, u64), S: ChunkSource>(
         cur.skip_ws().await?;
         read_json_key_into(cur, &mut bufs.raw_key, &mut bufs.key).await?;
         cur.skip_ws().await?;
-        if cur.next_byte().await? != Some(b':') {
-            return Err(JsonCountError::ExpectedColon);
+        match cur.next_byte().await? {
+            Some(b':') => {}
+            Some(_) => return Err(JsonCountError::ExpectedColon),
+            None => {
+                return Err(JsonCountError::UnexpectedEof(
+                    "expected ':' after object key",
+                ));
+            }
         }
         cur.skip_ws().await?;
         let raw_count = count_value_with_bufs(cur, bufs).await?;
@@ -160,8 +159,10 @@ async fn scan_row_array<F: FnMut(u64, u64), S: ChunkSource>(
     }
     loop {
         cur.skip_ws().await?;
-        if cur.next_byte().await? != Some(b'{') {
-            return Err(JsonCountError::ExpectedTopLevelObject);
+        match cur.next_byte().await? {
+            Some(b'{') => {}
+            Some(_) => return Err(JsonCountError::ExpectedTopLevelObject),
+            None => return Err(JsonCountError::UnexpectedEof("expected '{' in row array")),
         }
         scan_object(cur, fields, index_by_key, bufs, true).await?;
         if !expect_comma_or_close(

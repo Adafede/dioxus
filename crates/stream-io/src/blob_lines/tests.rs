@@ -154,3 +154,59 @@ fn accepts_line_up_to_max_line_bytes_and_rejects_oversized_lines() -> Result<(),
         Ok(())
     })
 }
+
+#[derive(Debug)]
+struct CappedRecordingSource<'a> {
+    bytes: &'a [u8],
+    max_requested_end: std::cell::Cell<u64>,
+}
+
+impl crate::ChunkSource for CappedRecordingSource<'_> {
+    fn total_bytes(&self) -> u64 {
+        self.bytes.len() as u64
+    }
+
+    fn read_chunk(
+        &self,
+        start: u64,
+        end: u64,
+    ) -> impl std::future::Future<Output = Result<Vec<u8>, StreamError>> {
+        self.max_requested_end
+            .set(self.max_requested_end.get().max(end));
+        let s = usize::try_from(start).unwrap_or(usize::MAX);
+        let e = usize::try_from(end)
+            .unwrap_or(usize::MAX)
+            .min(self.bytes.len());
+        std::future::ready(Ok(self.bytes.get(s..e).unwrap_or_default().to_vec()))
+    }
+
+    async fn yield_now(&self) {}
+
+    fn clock() -> fn() -> f64 {
+        SliceSource::clock()
+    }
+}
+
+#[test]
+fn load_next_chunk_never_over_reads_past_max_line_bytes() -> Result<(), StreamError> {
+    block_on(async {
+        let src = CappedRecordingSource {
+            bytes: b"12345678901234567890\n",
+            max_requested_end: std::cell::Cell::new(0),
+        };
+        let mut reader = BlobLines::new(src, |_, _| {})
+            .with_chunk_size(1024)
+            .with_max_line_bytes(4);
+        let err = reader.next_line().await;
+        assert!(
+            matches!(err, Err(StreamError::LineTooLong { max_bytes: 4 })),
+            "expected LineTooLong, got {err:?}"
+        );
+        assert!(
+            reader.inner.source.max_requested_end.get() <= 6,
+            "load_next_chunk must not read past max_line_bytes + 2 (got {})",
+            reader.inner.source.max_requested_end.get()
+        );
+        Ok(())
+    })
+}

@@ -2,7 +2,19 @@
 // SPDX-FileCopyrightText: Contributors to the json-count-rs project
 
 use crate::JsonCountError;
-use crate::unescape::{StringValidator, unescape_json_string, unicode_code_unit};
+use crate::unescape::{StringValidator, unescape_validated_json_string_into, unicode_code_unit};
+
+fn unescape_json_string(raw: &[u8]) -> Result<String, JsonCountError> {
+    let mut validator = StringValidator::default();
+    for &b in raw {
+        if validator.step(b)? {
+            return Err(JsonCountError::ExpectedOpeningQuote);
+        }
+    }
+    let mut out = String::new();
+    unescape_validated_json_string_into(raw, validator.has_backslash(), &mut out)?;
+    Ok(out)
+}
 
 fn unescape(s: &str) -> Result<String, JsonCountError> {
     unescape_json_string(s.as_bytes())

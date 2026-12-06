@@ -127,3 +127,31 @@ fn recovers_after_clock_rollback() {
     );
     assert_eq!(*reports.borrow(), vec![(20, 1000)]);
 }
+
+#[test]
+fn handles_nan_clock_and_non_monotonic_processed_safely() {
+    let reports = Rc::new(RefCell::new(Vec::new()));
+    let clock = || f64::NAN;
+    let mut throttler = {
+        let reports = Rc::clone(&reports);
+        ProgressThrottler::new(
+            move |p, t| reports.borrow_mut().push((p, t)),
+            clock,
+            10,
+            100.0,
+        )
+    };
+    assert!(
+        throttler.maybe_report(10, 100),
+        "byte threshold still fires when clock is NaN"
+    );
+    assert!(
+        !throttler.maybe_report(5, 100),
+        "smaller processed count must not trigger spurious backward report"
+    );
+    assert!(
+        throttler.maybe_report(20, 100),
+        "advance from monotonic watermark (10 -> 20) triggers report"
+    );
+    assert_eq!(*reports.borrow(), vec![(10, 100), (20, 100)]);
+}

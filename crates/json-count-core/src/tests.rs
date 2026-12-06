@@ -5,7 +5,9 @@ use futures_executor::block_on;
 use stream_io::{BlobCursor, SliceSource};
 
 use crate::JsonCountError;
-use crate::scanner::{count_value, scan_columns};
+use crate::container::ScanBuffers;
+use crate::scanner::{count_value_with_bufs, scan_columns};
+use crate::strings::read_json_key_into;
 
 mod boundaries;
 mod escaping;
@@ -19,7 +21,17 @@ pub(super) fn cursor(bytes: &[u8], chunk: usize) -> BlobCursor<fn(u64, u64), Sli
 
 pub(super) fn count_str(input: &str) -> Result<u64, JsonCountError> {
     let mut cur = cursor(input.as_bytes(), 64);
-    block_on(count_value(&mut cur))
+    let mut bufs = ScanBuffers::default();
+    block_on(count_value_with_bufs(&mut cur, &mut bufs))
+}
+
+pub(super) async fn read_json_key<F: FnMut(u64, u64), S: stream_io::ChunkSource>(
+    cur: &mut BlobCursor<F, S>,
+) -> Result<String, JsonCountError> {
+    let mut raw = Vec::new();
+    let mut out = String::new();
+    read_json_key_into(cur, &mut raw, &mut out).await?;
+    Ok(out)
 }
 
 pub(super) fn columns(json: &str, chunk: usize) -> Result<Vec<(String, u64)>, JsonCountError> {

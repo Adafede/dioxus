@@ -62,7 +62,10 @@ impl StringValidator {
             self.utf8_len += 1;
             if self.utf8_len == self.utf8_target {
                 let target = usize::from(self.utf8_target);
-                let slice = self.utf8_buf.get(..target).unwrap_or_default();
+                let slice = self
+                    .utf8_buf
+                    .get(..target)
+                    .ok_or(JsonCountError::InvalidUtf8)?;
                 if std::str::from_utf8(slice).is_err() {
                     return Err(JsonCountError::InvalidUtf8);
                 }
@@ -221,30 +224,4 @@ pub(crate) fn unescape_validated_json_string_into(
         }
     }
     Ok(())
-}
-
-/// Validates and unescapes `raw` JSON string bytes into `out`.
-///
-/// # Errors
-///
-/// Returns [`JsonCountError`] on unescaped control bytes, invalid escape sequences,
-/// or invalid UTF-8.
-#[cfg(test)]
-pub(crate) fn unescape_json_string_into(
-    raw: &[u8],
-    out: &mut String,
-) -> Result<(), JsonCountError> {
-    if !raw.contains(&b'\\') {
-        out.clear();
-        return push_verified_slice(raw, out);
-    }
-    unescape_validated_json_string_into(raw, true, out)
-}
-
-/// Unescapes a raw JSON string body, including `\uXXXX` and UTF-16 surrogate pairs.
-#[cfg(test)]
-pub(crate) fn unescape_json_string(raw: &[u8]) -> Result<String, JsonCountError> {
-    let mut out = String::new();
-    unescape_json_string_into(raw, &mut out)?;
-    Ok(out)
 }

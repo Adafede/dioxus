@@ -9,6 +9,9 @@ use crate::error::JsonCountError;
 use crate::number::{push_scalar_byte, validate_bare_scalar};
 use crate::unescape::StringValidator;
 
+/// Maximum supported container nesting depth inside a JSON value.
+pub(crate) const MAX_NESTING_DEPTH: usize = 1_024;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ContainerFrame {
     ObjectExpectKeyOrEnd,
@@ -119,10 +122,16 @@ fn start_value(
             validator: StringValidator::default(),
         }),
         b'{' => {
+            if stack.len() >= MAX_NESTING_DEPTH {
+                return Err(JsonCountError::MaxDepthExceeded);
+            }
             stack.push(ContainerFrame::ObjectExpectKeyOrEnd);
             Ok(ContainerState::Container)
         }
         b'[' => {
+            if stack.len() >= MAX_NESTING_DEPTH {
+                return Err(JsonCountError::MaxDepthExceeded);
+            }
             stack.push(ContainerFrame::ArrayExpectValueOrEnd);
             Ok(ContainerState::Container)
         }

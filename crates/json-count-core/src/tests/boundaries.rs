@@ -7,9 +7,9 @@ use std::rc::Rc;
 use futures_executor::block_on;
 use stream_io::{BlobCursor, SliceSource};
 
-use super::{columns, cursor};
+use super::{columns, cursor, read_json_key};
 use crate::scanner::scan_columns;
-use crate::strings::{read_json_key, skip_string_nonempty};
+use crate::strings::skip_string_nonempty;
 use crate::{JsonCountError, progress_message, scan_source_with_progress};
 
 #[test]

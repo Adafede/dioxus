@@ -33,6 +33,8 @@ pub(crate) struct JsonCountCtx {
     pub(crate) drag_active: Signal<bool>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) generation: UploadGen,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) scan_task: Signal<Option<dioxus::core::Task>>,
 }
 
 /// Dispatches an extracted browser file (or reports missing/error status).
@@ -127,10 +129,9 @@ pub(crate) fn ResultsTable(
                                     let next = next_sort_state(*sort_spec.read(), col);
                                     sort_spec.set(Some(next));
                                 },
+                                "{label}"
                                 if let Some(spec) = active_sort.filter(|s| s.column == col) {
-                                    { format!("{label}{}", spec.direction.indicator()) }
-                                } else {
-                                    "{label}"
+                                    span { aria_hidden: "true", "{spec.direction.indicator()}" }
                                 }
                             }
                         }
@@ -147,5 +148,59 @@ pub(crate) fn ResultsTable(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn results_table_renders_empty_sorted_rows_and_sort_attributes() {
+        let mut empty_dom = VirtualDom::new(|| {
+            let results = use_signal(Vec::<ColumnResult>::new);
+            let sort_spec = use_signal(|| None::<SortSpec>);
+            rsx! { ResultsTable { results, sort_spec } }
+        });
+        let empty_edits = format!("{:?}", empty_dom.rebuild_to_vec());
+        assert!(
+            !empty_edits.contains("LoadTemplate"),
+            "empty results table must not mount table templates: {empty_edits}"
+        );
+
+        let mut sorted_dom = VirtualDom::new(|| {
+            let results = use_signal(|| {
+                vec![
+                    ColumnResult {
+                        key: "zeta".to_string(),
+                        count: 2,
+                    },
+                    ColumnResult {
+                        key: "alpha".to_string(),
+                        count: 10,
+                    },
+                ]
+            });
+            let sort_spec = use_signal(|| {
+                Some(SortSpec {
+                    column: SortColumn::Count,
+                    direction: json_count_core::SortDirection::Desc,
+                })
+            });
+            rsx! { ResultsTable { results, sort_spec } }
+        });
+        let edits = format!("{:?}", sorted_dom.rebuild_to_vec());
+        assert!(
+            edits.contains("\"aria-sort\", ns: None, value: Text(\"descending\")")
+                && edits.contains("\"aria-sort\", ns: None, value: Text(\"none\")")
+                && edits.contains("\" ▼\"")
+                && edits.contains("\"Key\"")
+                && edits.contains("\"Non-empty count\""),
+            "populated table must render sort state and headers: {edits}"
+        );
+        assert!(
+            edits.find("\"alpha\"") < edits.find("\"zeta\""),
+            "descending count sort must render alpha (10) before zeta (2): {edits}"
+        );
     }
 }

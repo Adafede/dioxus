@@ -9,15 +9,18 @@ use upload::{Blob, BlobSource, UploadGen};
 
 use crate::app_state::JsonCountCtx;
 
-/// Points UI signals at `blob` and launches an asynchronous chunked scan.
+/// Points UI signals at `blob`, cancels any superseded scan, and launches a new chunked scan.
 pub(crate) fn begin_scan_from_blob(blob: Blob, file_name: String, mut ctx: JsonCountCtx) {
+    if let Some(prev) = ctx.scan_task.write().take() {
+        prev.cancel();
+    }
     let next_gen = ctx.generation.advance();
     ctx.file_name.set(file_name);
     ctx.busy.set(true);
     ctx.drag_active.set(false);
     ctx.status.set("Reading file...".to_string());
     ctx.results.set(Vec::new());
-    spawn_scan(
+    let task = spawn_scan(
         blob,
         next_gen,
         ctx.generation,
@@ -25,6 +28,7 @@ pub(crate) fn begin_scan_from_blob(blob: Blob, file_name: String, mut ctx: JsonC
         ctx.results,
         ctx.busy,
     );
+    ctx.scan_task.set(Some(task));
 }
 
 fn spawn_scan(
@@ -34,10 +38,12 @@ fn spawn_scan(
     mut status: Signal<String>,
     mut results: Signal<Vec<ColumnResult>>,
     mut busy: Signal<bool>,
-) {
+) -> dioxus::core::Task {
     spawn(async move {
         let source = BlobSource::new(&blob);
-        status.set(format!("Scanning {} bytes...", source.total_bytes()));
+        if generation.is_current(expected_gen) {
+            status.set(format!("Scanning {} bytes...", source.total_bytes()));
+        }
 
         let outcome = scan_source_with_progress(source, move |processed, total| {
             if generation.is_current(expected_gen) {
@@ -57,7 +63,7 @@ fn spawn_scan(
                     .map(|col| col.count)
                     .fold(0u64, u64::saturating_add);
                 status.set(format!(
-                    "Done — {} columns, {} total non-null values",
+                    "Done — {} columns, {} total non-empty values",
                     cols.len(),
                     total
                 ));
@@ -69,5 +75,5 @@ fn spawn_scan(
             }
         }
         busy.set(false);
-    });
+    })
 }
