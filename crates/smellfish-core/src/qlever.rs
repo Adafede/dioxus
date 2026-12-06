@@ -20,6 +20,9 @@ pub async fn enrich_sources(
     inchikeys: &[String],
     mut set_status: impl FnMut(&str),
 ) -> EnrichmentOutcome {
+    if inchikeys.is_empty() {
+        return EnrichmentOutcome::default();
+    }
     let mut warnings = Vec::new();
     let (qlever_probe, pubchem_probe) = join(
         probe_endpoint(http, "QLever Wikidata", QLEVER_WIKIDATA),
@@ -143,22 +146,18 @@ async fn fetch_lotus_hits(
             if has_taxon {
                 entry.taxa.insert(source_taxon.to_string());
             }
-            if let Some(qid) = related_uri.strip_prefix("http://www.wikidata.org/entity/")
-                && !qid.is_empty()
-            {
+            if let Some(qid) = extract_wikidata_qid(related_uri) {
                 entry.compounds.insert(qid.to_string());
                 if has_taxon {
                     entry.compounds_with_taxa.insert(qid.to_string());
                 }
             }
             let matched_ik = binding_str(&binding, "matched_inchikey");
-            let matched_ik = if matched_ik.is_empty() {
-                binding_str(&binding, "related_inchikey")
-            } else {
-                matched_ik
-            };
             if !matched_ik.is_empty() {
                 entry.matched_inchikeys.insert(matched_ik.to_string());
+                if has_taxon {
+                    entry.taxa_matched_inchikeys.insert(matched_ik.to_string());
+                }
             }
         }
     }
@@ -178,7 +177,7 @@ async fn fetch_pubchem_hits(
             };
             let cid = binding_str(&binding, "related_cid");
             let entry = summary.entry(key.as_str().to_string()).or_default();
-            if !cid.is_empty() {
+            if is_valid_cid(cid) {
                 entry.cids.insert(cid.to_string());
             }
         }
@@ -210,6 +209,18 @@ async fn sparql_bindings(
             _ => None,
         })
         .collect())
+}
+
+fn extract_wikidata_qid(uri: &str) -> Option<&str> {
+    let qid = uri
+        .strip_prefix("http://www.wikidata.org/entity/")
+        .or_else(|| uri.strip_prefix("https://www.wikidata.org/entity/"))?;
+    let digits = qid.strip_prefix('Q')?;
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(qid)
+}
+
+fn is_valid_cid(cid: &str) -> bool {
+    !cid.is_empty() && cid.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn binding_str<'a>(binding: &'a Map<String, Value>, key: &str) -> &'a str {

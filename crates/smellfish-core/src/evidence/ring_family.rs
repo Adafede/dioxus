@@ -4,7 +4,7 @@
 //! Scaffold ring-family classification from motif labels and `RDKit` descriptors.
 
 use super::RING_FAMILY_MOTIFS;
-use crate::model::{RdkitDescriptors, RdkitMotifHit, RingFamily, matches_any};
+use crate::model::{RdkitDescriptors, RdkitMotifHit, RingFamily, SourceClass, matches_any};
 
 /// Classifies the molecule's core scaffold ring family.
 #[must_use]
@@ -12,10 +12,11 @@ pub(crate) fn classify_ring_family(
     descriptors: &RdkitDescriptors,
     motif_hits: &[RdkitMotifHit],
 ) -> RingFamily {
-    if let Some(&(family, _)) = RING_FAMILY_MOTIFS
-        .iter()
-        .find(|(_, keywords)| motif_hits.iter().any(|h| matches_any(&h.label, keywords)))
-    {
+    if let Some(&(family, _)) = RING_FAMILY_MOTIFS.iter().find(|(_, keywords)| {
+        motif_hits
+            .iter()
+            .any(|h| h.source_class != SourceClass::Synthetic && matches_any(&h.label, keywords))
+    }) {
         family
     } else {
         family_from_descriptors(descriptors)

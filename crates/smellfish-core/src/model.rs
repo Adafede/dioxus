@@ -138,6 +138,8 @@ pub struct SourceSummary {
     pub compounds_with_taxa: BTreeSet<String>,
     /// Full `InChIKey` values returned by LOTUS/Wikidata for connectivity matches.
     pub matched_inchikeys: BTreeSet<String>,
+    /// Full `InChIKey` values carrying at least one LOTUS/Wikidata source taxon.
+    pub taxa_matched_inchikeys: BTreeSet<String>,
 }
 
 /// Database lookup maps across LOTUS and `PubChem`.

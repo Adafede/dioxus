@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
 use crate::sparql::{
-    MAX_MESSAGE_CHARS, QLEVER_PUBCHEM, QLEVER_WIKIDATA, WDQS_WIKIDATA, form_body, run_query,
-    summarise,
+    MAX_MESSAGE_CHARS, QLEVER_PUBCHEM, QLEVER_WIKIDATA, WDQS_WIKIDATA, form_body,
+    form_body_for_endpoint, run_query, summarise,
 };
 use futures_executor::block_on;
 use lotus_search::testing::Scripted;
@@ -21,6 +21,17 @@ fn form_body_encodes_query_and_format_action() {
     let body = form_body("SELECT ?s { ?s ?p \"a&b\" }", ResponseFormat::Csv);
     assert_eq!(body.matches("&action=").count(), 1, "{body}");
     assert!(body.contains("%26b"), "{body}");
+
+    let wdqs_body = form_body_for_endpoint(WDQS_WIKIDATA, ASK, ResponseFormat::SparqlJson);
+    assert!(
+        !wdqs_body.contains("&action="),
+        "WDQS body must omit QLever action parameter: {wdqs_body}"
+    );
+    let qlever_body = form_body_for_endpoint(QLEVER_WIKIDATA, ASK, ResponseFormat::SparqlJson);
+    assert!(
+        qlever_body.contains("&action=sparql_json_export"),
+        "QLever body must include action parameter: {qlever_body}"
+    );
 }
 
 #[test]
@@ -118,5 +129,16 @@ fn run_query_routes_url_and_handles_retries_deterministically() -> Result<(), Fe
     .err();
     assert_eq!(err_empty, Some(FetchError::Empty));
     assert_eq!(empty.call_count(), 1);
+
+    // HTTP 429 must be retried once like 503.
+    let rate_limited = Scripted::new(vec![(429, "rate limited"), (200, "ok")]);
+    let ok_429 = block_on(run_query(
+        &rate_limited,
+        WDQS_WIKIDATA,
+        ASK,
+        ResponseFormat::SparqlJson,
+    ))?;
+    assert_eq!(ok_429, "ok");
+    assert_eq!(rate_limited.call_count(), 2);
     Ok(())
 }

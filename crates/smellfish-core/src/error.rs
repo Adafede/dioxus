@@ -19,6 +19,9 @@ pub enum SmellfishError {
     /// A quoted CSV field was left unclosed at EOF.
     #[error("Unterminated quoted CSV field")]
     UnterminatedCsvQuote,
+    /// Trailing characters appeared after a closing CSV quote.
+    #[error("Malformed quoted CSV field")]
+    MalformedCsvQuote,
     /// `RDKit` bridge JSON could not be parsed.
     #[error("invalid RDKit response JSON: {0}")]
     InvalidRdkitJson(#[from] serde_json::Error),

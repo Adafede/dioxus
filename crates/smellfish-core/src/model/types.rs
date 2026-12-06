@@ -96,13 +96,24 @@ pub struct NpScore {
 pub(crate) struct InChIKey14(String);
 
 impl InChIKey14 {
-    /// Extracts the 14-character connectivity layer from an `InChIKey` string.
+    /// Extracts the 14-character connectivity layer from a valid 27-character `InChIKey`.
     #[must_use]
     pub(crate) fn from_inchikey(inchikey: &str) -> Option<Self> {
         let trimmed = inchikey.trim();
-        let layer = trimmed.split('-').next()?;
-        if layer.len() == 14 && layer.bytes().all(|b| b.is_ascii_uppercase()) {
-            Some(Self(layer.to_string()))
+        let mut parts = trimmed.split('-');
+        let (Some(layer1), Some(layer2), Some(layer3), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return None;
+        };
+        if layer1.len() == 14
+            && layer1.bytes().all(|b| b.is_ascii_uppercase())
+            && layer2.len() == 10
+            && layer2.bytes().all(|b| b.is_ascii_uppercase())
+            && layer3.len() == 1
+            && layer3.bytes().all(|b| b.is_ascii_uppercase())
+        {
+            Some(Self(layer1.to_string()))
         } else {
             None
         }

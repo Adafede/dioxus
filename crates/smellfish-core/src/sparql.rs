@@ -15,7 +15,12 @@ pub(crate) const WDQS_WIKIDATA: &str = Service::Wdqs.url();
 
 pub(crate) const MAX_MESSAGE_CHARS: usize = 200;
 
-/// POSTs `query` to `url`, retrying once on retryable failures and returning the first error.
+const fn is_retryable_error(err: &FetchError) -> bool {
+    err.is_retryable() || matches!(err, FetchError::Http { status: 429, .. })
+}
+
+/// POSTs `query` to `url`, retrying once on retryable failures (including HTTP 429)
+/// and returning the first error.
 ///
 /// # Errors
 ///
@@ -28,7 +33,7 @@ pub(crate) async fn run_query(
 ) -> Result<String, FetchError> {
     match post(http, url, query, format).await {
         Ok(body) => Ok(body),
-        Err(cause) if !cause.is_retryable() => Err(cause),
+        Err(cause) if !is_retryable_error(&cause) => Err(cause),
         Err(cause) => post(http, url, query, format).await.or(Err(cause)),
     }
 }
@@ -40,7 +45,11 @@ async fn post(
     format: ResponseFormat,
 ) -> Result<String, FetchError> {
     let response = http
-        .post(url, format.accept(), form_body(query, format))
+        .post(
+            url,
+            format.accept(),
+            form_body_for_endpoint(url, query, format),
+        )
         .await?;
     let status = response.status();
     let body = response.bytes().await?;
@@ -59,7 +68,7 @@ async fn post(
         .map_err(|e| FetchError::Parse(format!("the response was not UTF-8: {e}")))
 }
 
-pub(crate) fn form_body(query: &str, format: ResponseFormat) -> String {
+pub(crate) fn form_body_for_endpoint(url: &str, query: &str, format: ResponseFormat) -> String {
     let mut body = String::with_capacity(query.len() + 32);
     body.push_str("query=");
     for &byte in query.as_bytes() {
@@ -72,11 +81,18 @@ pub(crate) fn form_body(query: &str, format: ResponseFormat) -> String {
             }
         }
     }
-    if let Some(action) = format.qlever_action() {
+    if url != WDQS_WIKIDATA
+        && let Some(action) = format.qlever_action()
+    {
         body.push_str("&action=");
         body.push_str(action);
     }
     body
+}
+
+#[cfg(test)]
+pub(crate) fn form_body(query: &str, format: ResponseFormat) -> String {
+    form_body_for_endpoint(QLEVER_WIKIDATA, query, format)
 }
 
 fn html_title(text: &str) -> Option<&str> {

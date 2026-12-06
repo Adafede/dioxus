@@ -113,6 +113,7 @@ fn write_escaped_sparql_literal(out: &mut String, value: &str) {
             '\n' => out.push_str(r"\n"),
             '\r' => out.push_str(r"\r"),
             '\t' => out.push_str(r"\t"),
+            c if c.is_control() => {}
             other => out.push(other),
         }
     }

@@ -15,6 +15,8 @@ pub(crate) struct EvidenceSignals {
     pub(crate) np_score: Option<f64>,
     /// Molecule itself is backed by a LOTUS organism record.
     pub(crate) has_lotus: bool,
+    /// LOTUS record matched only via 14-char connectivity across stereoisomers.
+    pub(crate) lotus_stereo_mismatch: bool,
     /// Molecule is backed by `PubChem` records.
     pub(crate) has_pubchem: bool,
     /// Number of LOTUS 1%-prevalence scaffold matches.
@@ -55,6 +57,7 @@ pub(crate) fn row_verdict_with_counts(row: &MoleculeRow, counts: EvidenceCounts)
     classify_np_evidence(&EvidenceSignals {
         np_score: row.np_score.map(|np| np.score),
         has_lotus: !row.lotus_taxa.is_empty(),
+        lotus_stereo_mismatch: row.lotus_stereo_mismatch,
         has_pubchem: !row.pubchem_cids.is_empty(),
         lotus_scaffolds: row.lotus_scaffolds.len(),
         counts,
@@ -82,6 +85,14 @@ pub(crate) fn classify_np_evidence(signals: &EvidenceSignals) -> Verdict {
         );
     }
     let synthetic_lean = signals.synthetic_majority() || score < ERTL_AMBIGUOUS;
+    if signals.has_lotus && score < ERTL_AMBIGUOUS {
+        return Verdict::new(
+            VerdictCategory::Caution,
+            format!(
+                "Possible contaminant review — LOTUS record with synthetic-leaning score (Ertl {score:+.2})"
+            ),
+        );
+    }
     if synthetic_lean && !signals.has_lotus {
         return Verdict::new(
             VerdictCategory::Caution,
@@ -114,6 +125,12 @@ fn classify_without_model(signals: EvidenceSignals) -> Verdict {
         );
     }
     if signals.has_lotus {
+        if signals.lotus_stereo_mismatch {
+            return Verdict::new(
+                VerdictCategory::Caution,
+                "LOTUS connectivity-only match (stereoisomer differs, Ertl unavailable)",
+            );
+        }
         return Verdict::new(
             VerdictCategory::Likely,
             "LOTUS organism record (Ertl unavailable)",
@@ -126,6 +143,20 @@ fn classify_without_model(signals: EvidenceSignals) -> Verdict {
 }
 
 fn classify_with_lotus(signals: EvidenceSignals, score: f64) -> Verdict {
+    if signals.lotus_stereo_mismatch {
+        if score >= ERTL_STRONG && signals.structural_support() {
+            return Verdict::new(
+                VerdictCategory::Likely,
+                format!("LOTUS connectivity-only + strong NP evidence (Ertl {score:+.2})"),
+            );
+        }
+        return Verdict::new(
+            VerdictCategory::Caution,
+            format!(
+                "LOTUS connectivity-only match (stereoisomer differs) — verify provenance (Ertl {score:+.2})"
+            ),
+        );
+    }
     if score >= ERTL_STRONG && signals.structural_support() {
         Verdict::new(
             VerdictCategory::Likely,

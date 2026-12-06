@@ -34,6 +34,7 @@ fn ev(
     EvidenceSignals {
         np_score: Some(score),
         has_lotus: lotus,
+        lotus_stereo_mismatch: false,
         has_pubchem: pubchem,
         lotus_scaffolds,
         counts: c,
@@ -49,6 +50,7 @@ fn ev_none(
     EvidenceSignals {
         np_score: None,
         has_lotus: lotus,
+        lotus_stereo_mismatch: false,
         has_pubchem: pubchem,
         lotus_scaffolds,
         counts: c,
@@ -452,4 +454,27 @@ fn verdict_classifier_covers_model_less_lotus_scaffold_pubchem_and_unbacked_edge
     assert!(unbacked_msg(2.0, counts(1, 0, 0, 1, 0, 1)).contains("unsupported structure"));
     assert!(unbacked_msg(1.0, counts(1, 1, 0, 1, 0, 0)).contains("moderate NP-likeness, no DB"));
     assert!(unbacked_msg(1.0, counts(0, 0, 0, 1, 0, 0)).contains("ambiguous NP-likeness"));
+
+    // LOTUS + negative Ertl (-1.5) must flag Caution, eliminating the -2.0 -> -1.99 cliff.
+    assert_eq!(
+        classify_np_evidence(&ev(-1.5, true, false, 0, counts(0, 0, 0, 0, 0, 0))).category,
+        VerdictCategory::Caution,
+        "LOTUS hit with negative Ertl score must not be Likely"
+    );
+    // Connectivity-only stereoisomer mismatch with weak score must flag Caution.
+    let stereo_weak = EvidenceSignals {
+        lotus_stereo_mismatch: true,
+        ..ev(0.5, true, false, 0, counts(0, 0, 0, 0, 0, 0))
+    };
+    assert_eq!(
+        classify_np_evidence(&stereo_weak).category,
+        VerdictCategory::Caution,
+        "connectivity-only LOTUS match without strong NP evidence must be Caution"
+    );
+    // Full 27-char InChIKey validation rejects truncated suffixes.
+    assert_eq!(
+        InChIKey14::from_inchikey("RYYVLZVUVIJVGH-BAD-N"),
+        None,
+        "malformed second block must be rejected"
+    );
 }

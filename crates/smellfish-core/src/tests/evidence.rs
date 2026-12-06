@@ -262,16 +262,37 @@ fn ertl_functional_group_labels_classify_np_cores_decorations_and_synthetic_ring
     for core in [
         "[Oar]",
         "[Oar+]",
-        "[R]OCO[R]",
         "C1CO1",
+        "C12CC1CC2",
         "[R]SC1CC(=O)N1C(=C)C(O)=O",
     ] {
         assert!(is_known_np_motif(core), "{core} should be an NP core motif");
         assert!(is_scaffold_motif(core), "{core} should be a scaffold motif");
     }
+    assert!(
+        is_known_np_motif("[R]OCO[R]") && !is_scaffold_motif("[R]OCO[R]"),
+        "acyclic [R]OCO[R] is an NP core motif without a separate ring scaffold"
+    );
+    assert!(
+        is_known_np_motif("[R]OCO") && !is_decoration_motif("[R]OCO"),
+        "[R]OCO must not be double-counted as decoration"
+    );
 
     let desc = RdkitDescriptors::default();
     let ctx = DatasetMotifContext::default();
+    let core_only = assess_np_evidence(&EvidenceInputs {
+        descriptors: &desc,
+        motif_hits: &[motif_hit("[R]OCO[R]", SourceClass::Natural, "plants")],
+        stereo_tags: &[],
+        np_score: Some(NpScore {
+            score: 2.3,
+            confidence: 0.9,
+        }),
+        dataset_context: &ctx,
+        lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
+    });
+    assert_eq!(core_only.motif_context, MotifContext::ErtlCore);
     let ertl_np = assess_np_evidence(&EvidenceInputs {
         descriptors: &desc,
         motif_hits: &[
@@ -443,4 +464,21 @@ fn ring_closure_digits_and_motif_context_table_classify_accurately() {
         assert_eq!(ev.motif_context, *expected_ctx, "case={spec:?}");
     }
     assert_eq!(count_evidence(&[]).natural, 0);
+
+    let mut mismatch_row = MoleculeRow {
+        lotus_taxa: vec!["Coffea arabica".to_string()],
+        lotus_stereo_mismatch: true,
+        ..MoleculeRow::default()
+    };
+    let mismatch_checks = run_checks(&mismatch_row);
+    assert_eq!(
+        mismatch_checks.get(2).map(|c| c.status),
+        Some(CheckStatus::Warn),
+        "connectivity-only LOTUS match must warn rather than pass"
+    );
+    mismatch_row.lotus_stereo_mismatch = false;
+    assert_eq!(
+        run_checks(&mismatch_row).get(2).map(|c| c.status),
+        Some(CheckStatus::Pass)
+    );
 }
