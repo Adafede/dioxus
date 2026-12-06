@@ -60,6 +60,8 @@ pub struct DatasetRow {
     pub category: String,
     pub main_class: String,
     pub subclass: String,
+    /// Optional `INCHI_KEY` used alongside `smiles` to deduplicate compounds.
+    pub inchi_key: Option<String>,
 }
 
 /// A parsed, in-memory dataset of SMILES and classification labels.

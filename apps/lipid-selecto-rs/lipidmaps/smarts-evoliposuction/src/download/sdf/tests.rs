@@ -136,3 +136,20 @@ fn parse_sdf_handles_eof_without_trailing_newline_and_dollar_in_value() {
         "CCC"
     );
 }
+
+#[test]
+fn parse_sdf_ignores_angle_brackets_before_m_end_and_handles_mdl_prefix() {
+    let sdf = "Title > <FAKE>\n  CDK     2DS\n\n  1 0  0  0  0  0  0  0  0999 V2000\n    0.0 0.0 0.0 C 0 0 0\nM  END\n> 1 <LM_ID>\nLMFA99999999\n\n> <SMILES>\nCC\n\n$$$$\n";
+    let records: Vec<_> = Parser::new(sdf).collect();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].get("FAKE"), None);
+    assert_eq!(records[0].get("LM_ID"), Some("LMFA99999999"));
+    assert_eq!(records[0].get("SMILES"), Some("CC"));
+
+    let mid_line = "Comment has > <NOT_A_HEADER>\nvalue\n\n> <LM_ID>\nLMFA00000007\n\n> <SMILES>\nCCC\n\n$$$$\n";
+    let rec2: Vec<_> = Parser::new(mid_line).collect();
+    assert_eq!(rec2.len(), 1);
+    assert_eq!(rec2[0].get("NOT_A_HEADER"), None);
+    assert_eq!(rec2[0].get("LM_ID"), Some("LMFA00000007"));
+    assert_eq!(rec2[0].get("SMILES"), Some("CCC"));
+}

@@ -40,11 +40,14 @@ pub(super) fn category_of_main(main_class: &str) -> &'static str {
 }
 
 pub(super) fn target_negative_count(positive_count: usize, config: &SplitConfig) -> usize {
+    if !config.neg_ratio.is_finite() || config.neg_ratio <= 0.0 {
+        return 0;
+    }
     let pos = f64::from(u32::try_from(positive_count).unwrap_or(u32::MAX));
     #[expect(
         clippy::cast_sign_loss,
         clippy::cast_possible_truncation,
-        reason = "clamped >= 0.0 and rounded into non-negative usize before capping"
+        reason = "config.neg_ratio > 0 and finite, so product >= 0.0 before capping"
     )]
     let scaled = (pos * config.neg_ratio).round().max(0.0) as usize;
     scaled.min(config.max_negatives)
@@ -75,9 +78,19 @@ pub(super) fn slugify_with_len(label: &str, maxlen: usize) -> String {
 
     if slug.len() > maxlen {
         let hash = short_hash(label);
-        let keep = maxlen.saturating_sub(hash.len() + 1);
-        let prefix = slug.get(..slug.floor_char_boundary(keep)).unwrap_or(&slug);
-        format!("{prefix}_{hash}")
+        if maxlen <= hash.len() + 1 {
+            return hash.get(..maxlen).unwrap_or(&hash).to_string();
+        }
+        let keep = maxlen - (hash.len() + 1);
+        let prefix = slug
+            .get(..slug.floor_char_boundary(keep))
+            .unwrap_or(&slug)
+            .trim_end_matches('_');
+        if prefix.is_empty() {
+            hash.get(..maxlen).unwrap_or(&hash).to_string()
+        } else {
+            format!("{prefix}_{hash}")
+        }
     } else {
         slug
     }

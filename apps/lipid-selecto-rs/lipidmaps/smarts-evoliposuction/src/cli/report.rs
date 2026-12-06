@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde::{Serialize, Serializer};
 use smarts_evoliposuction::{
-    CliError, EvolutionResult, ManifestRow, ParseCounts, TestedSmartsRecord,
+    CliError, EvolutionResult, ManifestRow, ParseCounts, TestedSmartsRecord, is_safe_slug,
 };
 
 struct OptDisplay<T>(Option<T>);
@@ -129,6 +129,9 @@ pub(crate) fn process_evolution_result(
 ) -> Result<ResultRowFields, CliError> {
     match result {
         EvolutionResult::Ok(task_result, tested_smarts, counts) => {
+            if !is_safe_slug(&row.slug) {
+                return Err(CliError::InvalidSlug(row.slug.clone()));
+            }
             eprintln!("mcc={:.4}", task_result.best_mcc());
             let path = tested_smarts_dir.join(format!("{}_tested_smarts.csv", row.slug));
             write_tested_smarts_csv(&path, tested_smarts)?;

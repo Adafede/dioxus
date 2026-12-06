@@ -29,7 +29,8 @@ pub use self::types::{
 /// Returns [`CliError::EmptyInput`] if the input has no header line, or
 /// [`CliError::MissingColumn`] if a required column is missing.
 pub fn parse_lmsd_tsv(tsv_text: &str) -> Result<Dataset, crate::CliError> {
-    let mut lines = tsv_text.lines();
+    let text = tsv_text.strip_prefix('\u{feff}').unwrap_or(tsv_text);
+    let mut lines = text.lines();
     let Some(header_line) = lines.next() else {
         return Err(crate::CliError::EmptyInput);
     };
@@ -39,6 +40,7 @@ pub fn parse_lmsd_tsv(tsv_text: &str) -> Result<Dataset, crate::CliError> {
     let category_idx = find("CATEGORY");
     let main_idx = find("MAIN_CLASS").ok_or(crate::CliError::MissingColumn("MAIN_CLASS"))?;
     let sub_idx = find("SUB_CLASS").ok_or(crate::CliError::MissingColumn("SUB_CLASS"))?;
+    let inchi_key_idx = find("INCHI_KEY");
 
     let mut cols: Vec<&str> = Vec::with_capacity(header.len());
     let mut rows = Vec::new();
@@ -51,24 +53,30 @@ pub fn parse_lmsd_tsv(tsv_text: &str) -> Result<Dataset, crate::CliError> {
         let Some(main_class) = cols.get(main_idx).map(|v| v.trim()) else {
             continue;
         };
-        let Some(subclass) = cols.get(sub_idx).map(|v| v.trim()) else {
-            continue;
-        };
         if smiles.is_empty() || main_class.is_empty() {
             continue;
         }
+        let subclass = cols.get(sub_idx).map_or("", |v| v.trim());
         let category = category_idx
             .and_then(|idx| cols.get(idx))
             .map_or("", |val| val.trim());
+        let inchi_key = inchi_key_idx
+            .and_then(|idx| cols.get(idx))
+            .map(|val| val.trim())
+            .filter(|val| !val.is_empty())
+            .map(str::to_string);
         rows.push(DatasetRow {
             smiles: smiles.to_string(),
             category: category.to_string(),
             main_class: main_class.to_string(),
             subclass: subclass.to_string(),
+            inchi_key,
         });
     }
     Ok(Dataset { rows })
 }
+
+type MoleculeSample<'a> = (&'a str, &'a str);
 
 struct SplitSpec<'a> {
     level: Level,
@@ -78,8 +86,8 @@ struct SplitSpec<'a> {
     main_class: &'a str,
     subclass: &'a str,
     slug_base: String,
-    positives: Vec<&'a str>,
-    neg_pool_source: &'a [&'a str],
+    positives: Vec<MoleculeSample<'a>>,
+    neg_pool_source: &'a [MoleculeSample<'a>],
 }
 
 struct SplitEmitter<'a> {
@@ -105,37 +113,47 @@ impl<'a> SplitEmitter<'a> {
 
     fn emit(&mut self, specs: Vec<SplitSpec<'_>>) {
         for spec in specs {
-            if spec.positives.len() < self.config.min_positive {
-                let label = if spec.level == Level::Subclass {
-                    spec.owner_key
-                } else {
-                    spec.label
-                };
+            let skip_label = if spec.level == Level::Subclass {
+                format!("{}/{}", spec.main_class, spec.subclass)
+            } else {
+                spec.label.clone()
+            };
+            if spec.positives.len() < self.config.min_positive || self.max_positives == Some(0) {
                 self.skipped.push(SkippedClass {
                     level: spec.level,
-                    label,
+                    label: skip_label,
                     count: spec.positives.len(),
                 });
                 continue;
             }
-            let slug = dedupe_slug(spec.slug_base, &spec.owner_key, &mut self.slug_owner);
-            // Exclude every member of the uncapped positive pool so capped-out positives never leak into negatives.
-            let pos_set: HashSet<&str> = spec.positives.iter().copied().collect();
+            // Exclude every member of the uncapped positive pool (by InChIKey / SMILES) so capped-out or isomeric positives never leak into negatives.
+            let pos_keys: HashSet<&str> = spec.positives.iter().map(|&(_, key)| key).collect();
             let neg_pool: Vec<&str> = spec
                 .neg_pool_source
                 .iter()
                 .copied()
-                .filter(|s| !pos_set.contains(s))
+                .filter(|&(_, key)| !pos_keys.contains(key))
+                .map(|(smi, _)| smi)
                 .collect();
+            let all_pos_smiles: Vec<&str> = spec.positives.iter().map(|&(smi, _)| smi).collect();
             let positive = match self.max_positives {
-                Some(cap) if spec.positives.len() > cap => {
-                    sample_strs(&spec.positives, cap, &mut self.rng)
+                Some(cap) if all_pos_smiles.len() > cap => {
+                    sample_strs(&all_pos_smiles, cap, &mut self.rng)
                 }
-                _ => spec.positives.into_iter().map(str::to_string).collect(),
+                _ => all_pos_smiles.into_iter().map(str::to_string).collect(),
             };
             let target = target_negative_count(positive.len(), self.config);
             let negative = sample_strs(&neg_pool, target, &mut self.rng);
+            if positive.is_empty() || negative.is_empty() {
+                self.skipped.push(SkippedClass {
+                    level: spec.level,
+                    label: skip_label,
+                    count: positive.len(),
+                });
+                continue;
+            }
 
+            let slug = dedupe_slug(spec.slug_base, &spec.owner_key, &mut self.slug_owner);
             self.classes.push(ClassSplit {
                 level: spec.level,
                 label: spec.label,
@@ -187,7 +205,7 @@ pub fn split_dataset_with_positive_cap(
             .map(|cat| SplitSpec {
                 level: Level::Category,
                 label: cat.to_string(),
-                owner_key: cat.to_string(),
+                owner_key: format!("category:{cat}"),
                 category: cat,
                 main_class: "",
                 subclass: "",
@@ -210,7 +228,7 @@ pub fn split_dataset_with_positive_cap(
             .map(|main| SplitSpec {
                 level: Level::MainClass,
                 label: main.to_string(),
-                owner_key: main.to_string(),
+                owner_key: format!("main_class:{main}"),
                 category: resolve_main_category(main, &main_to_cat),
                 main_class: main,
                 subclass: "",
@@ -234,7 +252,7 @@ pub fn split_dataset_with_positive_cap(
                 SplitSpec {
                     level: Level::Subclass,
                     label: sub.to_string(),
-                    owner_key: format!("{main}/{sub}"),
+                    owner_key: format!("subclass:{main}/{sub}"),
                     category: resolve_main_category(main, &main_to_cat),
                     main_class: main,
                     subclass: sub,
@@ -256,30 +274,30 @@ pub fn split_dataset_with_positive_cap(
 }
 
 type SplitIndex<'a> = (
-    Vec<&'a str>,
-    HashMap<&'a str, Vec<&'a str>>,
-    HashMap<&'a str, Vec<&'a str>>,
-    HashMap<(&'a str, &'a str), Vec<&'a str>>,
+    Vec<MoleculeSample<'a>>,
+    HashMap<&'a str, Vec<MoleculeSample<'a>>>,
+    HashMap<&'a str, Vec<MoleculeSample<'a>>>,
+    HashMap<(&'a str, &'a str), Vec<MoleculeSample<'a>>>,
     HashMap<&'a str, &'a str>,
 );
 
 fn push_unique<'a, K: Eq + Hash + Copy>(
-    buckets: &mut HashMap<K, Vec<&'a str>>,
+    buckets: &mut HashMap<K, Vec<MoleculeSample<'a>>>,
     seen_map: &mut HashMap<K, HashSet<&'a str>>,
     key: K,
-    smi: &'a str,
+    sample: MoleculeSample<'a>,
 ) {
-    if seen_map.entry(key).or_default().insert(smi) {
-        buckets.entry(key).or_default().push(smi);
+    if seen_map.entry(key).or_default().insert(sample.1) {
+        buckets.entry(key).or_default().push(sample);
     }
 }
 
 fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
-    let mut all_smiles: Vec<&str> = Vec::new();
+    let mut all_smiles: Vec<MoleculeSample<'_>> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
-    let mut by_cat: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut by_main: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut by_sub: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
+    let mut by_cat: HashMap<&str, Vec<MoleculeSample<'_>>> = HashMap::new();
+    let mut by_main: HashMap<&str, Vec<MoleculeSample<'_>>> = HashMap::new();
+    let mut by_sub: HashMap<(&str, &str), Vec<MoleculeSample<'_>>> = HashMap::new();
     let mut seen_cat: HashMap<&str, HashSet<&str>> = HashMap::new();
     let mut seen_main: HashMap<&str, HashSet<&str>> = HashMap::new();
     let mut seen_sub: HashMap<(&str, &str), HashSet<&str>> = HashMap::new();
@@ -287,19 +305,30 @@ fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
 
     for row in &dataset.rows {
         let smi = row.smiles.as_str();
-        if seen.insert(smi) {
-            all_smiles.push(smi);
+        let dedup_key = row
+            .inchi_key
+            .as_deref()
+            .filter(|k| !k.is_empty())
+            .unwrap_or(smi);
+        let sample = (smi, dedup_key);
+        if seen.insert(dedup_key) {
+            all_smiles.push(sample);
         }
         if !row.category.is_empty() {
-            push_unique(&mut by_cat, &mut seen_cat, row.category.as_str(), smi);
+            push_unique(&mut by_cat, &mut seen_cat, row.category.as_str(), sample);
             main_to_cat
                 .entry(row.main_class.as_str())
                 .or_insert(row.category.as_str());
         }
-        push_unique(&mut by_main, &mut seen_main, row.main_class.as_str(), smi);
+        push_unique(
+            &mut by_main,
+            &mut seen_main,
+            row.main_class.as_str(),
+            sample,
+        );
         if !row.subclass.is_empty() {
             let key = (row.main_class.as_str(), row.subclass.as_str());
-            push_unique(&mut by_sub, &mut seen_sub, key, smi);
+            push_unique(&mut by_sub, &mut seen_sub, key, sample);
         }
     }
     (all_smiles, by_cat, by_main, by_sub, main_to_cat)

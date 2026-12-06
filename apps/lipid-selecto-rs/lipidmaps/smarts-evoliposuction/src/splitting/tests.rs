@@ -50,8 +50,10 @@ mod cases {
             ..Default::default()
         };
         let result = split_dataset(&dataset, &config);
-        assert_eq!(result.classes.len(), 5);
-        assert_eq!(result.skipped.len(), 0);
+        assert_eq!(result.classes.len(), 4);
+        assert_eq!(result.skipped.len(), 1);
+        assert_eq!(result.skipped[0].level, Level::Subclass);
+        assert_eq!(result.skipped[0].label, "FA01/FA01");
 
         let fa = result
             .classes
@@ -150,7 +152,10 @@ mod cases {
         );
 
         let short_cap = slugify_with_len("very_long_lipid_class_name", 5);
-        assert!(short_cap.starts_with('_'), "unexpected slug: {short_cap}");
+        assert!(
+            short_cap.len() <= 5 && !short_cap.starts_with('_'),
+            "short_cap exceeded maxlen or started with underscore: {short_cap}"
+        );
     }
 
     #[test]
@@ -265,23 +270,27 @@ mod cases {
                     category: "Fatty Acyls [FA]".to_string(),
                     main_class: "CustomMain".to_string(),
                     subclass: "SubA".to_string(),
+                    inchi_key: None,
                 },
                 DatasetRow {
                     smiles: "CCC".to_string(),
                     category: String::new(),
                     main_class: "FA01".to_string(),
                     subclass: "SubB".to_string(),
+                    inchi_key: None,
                 },
                 DatasetRow {
                     smiles: "CCCC".to_string(),
                     category: String::new(),
                     main_class: "UnknownMain".to_string(),
                     subclass: "SubC".to_string(),
+                    inchi_key: None,
                 },
             ],
         };
         let config = SplitConfig {
             min_positive: 1,
+            subclass_negatives: SubclassNegatives::Global,
             ..Default::default()
         };
         let result = split_dataset(&dataset, &config);
@@ -334,6 +343,105 @@ mod cases {
         assert_eq!(
             unknown_main.category, "",
             "unknown main class with empty TSV CATEGORY must remain empty"
+        );
+    }
+
+    #[test]
+    fn parse_lmsd_tsv_handles_utf8_bom_and_omitted_trailing_subclass() {
+        let tsv = "\u{feff}SMILES\tCATEGORY\tMAIN_CLASS\tSUB_CLASS\nCC\tFatty Acyls [FA]\tFA01\n";
+        let ds = parse_lmsd_tsv(tsv).unwrap();
+        assert_eq!(ds.rows.len(), 1);
+        assert_eq!(ds.rows[0].smiles, "CC");
+        assert_eq!(ds.rows[0].main_class, "FA01");
+        assert_eq!(ds.rows[0].subclass, "");
+    }
+
+    #[test]
+    fn split_dataset_prevents_cross_level_slug_collision_and_handles_edge_configs() {
+        use std::fmt::Write as _;
+        let mut tsv = "SMILES\tCATEGORY\tMAIN_CLASS\tSUB_CLASS\n".to_string();
+        for i in 1..=25 {
+            writeln!(tsv, "{}C\tOmega\tOmega\t", "C".repeat(i)).unwrap();
+            writeln!(tsv, "{}N\tAlpha\tAlpha\t", "C".repeat(i)).unwrap();
+        }
+        let ds = parse_lmsd_tsv(&tsv).unwrap();
+        let res = split_dataset(&ds, &SplitConfig::default());
+        let slugs: HashSet<&str> = res.classes.iter().map(|c| c.slug.as_str()).collect();
+        assert_eq!(
+            slugs.len(),
+            res.classes.len(),
+            "cross-level slug collision detected in {:?}",
+            res.classes
+                .iter()
+                .map(|c| (c.level, &c.label, &c.slug))
+                .collect::<Vec<_>>()
+        );
+
+        let zero_pos = split_dataset_with_positive_cap(&ds, &SplitConfig::default(), Some(0));
+        assert!(
+            zero_pos.classes.is_empty(),
+            "Some(0) max_positives must not emit 0-positive splits"
+        );
+
+        let one_class =
+            parse_lmsd_tsv("SMILES\tCATEGORY\tMAIN_CLASS\tSUB_CLASS\nCC\tSolo\tSoloMain\t\n")
+                .unwrap();
+        let cfg_one = SplitConfig {
+            min_positive: 1,
+            ..Default::default()
+        };
+        let solo_res = split_dataset(&one_class, &cfg_one);
+        assert!(
+            solo_res.classes.is_empty(),
+            "classes with zero negatives must be skipped rather than emitted"
+        );
+
+        for bad_ratio in [f64::NAN, -1.0, f64::INFINITY, f64::NEG_INFINITY] {
+            let bad_cfg = SplitConfig {
+                neg_ratio: bad_ratio,
+                max_negatives: 50,
+                ..Default::default()
+            };
+            assert_eq!(
+                target_negative_count(10, &bad_cfg),
+                0,
+                "non-finite or negative neg_ratio {bad_ratio} must yield 0 negatives"
+            );
+        }
+    }
+
+    #[test]
+    fn split_dataset_deduplicates_and_excludes_by_inchi_key() {
+        let tsv = "SMILES\tINCHI_KEY\tCATEGORY\tMAIN_CLASS\tSUB_CLASS\n\
+                   CC\tKEY_SHARED\tCatA\tMainA\t\n\
+                   [CH3][CH3]\tKEY_SHARED\tCatA\tMainA\t\n\
+                   CCC\tKEY_POS2\tCatA\tMainA\t\n\
+                   CC\tKEY_SHARED\tCatB\tMainB\t\n\
+                   CCCC\tKEY_NEG\tCatB\tMainB\t\n";
+        let ds = parse_lmsd_tsv(tsv).unwrap();
+        let res = split_dataset(
+            &ds,
+            &SplitConfig {
+                min_positive: 1,
+                neg_ratio: 10.0,
+                max_negatives: 50,
+                ..Default::default()
+            },
+        );
+        let main_a = res
+            .classes
+            .iter()
+            .find(|c| c.level == Level::MainClass && c.label == "MainA")
+            .unwrap();
+        assert_eq!(
+            main_a.positive_count(),
+            2,
+            "identical INCHI_KEY entries must be deduplicated within class"
+        );
+        assert_eq!(
+            main_a.negative,
+            vec!["CCCC".to_string()],
+            "negative pool must exclude molecules sharing an INCHI_KEY with positives"
         );
     }
 }
