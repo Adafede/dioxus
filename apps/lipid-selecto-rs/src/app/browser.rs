@@ -19,15 +19,16 @@ use super::types::MAX_GALLERY_ITEMS;
 pub(super) fn start_analysis(
     blob: Blob,
     source_name: String,
-    ctx: UploadCtx,
+    ctx: &UploadCtx,
     initial_format: Option<LipidFormat>,
 ) {
     let expected_gen = begin_new_upload(ctx);
+    let ctx = *ctx;
     spawn(async move {
         run_source(
             BlobSource::new(&blob),
             source_name,
-            ctx,
+            &ctx,
             initial_format,
             expected_gen,
         )
@@ -36,16 +37,18 @@ pub(super) fn start_analysis(
 }
 
 /// Loads the curated 204-lipid dataset directly from memory via [`SliceSource`].
-pub(super) fn load_example_dataset(mut ctx: UploadCtx) {
+pub(super) fn load_example_dataset(ctx: &UploadCtx) {
     let expected_gen = begin_new_upload(ctx);
     let fmt = Some(LipidFormat::Smiles);
-    ctx.input_format.set(fmt);
+    let mut input_format = ctx.input_format;
+    input_format.set(fmt);
     let text = example_smiles().join("\n");
+    let ctx = *ctx;
     spawn(async move {
         run_source(
             SliceSource::new(text.as_bytes()),
             "example_lipids.smi".to_string(),
-            ctx,
+            &ctx,
             fmt,
             expected_gen,
         )
@@ -53,15 +56,56 @@ pub(super) fn load_example_dataset(mut ctx: UploadCtx) {
     });
 }
 
-fn begin_new_upload(mut ctx: UploadCtx) -> u64 {
-    let next_gen = ctx.generation.advance();
-    ctx.adduct_filter.set(String::new());
-    ctx.analysis.set(None);
+fn begin_new_upload(ctx: &UploadCtx) -> u64 {
+    let mut generation = ctx.generation;
+    let next_gen = generation.advance();
+    let mut busy = ctx.busy;
+    let mut mz_min_text = ctx.mz_min_text;
+    let mut mz_max_text = ctx.mz_max_text;
+    let mut precursor_min_text = ctx.precursor_min_text;
+    let mut precursor_max_text = ctx.precursor_max_text;
+    let mut adduct_filter = ctx.adduct_filter;
+    let mut analysis = ctx.analysis;
+    busy.set(true);
+    mz_min_text.set(String::new());
+    mz_max_text.set(String::new());
+    precursor_min_text.set(String::new());
+    precursor_max_text.set(String::new());
+    adduct_filter.set(String::new());
+    analysis.set(None);
     next_gen
 }
 
-fn is_stale(ctx: UploadCtx, expected_gen: u64) -> bool {
+fn is_stale(ctx: &UploadCtx, expected_gen: u64) -> bool {
     !ctx.generation.is_current(expected_gen)
+}
+
+#[expect(
+    clippy::future_not_send,
+    reason = "wasm32 single-threaded executor captures Dioxus Signals and TimeoutFuture"
+)]
+async fn classify_in_chunks(
+    ctx: &UploadCtx,
+    blocks: &mut [lipid_core::SpectrumBlock],
+    all_classes: &'static [lipid_core::ChemicalClass],
+    expected_gen: u64,
+) -> bool {
+    let mut status = ctx.status;
+    let total = blocks.len();
+    let mut processed = 0usize;
+    for chunk in blocks.chunks_mut(500) {
+        if is_stale(ctx, expected_gen) {
+            return false;
+        }
+        classify_blocks(chunk, all_classes);
+        processed += chunk.len();
+        status.set(format!("Classifying… {processed}/{total} entries"));
+        TimeoutFuture::new(0).await;
+        if is_stale(ctx, expected_gen) {
+            return false;
+        }
+    }
+    true
 }
 
 #[expect(
@@ -71,21 +115,28 @@ fn is_stale(ctx: UploadCtx, expected_gen: u64) -> bool {
 async fn run_source<S: ChunkSource>(
     source: S,
     source_name: String,
-    mut ctx: UploadCtx,
+    ctx: &UploadCtx,
     initial_format: Option<LipidFormat>,
     expected_gen: u64,
 ) {
     if is_stale(ctx, expected_gen) {
         return;
     }
+    let mut file_name = ctx.file_name;
+    let mut status = ctx.status;
+    let mut busy = ctx.busy;
+    let mut analysis = ctx.analysis;
+    let mut input_format = ctx.input_format;
     let total_bytes = source.total_bytes();
-    ctx.file_name.set(source_name);
-    ctx.status.set(format!("Reading {total_bytes} bytes…"));
-    ctx.busy.set(true);
+    file_name.set(source_name);
+    status.set(format!("Reading {total_bytes} bytes…"));
+    busy.set(true);
 
+    let ctx_cb = *ctx;
     let mut reader = BlobLines::new(source, move |processed, total| {
-        if !is_stale(ctx, expected_gen) {
-            ctx.status.set(format!(
+        if !is_stale(&ctx_cb, expected_gen) {
+            let mut status = ctx_cb.status;
+            status.set(format!(
                 "Reading file… {}/{} bytes",
                 processed.min(total),
                 total
@@ -102,13 +153,20 @@ async fn run_source<S: ChunkSource>(
                 }
                 line_count += 1;
                 extractor.push_line(&line);
+                if line_count.is_multiple_of(500) {
+                    status.set(format!("Reading file… {line_count} lines parsed"));
+                    TimeoutFuture::new(0).await;
+                    if is_stale(ctx, expected_gen) {
+                        return;
+                    }
+                }
             }
             Ok(None) => break,
             Err(err) => {
                 if !is_stale(ctx, expected_gen) {
-                    ctx.analysis.set(None);
-                    ctx.status.set(format!("Error reading file: {err}"));
-                    ctx.busy.set(false);
+                    analysis.set(None);
+                    status.set(format!("Error reading file: {err}"));
+                    busy.set(false);
                 }
                 return;
             }
@@ -121,37 +179,27 @@ async fn run_source<S: ChunkSource>(
     if initial_format.is_none()
         && let Some(detected) = extractor.detected_format()
     {
-        ctx.input_format.set(Some(detected));
+        input_format.set(Some(detected));
     }
     let mut blocks = extractor.finish();
     if blocks.is_empty() {
-        ctx.analysis.set(None);
-        ctx.status
-            .set("No valid entries found in the file.".to_string());
-        ctx.busy.set(false);
+        analysis.set(None);
+        status.set("No valid entries found in the file.".to_string());
+        busy.set(false);
         return;
     }
 
-    ctx.status
-        .set(format!("Parsed {line_count} lines — classifying…"));
+    status.set(format!("Parsed {line_count} lines — classifying…"));
     let all_classes = lmsd_classes();
     let total = blocks.len();
-    let mut processed = 0usize;
-    for chunk in blocks.chunks_mut(500) {
-        if is_stale(ctx, expected_gen) {
-            return;
-        }
-        classify_blocks(chunk, all_classes);
-        processed += chunk.len();
-        ctx.status
-            .set(format!("Classifying… {processed}/{total} entries"));
-        TimeoutFuture::new(0).await;
-        if is_stale(ctx, expected_gen) {
-            return;
-        }
+    if !classify_in_chunks(ctx, &mut blocks, all_classes, expected_gen).await {
+        return;
     }
-    ctx.status
-        .set(format!("Classified {total} entries — building gallery…"));
+    status.set(format!("Classified {total} entries — building gallery…"));
+    TimeoutFuture::new(0).await;
+    if is_stale(ctx, expected_gen) {
+        return;
+    }
 
     let result = build_analysis_from_classified(blocks, MAX_GALLERY_ITEMS, all_classes);
     if is_stale(ctx, expected_gen) {
@@ -159,9 +207,9 @@ async fn run_source<S: ChunkSource>(
     }
     let block_count = result.blocks.len();
     let gallery_count = result.gallery.len();
-    ctx.analysis.set(Some(result));
-    ctx.status.set(format!(
+    analysis.set(Some(result));
+    status.set(format!(
         "Done — {block_count} entries analyzed (showing {gallery_count} gallery items)."
     ));
-    ctx.busy.set(false);
+    busy.set(false);
 }

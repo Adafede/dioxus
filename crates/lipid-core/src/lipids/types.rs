@@ -22,6 +22,8 @@ pub(crate) struct ElementCounts {
     pub(crate) sulfur: u32,
     /// Combined halogen count (`F`, `Cl`, `Br`, `I`).
     pub(crate) halogens: u32,
+    /// Count of any atoms outside CHNOPS and halogens (e.g. metals/metalloids).
+    pub(crate) other_elements: u32,
 }
 
 impl ElementCounts {

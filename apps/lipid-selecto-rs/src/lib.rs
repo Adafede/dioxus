@@ -54,5 +54,16 @@ mod tests {
         assert_eq!(analysis.summary.total_items, 204);
         assert_eq!(analysis.summary.lipid_items, 195);
         assert_eq!(analysis.summary.unclassified, 9);
+
+        let asset_rows: Vec<&str> = asset_text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .collect();
+        let code_rows = example_smiles();
+        assert_eq!(
+            asset_rows, code_rows,
+            "bundled assets/example_lipids.smi must match example_smiles() verbatim"
+        );
     }
 }

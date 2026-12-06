@@ -234,8 +234,12 @@ pub fn build_analysis_from_classified(
     gallery_limit: usize,
     all_classes: &'static [ChemicalClass],
 ) -> Analysis {
+    let mut blocks = blocks;
     let summary = summarize(&blocks);
     let gallery = build_gallery(&blocks, gallery_limit, all_classes);
+    for block in &mut blocks {
+        block.parsed_molecule = None;
+    }
     Analysis {
         summary,
         gallery,

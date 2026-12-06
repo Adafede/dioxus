@@ -29,13 +29,13 @@ use ui::{
 use self::classes_card::LipidClassesCard;
 use self::gallery_panel::GalleryPanel;
 use self::summary_panel::SummaryPanel;
-use self::types::{DEFAULT_MASS_MAX, DEFAULT_MASS_MIN, SummaryFilters};
+use self::types::SummaryFilters;
 
 const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     app_id: "lipid-selecto-rs",
     title: "Lipid Selecto-rs",
     description: "Web app for filtering lipid mass spectrometry data by chemical class with interactive structure visualization",
-    inputs: &["lipid_file", "smarts_query"],
+    inputs: &["lipid_file"],
     outputs: &["filtered_lipids", "structures"],
     edam: EdamAnnotations {
         topics: &[
@@ -124,10 +124,10 @@ pub fn app() -> Element {
     let generation = upload::use_upload_gen();
     let filters = SummaryFilters {
         selected_classes: use_signal(|| ClassMatchSet::all(lmsd_classes().len())),
-        mz_min: use_signal(|| DEFAULT_MASS_MIN),
-        mz_max: use_signal(|| DEFAULT_MASS_MAX),
-        precursor_min: use_signal(|| DEFAULT_MASS_MIN),
-        precursor_max: use_signal(|| DEFAULT_MASS_MAX),
+        mz_min_text: use_signal(String::new),
+        mz_max_text: use_signal(String::new),
+        precursor_min_text: use_signal(String::new),
+        precursor_max_text: use_signal(String::new),
         adduct_filter: use_signal(String::new),
     };
     let ctx = UploadCtx {
@@ -137,15 +137,19 @@ pub fn app() -> Element {
         drag_active,
         analysis,
         input_format,
+        mz_min_text: filters.mz_min_text,
+        mz_max_text: filters.mz_max_text,
+        precursor_min_text: filters.precursor_min_text,
+        precursor_max_text: filters.precursor_max_text,
         adduct_filter: filters.adduct_filter,
         generation,
     };
 
     let on_file_change = move |evt: Event<FormData>| {
-        handle_uploaded_files(ctx, &evt.data().files());
+        handle_uploaded_files(&ctx, &evt.data().files());
     };
     let on_drop = move |evt: Event<DragData>| {
-        handle_uploaded_files(ctx, &evt.data().files());
+        handle_uploaded_files(&ctx, &evt.data().files());
     };
     let light = ColorScheme::LIGHT;
     let active_format = (*ctx.input_format.read()).unwrap_or(LipidFormat::Mgf);
@@ -166,23 +170,25 @@ pub fn app() -> Element {
                     "Filter uploaded MGF or SMILES files against LIPID MAPS rules and export results in the input format."
                 }
                 LipidClassesCard {}
-                { upload_panel(ctx, on_file_change, on_drop) }
+                { upload_panel(&ctx, on_file_change, on_drop) }
                 SummaryPanel { analysis, filters, input_format: active_format, status }
                 GalleryPanel { analysis, filters }
             }
-        }
-        SimpleAnalyticsBadge {
-            domain: "adafede.github.io".to_string(),
-            path: "/dioxus/lipid-selecto-rs/".to_string(),
+            SimpleAnalyticsBadge {
+                domain: "adafede.github.io".to_string(),
+                path: "/dioxus/lipid-selecto-rs/".to_string(),
+            }
         }
     }
 }
 
 fn upload_panel(
-    ctx: UploadCtx,
+    ctx: &UploadCtx,
     on_file_change: impl FnMut(Event<FormData>) + 'static,
     on_drop: impl FnMut(Event<DragData>) + 'static,
 ) -> Element {
+    let ctx_copy = *ctx;
+    let is_busy = *ctx.busy.read();
     rsx! {
         div { style: StyleBuilder::new().property("background", "rgba(255,255,255,0.9)").border("1px solid rgba(148,163,184,0.22)").border_radius("20px").box_shadow("0 12px 40px rgba(15, 23, 42, 0.08)").padding("1.25rem").build(),
             UploadZone {
@@ -192,20 +198,21 @@ fn upload_panel(
                 drag_active: ctx.drag_active,
                 on_file_change,
                 on_drop,
-                accept: ".mgf,text/plain,*",
+                accept: ".mgf,.smi,.smiles,.txt,text/plain",
                 label: "Drop an MGF or SMILES file here or click to browse",
                 hint: ".mgf or .smi files (SMILES annotation recommended for classification)",
                 icon: "📁",
             }
             button {
                 r#type: "button",
-                style: StyleBuilder::new().property("margin-top", "0.75rem").border("1px solid #cbd5e1").border_radius("8px").property("background", "#f8fafc").color("#334155").font_size("0.85rem").font_weight("600").padding("0.5rem 0.9rem").cursor("pointer").width("100%").build(),
+                disabled: is_busy,
+                style: StyleBuilder::new().property("margin-top", "0.75rem").border("1px solid #cbd5e1").border_radius("8px").property("background", "#f8fafc").color("#334155").font_size("0.85rem").font_weight("600").padding("0.5rem 0.9rem").cursor(if is_busy { "not-allowed" } else { "pointer" }).property("opacity", if is_busy { "0.6" } else { "1" }).width("100%").build(),
                 onclick: move |_| {
                     #[cfg(target_arch = "wasm32")]
-                    browser::load_example_dataset(ctx);
+                    browser::load_example_dataset(&ctx_copy);
                     #[cfg(not(target_arch = "wasm32"))]
                     {
-                        let mut status = ctx.status;
+                        let mut status = ctx_copy.status;
                         status.set("This app runs in the browser — open it via `dx serve`.".to_string());
                     }
                 },
@@ -223,11 +230,15 @@ pub(super) struct UploadCtx {
     pub(super) drag_active: Signal<bool>,
     pub(super) analysis: Signal<Option<Analysis>>,
     pub(super) input_format: Signal<Option<LipidFormat>>,
+    pub(super) mz_min_text: Signal<String>,
+    pub(super) mz_max_text: Signal<String>,
+    pub(super) precursor_min_text: Signal<String>,
+    pub(super) precursor_max_text: Signal<String>,
     pub(super) adduct_filter: Signal<String>,
     pub(super) generation: upload::UploadGen,
 }
 
-fn handle_uploaded_files(ctx: UploadCtx, files: &[dioxus::html::FileData]) {
+fn handle_uploaded_files(ctx: &UploadCtx, files: &[dioxus::html::FileData]) {
     upload::dispatch_file_upload(files, ctx.status, |file| {
         let detected_format = LipidFormat::from_path(&file.name);
         process_file_upload(ctx, file, detected_format);
@@ -235,22 +246,20 @@ fn handle_uploaded_files(ctx: UploadCtx, files: &[dioxus::html::FileData]) {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn process_file_upload(
-    mut ctx: UploadCtx,
-    file: upload::ExtractedFile,
-    format: Option<LipidFormat>,
-) {
-    ctx.input_format.set(format);
+fn process_file_upload(ctx: &UploadCtx, file: upload::ExtractedFile, format: Option<LipidFormat>) {
+    let mut input_format = ctx.input_format;
+    input_format.set(format);
     browser::start_analysis(file.blob, file.name, ctx, format);
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn process_file_upload(
-    mut ctx: UploadCtx,
-    file: upload::ExtractedFile,
-    format: Option<LipidFormat>,
-) {
+fn process_file_upload(ctx: &UploadCtx, file: upload::ExtractedFile, format: Option<LipidFormat>) {
+    let mut ctx = *ctx;
     ctx.generation.advance();
+    ctx.mz_min_text.set(String::new());
+    ctx.mz_max_text.set(String::new());
+    ctx.precursor_min_text.set(String::new());
+    ctx.precursor_max_text.set(String::new());
     ctx.adduct_filter.set(String::new());
     ctx.input_format.set(format);
     ctx.file_name.set(file.name);

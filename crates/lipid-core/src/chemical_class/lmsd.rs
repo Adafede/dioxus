@@ -80,9 +80,14 @@ pub fn lmsd_classes() -> &'static [ChemicalClass] {
 
 /// Shared [`SmartsSet`] index compiled from [`lmsd_classes`] for single-pass screening.
 #[must_use]
-pub(crate) fn lmsd_smarts_set() -> Option<&'static SmartsSet> {
-    static SET: LazyLock<Option<SmartsSet>> = LazyLock::new(|| {
-        SmartsSet::from_smarts(lmsd_classes().iter().map(|class| class.smarts)).ok()
+pub(crate) fn lmsd_smarts_set() -> &'static SmartsSet {
+    static SET: LazyLock<SmartsSet> = LazyLock::new(|| {
+        #[expect(
+            clippy::expect_used,
+            reason = "all 86 built-in LMSD SMARTS patterns are static literals validated by tests"
+        )]
+        SmartsSet::from_smarts(lmsd_classes().iter().map(|class| class.smarts))
+            .expect("all 86 built-in LMSD SMARTS patterns must compile into SmartsSet")
     });
-    SET.as_ref()
+    &SET
 }

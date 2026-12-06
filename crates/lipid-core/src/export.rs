@@ -39,7 +39,6 @@ impl ClassTags {
 fn tags_for(
     mask: crate::bitset::ClassMatchSet,
     classification: Option<LipidClassification>,
-    primary_class_name: Option<&str>,
     classes: &[ChemicalClass],
 ) -> ClassTags {
     let mut matched = classes.iter().filter(|c| mask.contains(c.index)).peekable();
@@ -48,10 +47,9 @@ fn tags_for(
             || "Other Lipids [-]".to_string(),
             |c| c.family.category().to_string(),
         );
-        let main_class = primary_class_name.unwrap_or("-").to_string();
         return ClassTags {
             category,
-            main_class,
+            main_class: "-".to_string(),
             sub_class: "-",
         };
     }
@@ -61,12 +59,7 @@ fn tags_for(
 /// Compute `CATEGORY` / `MAIN_CLASS` / `SUB_CLASS` tags from a [`GalleryItem`].
 #[must_use]
 pub(crate) fn class_tags_from_gallery(item: &GalleryItem, classes: &[ChemicalClass]) -> ClassTags {
-    tags_for(
-        item.class_matches,
-        item.classification,
-        item.primary_class_name.as_deref(),
-        classes,
-    )
+    tags_for(item.class_matches, item.classification, classes)
 }
 
 fn tags_from_matched<'a>(
@@ -108,7 +101,7 @@ fn tags_from_matched<'a>(
 /// Compute fallback tags directly from a [`SpectrumBlock`].
 #[must_use]
 pub(crate) fn class_tags_from_block(block: &SpectrumBlock, classes: &[ChemicalClass]) -> ClassTags {
-    tags_for(block.class_matches(), block.classification, None, classes)
+    tags_for(block.class_matches(), block.classification, classes)
 }
 
 /// Look up matching gallery item tags if in gallery cap, otherwise derive from block.
@@ -130,7 +123,21 @@ fn write_class_comments(out: &mut String, tags: &ClassTags) {
     }
 }
 
-/// Insert `COMMENT=LIPID_MAPS_*` lines right after `BEGIN IONS`.
+fn push_without_lipid_maps_comments(out: &mut String, text: &str) {
+    for segment in text.split_inclusive('\n') {
+        let trimmed = segment.trim_start();
+        if trimmed.len() >= 19
+            && trimmed
+                .get(..19)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("COMMENT=LIPID_MAPS_"))
+        {
+            continue;
+        }
+        out.push_str(segment);
+    }
+}
+
+/// Insert `COMMENT=LIPID_MAPS_*` lines right after `BEGIN IONS`, replacing any existing ones.
 #[must_use]
 pub(crate) fn insert_class_comment(block_raw: &str, tags: &ClassTags) -> String {
     let mut out = String::with_capacity(block_raw.len() + 128);
@@ -147,7 +154,7 @@ pub(crate) fn insert_class_comment(block_raw: &str, tags: &ClassTags) -> String 
             let (before, after) = block_raw.split_at(split_pos);
             out.push_str(before);
             write_class_comments(&mut out, tags);
-            out.push_str(after);
+            push_without_lipid_maps_comments(&mut out, after);
         } else {
             out.push_str(block_raw);
             out.push('\n');
@@ -155,7 +162,7 @@ pub(crate) fn insert_class_comment(block_raw: &str, tags: &ClassTags) -> String 
         }
     } else {
         write_class_comments(&mut out, tags);
-        out.push_str(block_raw);
+        push_without_lipid_maps_comments(&mut out, block_raw);
     }
     out
 }

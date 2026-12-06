@@ -68,6 +68,18 @@ impl BlockExtractor {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             return;
         }
+        if self.blocks.is_empty()
+            && let Some((first, second)) = split_smiles_columns(trimmed)
+        {
+            let looks_like_smiles_header = first.eq_ignore_ascii_case("smiles")
+                || second.is_some_and(|s| s.eq_ignore_ascii_case("smiles"));
+            if looks_like_smiles_header
+                && try_parse_smiles(first).is_none()
+                && second.and_then(try_parse_smiles).is_none()
+            {
+                return;
+            }
+        }
         self.index += 1;
         if let Some(block) = parse_smiles_line(self.index, trimmed) {
             self.blocks.push(block);

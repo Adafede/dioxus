@@ -88,7 +88,7 @@ CCCCCCCCCCCCCCCC(=O)O palmitic_acid
 }
 
 #[test]
-fn example_smiles_and_asset_file_parse_classify_and_depict() {
+fn example_smiles_parse_classify_and_depict() {
     let example_text = example_smiles().join("\n");
     let (blocks, summary) = analyze(&example_text);
     assert_eq!(blocks.len(), 204);
@@ -191,5 +191,58 @@ fn filtered_gallery_includes_classes_beyond_initial_cache_cap() {
     assert!(
         !filtered.is_empty(),
         "sterols beyond cap 16 must appear when filtering by ST"
+    );
+}
+
+#[test]
+fn mgf_handles_case_insensitive_keys_title_priority_empty_smiles_and_memory_cleanup() {
+    let mgf = "\
+BEGIN IONS
+scans=42
+name=NameWinsOverScans
+smiles=
+formula=C16H32O2
+pepmass=255.23 1000
+END IONS
+BEGIN IONS
+scans=99
+title=TitleWinsOverAll
+smiles=CCCCCCCCCCCCCCCC(=O)O
+pepmass=257.24 1000
+END IONS
+BEGIN IONS
+NAME=NonLipid
+SMILES=c1ccccc1C(=O)O
+100.0 50.0
+END IONS
+";
+    let mut blocks = extract_blocks(mgf);
+    assert_eq!(
+        blocks[0].title.as_deref(),
+        Some("NameWinsOverScans"),
+        "NAME must take priority over earlier SCANS"
+    );
+    assert_eq!(
+        blocks[0].psm_smiles, None,
+        "empty SMILES= must be ignored rather than stored as Some(\"\")"
+    );
+    assert_eq!(blocks[0].precursor_mz, Some(255.23));
+    assert_eq!(
+        blocks[1].title.as_deref(),
+        Some("TitleWinsOverAll"),
+        "TITLE must take priority over earlier SCANS"
+    );
+
+    crate::classify_blocks(&mut blocks, lmsd_classes());
+    assert!(blocks[0].is_lipid(), "empty SMILES= fell back to FORMULA=");
+    assert!(
+        !blocks[2].is_lipid() && blocks[2].raw.is_empty(),
+        "non-lipid raw block buffer must be cleared after classification"
+    );
+
+    let full = crate::build_analysis_from_classified(blocks, 1, lmsd_classes());
+    assert!(
+        full.blocks.iter().all(|b| b.parsed_molecule.is_none()),
+        "parsed ASTs must be dropped after gallery projection"
     );
 }

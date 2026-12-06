@@ -10,10 +10,12 @@ This document explains the SMARTS classification rules compiled into
   broad structural checks for acyclic `FA`, `GL`, `GP`, and `SP` lipids, plus a
   conservative molecular-formula fallback when SMILES is absent or unparsable.
 
-## Conceptual Family Reference Patterns
+## Conceptual Family Motifs (Non-Runtime Illustrations)
 
-The tables below summarize representative SMARTS motifs for the 8 LIPID MAPS
-categories:
+The tables below show conceptual structural motifs for the 8 LIPID MAPS
+categories; runtime filtering compiles only the 86 LMSD main-class rules in
+`crates/lipid-core/src/chemical_class/lmsd_part{1,2}.rs` and the acyclic/formula
+rules in `crates/lipid-core/src/lipids/classify.rs`:
 
 - **Fatty Acyls (FA)**: Saturated (`FA`), Monounsaturated (`MUFA`),
   Polyunsaturated (`PUFA`)

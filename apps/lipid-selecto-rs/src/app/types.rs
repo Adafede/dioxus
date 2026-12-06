@@ -7,11 +7,6 @@ use dioxus::prelude::{ReadableExt, Signal};
 use lipid_core::{ClassMatchSet, FilterCriteria};
 use ui::{ColorScheme, StyleBuilder};
 
-/// Default lower mass / m/z filter bound.
-pub(super) const DEFAULT_MASS_MIN: f64 = 0.0;
-/// Default upper mass / m/z filter bound.
-pub(super) const DEFAULT_MASS_MAX: f64 = 5000.0;
-
 /// Maximum number of structure cards rendered in the interactive gallery grid.
 pub(super) const MAX_GALLERY_ITEMS: usize = 96;
 
@@ -24,26 +19,43 @@ pub(super) fn section_subheading() -> String {
         .build()
 }
 
+/// Resolve an optional UI numeric filter bound; blank or unparsable falls back to unbounded (`fallback`).
+pub(super) fn resolve_bound_text(raw: &str, fallback: f64) -> f64 {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return fallback;
+    }
+    trimmed
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .unwrap_or(fallback)
+}
+
 /// Grouped reactive filter signals shared across summary, gallery, and export panels.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct SummaryFilters {
     pub(super) selected_classes: Signal<ClassMatchSet>,
-    pub(super) mz_min: Signal<f64>,
-    pub(super) mz_max: Signal<f64>,
-    pub(super) precursor_min: Signal<f64>,
-    pub(super) precursor_max: Signal<f64>,
+    pub(super) mz_min_text: Signal<String>,
+    pub(super) mz_max_text: Signal<String>,
+    pub(super) precursor_min_text: Signal<String>,
+    pub(super) precursor_max_text: Signal<String>,
     pub(super) adduct_filter: Signal<String>,
 }
 
 impl SummaryFilters {
     pub(super) fn with_criteria<R>(&self, f: impl FnOnce(&FilterCriteria<'_>) -> R) -> R {
         let adduct = self.adduct_filter.read();
+        let mz_min = resolve_bound_text(&self.mz_min_text.read(), f64::NEG_INFINITY);
+        let mz_max = resolve_bound_text(&self.mz_max_text.read(), f64::INFINITY);
+        let precursor_min = resolve_bound_text(&self.precursor_min_text.read(), f64::NEG_INFINITY);
+        let precursor_max = resolve_bound_text(&self.precursor_max_text.read(), f64::INFINITY);
         let criteria = FilterCriteria {
             selected_classes: *self.selected_classes.read(),
-            mz_min: *self.mz_min.read(),
-            mz_max: *self.mz_max.read(),
-            precursor_min: *self.precursor_min.read(),
-            precursor_max: *self.precursor_max.read(),
+            mz_min,
+            mz_max,
+            precursor_min,
+            precursor_max,
             adduct: &adduct,
         };
         f(&criteria)

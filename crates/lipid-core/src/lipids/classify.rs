@@ -6,33 +6,25 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-#[cfg(test)]
-use chematic::chem;
 use chematic::core::Molecule;
 use chematic::smarts::{self, QueryMolecule};
 
 use super::types::ElementCounts;
-#[cfg(test)]
-use super::types::LipidClassification;
+use crate::chemical_class::parse_static_smarts;
 use crate::chemical_class::prefilter::MoleculeSummary;
 use crate::family::LipidFamily;
 
 macro_rules! lazy_smarts {
     ($name:ident, $pat:literal) => {
-        static $name: LazyLock<Option<QueryMolecule>> =
-            LazyLock::new(|| smarts::parse_smarts($pat).ok());
+        static $name: LazyLock<QueryMolecule> = LazyLock::new(|| parse_static_smarts($pat));
     };
 }
 
-#[cfg(test)]
-lazy_smarts!(Q_RING, "[R]");
 lazy_smarts!(Q_PHOSPHATE, "[PX4](=[OX1])([OX2])[OX2]");
 lazy_smarts!(
     Q_GLYCEROPHOSPHATE,
     "[CX4][CHX4]([OX2])[CH2X4][OX2][PX4](=[OX1])([OX2])[OX2]"
 );
-lazy_smarts!(Q_CHOLINE, "[NX4+]");
-lazy_smarts!(Q_ETHANOLAMINE, "[NX3][CX4]");
 lazy_smarts!(
     Q_TRIGLYCERIDE,
     "[CH2X4]([OX2][CX3](=[OX1])[#6])[CHX4]([OX2][CX3](=[OX1])[#6])[CH2X4][OX2][CX3](=[OX1])[#6]"
@@ -60,18 +52,8 @@ lazy_smarts!(
 lazy_smarts!(Q_SPHINGOID, "[CH2X4]([OX2])[CHX4]([NX3])[CX4]");
 lazy_smarts!(Q_CARBOXYLIC_ACID, "[#6;!a;!R][CX3](=[OX1])[OX2H1,OX1-]");
 
-fn has_query(molecule: &Molecule, query: &LazyLock<Option<QueryMolecule>>) -> bool {
-    let Some(parsed) = query.as_ref() else {
-        return false;
-    };
-    smarts::has_match_with_config(parsed, molecule, &smarts::MatchConfig::default())
-}
-
-/// Returns `true` when `molecule` contains no ring atoms.
-#[cfg(test)]
-#[must_use]
-pub(crate) fn is_acyclic(molecule: &Molecule) -> bool {
-    !has_query(molecule, &Q_RING)
+fn has_query(molecule: &Molecule, query: &LazyLock<QueryMolecule>) -> bool {
+    smarts::has_match_with_config(query, molecule, &smarts::MatchConfig::default())
 }
 
 /// Structural broad lipid classification for an already-confirmed acyclic molecule,
@@ -96,11 +78,9 @@ pub(crate) fn classify_acyclic_molecule_with_summary(
 
     if p_count >= 1
         && o_count >= 4
-        && n_count >= 1
         && has_query(molecule, &Q_PHOSPHATE)
         && has_query(molecule, &Q_GLYCEROPHOSPHATE)
         && has_chain()
-        && (has_query(molecule, &Q_CHOLINE) || has_query(molecule, &Q_ETHANOLAMINE))
     {
         return Some(LipidFamily::Glycerophospholipids);
     }
@@ -126,28 +106,6 @@ pub(crate) fn classify_acyclic_molecule_with_summary(
     None
 }
 
-#[cfg(test)]
-pub(crate) fn classify_acyclic_molecule(molecule: &Molecule) -> Option<LipidFamily> {
-    let summary = MoleculeSummary::from_molecule(molecule);
-    classify_acyclic_molecule_with_summary(molecule, &summary)
-}
-
-#[cfg(test)]
-pub(crate) fn classify_smiles(smiles: &str) -> Option<LipidClassification> {
-    let trimmed = smiles.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let molecule = chem_depict::parse_smiles_safe(trimmed).ok()?;
-    let family = is_acyclic(&molecule)
-        .then(|| classify_acyclic_molecule(&molecule))
-        .flatten()?;
-    Some(LipidClassification {
-        family,
-        derived_from_smiles: true,
-    })
-}
-
 fn classify_from_counts(counts: &ElementCounts) -> Option<LipidFamily> {
     let carbon = u64::from(counts.carbon);
     let hydrogen = u64::from(counts.hydrogen);
@@ -159,7 +117,7 @@ fn classify_from_counts(counts: &ElementCounts) -> Option<LipidFamily> {
     let db = counts.double_bond_equivalent();
     let heavy = carbon + nitrogen + oxygen + phosphorus + sulfur + halogens;
 
-    if carbon == 0 || heavy < 4 {
+    if counts.other_elements > 0 || carbon == 0 || heavy < 4 {
         return None;
     }
     let h_within_bounds = hydrogen > carbon
@@ -211,23 +169,12 @@ pub(crate) fn classify_formula_map(
     classify_from_counts(&counts)
 }
 
-/// Conservative formula-only fallback classifier when SMILES is missing or invalid.
-#[cfg(test)]
-#[must_use]
-pub(crate) fn classify_formula(formula: &str) -> Option<LipidFamily> {
-    let trimmed = formula.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let map = chem::parse_formula(trimmed).ok()?;
-    classify_formula_map(&map)
-}
-
 pub(crate) fn formula_counts(
     map: &HashMap<String, u32, impl std::hash::BuildHasher>,
 ) -> ElementCounts {
     let mut counts = ElementCounts::default();
     let mut halogens = 0u32;
+    let mut other_elements = 0u32;
     for (symbol, value) in map {
         match symbol.as_str() {
             "C" => counts.carbon = *value,
@@ -237,9 +184,10 @@ pub(crate) fn formula_counts(
             "P" => counts.phosphorus = *value,
             "S" => counts.sulfur = *value,
             "F" | "Cl" | "Br" | "I" => halogens = halogens.saturating_add(*value),
-            _ => {}
+            _ => other_elements = other_elements.saturating_add(*value),
         }
     }
     counts.halogens = halogens;
+    counts.other_elements = other_elements;
     counts
 }

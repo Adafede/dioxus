@@ -96,7 +96,7 @@ Canonical domain and system terms shared across crate APIs, CLI help, and UI cop
   | `ChunkSource`     | Async byte-range reader abstraction implemented by native `SliceSource` and browser `BlobSource` |
   | `SpectrumBlock`   | One parsed `BEGIN IONS ... END IONS` MGF spectrum or SMILES row in `lipid-core`          |
   | `MgfBlock`        | Parsed MGF header and fragment peak record emitted by `mgf::MgfLineParser`               |
-  | `ChemicalClass`   | Indexed LMSD main class entry with precompiled SMARTS query and parent `LipidFamily`     |
+  | `ChemicalClass`   | Indexed LMSD main class entry with on-demand standalone SMARTS query/prefilter and parent `LipidFamily` |
   | `LipidFamily`     | Top-level LIPID MAPS structural category (`FA`, `GL`, `GP`, `SP`, `ST`, `PR`, `SL`, `PK`) |
   | `PrecursorStats`  | Bounded streaming summary of precursor mass errors and sampled scatter points             |
   | `CalibrationModel` | MS2 fragment mass-error correction mode (`None`, `OrbitrapPPM`, `TOFDa`) parameterized by `ShrinkageLambda` |
