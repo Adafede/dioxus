@@ -228,3 +228,60 @@ fn enumerate_enforces_implicit_h_valence_for_double_triple_and_multi_single_bond
         "second single bond to same CH must fail after first consumes its only implicit H"
     );
 }
+
+#[test]
+fn inverted_repeat_range_returns_error_and_subgraph_preserves_hydrogen_valence() {
+    let scaffold = mol("CC");
+    let err = crate::roundtrip::enumerate_repeating(
+        &scaffold,
+        &crate::types::RepeatUnit {
+            atoms: vec![0, 1],
+            min: 3,
+            max: 1,
+        },
+    )
+    .expect_err("min > max must fail loudly");
+    assert!(matches!(
+        err,
+        crate::error::CxError::InvalidRepeatRange { min: 3, max: 1 }
+    ));
+
+    // Pyrrole N-methylation: [nH]1cccc1 + CH3 at N (atom 4) must decrement hydrogen_count.
+    let pyrrole = mol("c1ccc[nH]1");
+    let n_pos = (0..pyrrole.atom_count())
+        .find(|&i| {
+            pyrrole
+                .atom(AtomIdx(u32::try_from(i).unwrap_or(0)))
+                .element
+                .atomic_number()
+                == 7
+        })
+        .expect("pyrrole has N");
+    let methylated = enumerate(
+        &pyrrole,
+        &[methyl()],
+        &[AttachmentTarget::Variable(vec![n_pos])],
+    )
+    .expect("pyrrole N-methylation succeeds");
+    assert_eq!(
+        methylated,
+        vec![canonical_smiles(&mol("Cn1cccc1"))],
+        "attaching to [nH] must yield N-methylpyrrole, not broken valence"
+    );
+
+    // Subgraph removing one neighbor of N-methylpyrrole must restore [nH] hydrogen count.
+    let n_me_pyrrole = mol("Cn1cccc1");
+    let keep: Vec<bool> = (0..n_me_pyrrole.atom_count())
+        .map(|i| {
+            n_me_pyrrole
+                .atom(AtomIdx(u32::try_from(i).unwrap_or(0)))
+                .aromatic
+        })
+        .collect();
+    let sub = crate::graph::subgraph(&n_me_pyrrole, &keep);
+    assert_eq!(
+        canonical_smiles(&sub),
+        canonical_smiles(&mol("c1ccc[nH]1")),
+        "dropping exocyclic C from aromatic N restores [nH]"
+    );
+}

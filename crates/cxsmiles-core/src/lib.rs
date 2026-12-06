@@ -44,8 +44,11 @@ pub use pipeline::{generate, generate_with_options};
 pub use types::{ConstructKind, Coverage, CxOptions, CxResult, FloatingPart, RepeatUnit};
 
 #[cfg(test)]
-#[expect(clippy::unwrap_used)]
-#[expect(clippy::expect_used)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "unit tests unwrap validated fixture parses"
+)]
+#[expect(clippy::expect_used, reason = "unit tests expect valid fixture inputs")]
 #[expect(
     clippy::indexing_slicing,
     reason = "tests index fixtures of asserted lengths"

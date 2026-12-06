@@ -100,8 +100,8 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     assert_eq!(pfas.construct, ConstructKind::Repeating);
     assert_roundtrip(&pfas, &pfas_mols);
     assert!(pfas.coverage.is_clean());
-    assert_eq!(pfas.scaffold_smiles, "OC(=O)C(F)(F)C(F)F");
-    assert_eq!(pfas.cx_smiles, "OC(=O)C(F)(F)C(F)F |Sg:n:3,4,5:1-3:ht|");
+    assert_eq!(pfas.scaffold_smiles, "C(F)(F)C(F)(F)C(=O)O");
+    assert_eq!(pfas.cx_smiles, "C(F)(F)C(F)(F)C(=O)O |Sg:n:3,4,5:1-3:ht|");
     let unit = pfas.repeat_unit.expect("repeat unit is populated");
     assert_eq!(unit.atoms, vec![3, 4, 5]);
     assert_eq!((unit.min, unit.max), (1, 3));
@@ -111,26 +111,42 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     let alkyl = generate(&lines(alkyl_in)).unwrap();
     assert_eq!(alkyl.construct, ConstructKind::Repeating);
     assert_roundtrip(&alkyl, &alkyl_mols);
-    assert_eq!(alkyl.scaffold_smiles, "CCCCCCC");
-    assert!(alkyl.cx_smiles.contains("Sg:n:3:1-3:ht"));
+    assert_eq!(alkyl.scaffold_smiles, "C(CCC)CCC");
+    assert!(alkyl.cx_smiles.starts_with("C(CCC)CCC |Sg:n:"));
+    assert!(alkyl.cx_smiles.ends_with(":1-3:ht|"));
+    assert_eq!(
+        alkyl
+            .repeat_unit
+            .as_ref()
+            .map(|u| (u.atoms.len(), u.min, u.max)),
+        Some((1, 1, 3))
+    );
 
-    for (series, expected_cx, expected_enum) in [
-        ("CCCCCCC\nCCCCCCCCC", "CCCCCCC |Sg:n:2,3:1-2:ht|", 2usize),
+    for (series, expected_scaffold, expected_unit_len, expected_max, expected_enum) in [
+        ("CCCCCCC\nCCCCCCCCC", "C(CCC)CCC", 2usize, 2usize, 2usize),
         (
             "CCCCCCC\nCCCCCCCCCC\nCCCCCCCCCCCCC",
-            "CCCCCCC |Sg:n:2,3,4:1-3:ht|",
+            "C(CCC)CCC",
+            3usize,
+            3usize,
             3usize,
         ),
         (
             "CCCCCC\nCCCCCCCC\nCCCCCCCCCC",
-            "CCCCCC |Sg:n:1,2:1-3:ht|",
+            "C(C)CCCC",
+            2usize,
+            3usize,
             3usize,
         ),
     ] {
         let mols = parse_list(&lines(series)).expect("valid SMILES");
         let r = build_repeating(&mols).expect("repeat detected");
         assert_eq!(r.construct, ConstructKind::Repeating);
-        assert_eq!(r.cx_smiles, expected_cx);
+        assert_eq!(r.scaffold_smiles, expected_scaffold);
+        let unit = r.repeat_unit.as_ref().expect("repeat unit is populated");
+        assert_eq!(unit.atoms.len(), expected_unit_len);
+        assert_eq!((unit.min, unit.max), (1, expected_max));
+        assert!(r.cx_smiles.ends_with(&format!(":1-{expected_max}:ht|")));
         assert_eq!(r.enumerated.len(), expected_enum);
         assert!(r.coverage.is_clean());
         assert_roundtrip(&r, &mols);
@@ -288,4 +304,41 @@ fn permutation_invariance_holds_across_positional_and_repeating_series() {
             assert_eq!(res.enumerated, base.enumerated, "enumerated mismatch");
         }
     }
+}
+
+#[test]
+fn identical_inputs_classify_as_best_effort_and_non_canonical_repeats_converge() {
+    let dup = generate(&["CC".to_string(), "CC".to_string()]).expect("duplicate series builds");
+    assert_eq!(
+        dup.construct,
+        ConstructKind::BestEffort,
+        "identical inputs with no positional m: block must classify as BestEffort"
+    );
+    assert_eq!(dup.cx_smiles, "CC");
+
+    let canonical_form = generate(&lines(
+        "OC(=O)C(F)(F)C(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)F\nOC(=O)C(F)(F)C(F)(F)C(F)(F)C(F)F",
+    ))
+    .expect("canonical order series builds");
+    let reordered_form = generate(&lines(
+        "FC(F)C(F)(F)C(=O)O\nFC(F)C(F)(F)C(F)(F)C(=O)O\nFC(F)C(F)(F)C(F)(F)C(F)(F)C(=O)O",
+    ))
+    .expect("reordered SMILES spelling builds");
+    assert_eq!(
+        canonical_form.cx_smiles, reordered_form.cx_smiles,
+        "repeating output must be independent of input SMILES atom ordering"
+    );
+    assert_eq!(
+        canonical_form.scaffold_smiles, reordered_form.scaffold_smiles,
+        "scaffold SMILES must be canonicalized"
+    );
+}
+
+#[test]
+fn parse_list_rejects_excessive_input_count_and_bytes() {
+    let too_many: Vec<String> = vec!["C".to_string(); crate::parse::MAX_INPUT_SMILES + 1];
+    assert!(
+        matches!(parse_list(&too_many), Err(CxError::InputTooLarge { .. })),
+        "excessive line count must fail before O(N^2) clustering"
+    );
 }

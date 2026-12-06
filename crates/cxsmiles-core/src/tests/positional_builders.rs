@@ -30,8 +30,8 @@ fn a_pendant_two_atom_chain_splits_into_two_defs() {
 
 #[test]
 fn a_branched_floating_group_is_not_split() {
-    let c = mol("CC(C)C");
-    let defs = floating_defs(&c, &[0, 2, 3], &[true, false, false, false, true]);
+    let c = mol("CC(C)CO");
+    let defs = floating_defs(&c, &[0, 1, 2], &[false, false, false, true, true]);
     assert_eq!(defs.len(), 1, "a branch stays whole");
     assert!(!defs[0].split, "and is not the split variant");
 }
@@ -51,7 +51,7 @@ fn an_unmatched_scaffold_offers_every_position() {
 #[test]
 fn a_fragment_is_written_with_a_star_and_the_attachment_first() {
     let m = mol("CCO");
-    let (atoms, bonds, attach) = extract_subgraph(&m, &[1, 2]);
+    let (atoms, bonds, attach) = extract_subgraph(&m, &[2, 1]);
     let (atoms, bonds, attach) = reorder_attachment_first(atoms, bonds, attach);
     let def = FloatingDef {
         atoms,
@@ -63,7 +63,7 @@ fn a_fragment_is_written_with_a_star_and_the_attachment_first() {
     let smi = write_fragment_first(&def);
     assert!(
         smi.starts_with("CO"),
-        "the attachment (the oxygen) is written first: {smi}"
+        "the attachment (carbon atom 1, attached to kept atom 0) is placed first: {smi}"
     );
 }
 

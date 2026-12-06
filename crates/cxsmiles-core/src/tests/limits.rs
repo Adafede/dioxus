@@ -76,7 +76,7 @@ fn a_repeat_range_past_the_ceiling_is_refused_with_the_range_in_the_message() {
 }
 
 #[test]
-fn a_repeat_range_sitting_exactly_on_the_count_ceiling_is_still_refused() {
+fn a_repeat_range_within_count_ceiling_past_atom_ceiling_is_refused() {
     let scaffold = chain_mol(MAX_MOLECULE_ATOMS + 1);
     let unit = RepeatUnit {
         atoms: (0..MAX_MOLECULE_ATOMS).collect(),

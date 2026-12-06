@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use chematic::core::{AtomIdx, BondOrder, Molecule, MoleculeBuilder};
+use chematic::core::{AtomIdx, BondOrder, Chirality, Element, Molecule, MoleculeBuilder};
 use chematic::smarts::{
     AtomPrimitive, AtomQuery, BondPrimitive, BondQuery, QueryAtom, QueryBond, QueryMolecule,
     find_matches,
@@ -96,14 +96,109 @@ pub(crate) const fn bond_to_primitive(order: BondOrder) -> BondPrimitive {
     }
 }
 
+const fn bond_valence_cost(order: BondOrder) -> u8 {
+    match order {
+        BondOrder::Double => 2,
+        BondOrder::Triple => 3,
+        _ => 1,
+    }
+}
+
+/// Union-find path-compressing root lookup bounded by `parent.len()`.
+pub(crate) fn find_root(parent: &mut [usize], x: usize) -> usize {
+    let mut r = x;
+    for _ in 0..parent.len() {
+        let Some(&next) = parent.get(r) else {
+            break;
+        };
+        if next == r {
+            break;
+        }
+        r = next;
+    }
+    let mut cur = x;
+    for _ in 0..parent.len() {
+        let Some(slot) = parent.get_mut(cur) else {
+            break;
+        };
+        if *slot == r {
+            break;
+        }
+        let next = *slot;
+        *slot = r;
+        cur = next;
+    }
+    r
+}
+
+/// Disjoint-set union-find over dense indices `0..n`.
+pub(crate) struct UnionFind {
+    parent: Vec<usize>,
+}
+
+impl UnionFind {
+    pub(crate) fn new(n: usize) -> Self {
+        Self {
+            parent: (0..n).collect(),
+        }
+    }
+
+    pub(crate) fn find(&mut self, x: usize) -> usize {
+        find_root(&mut self.parent, x)
+    }
+
+    pub(crate) fn union(&mut self, a: usize, b: usize) {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra != rb
+            && let Some(slot) = self.parent.get_mut(rb)
+        {
+            *slot = ra;
+        }
+    }
+}
+
 /// Build a molecule from the kept subset of `mol`'s atoms and internal bonds.
+///
+/// Adjusts explicit bracket hydrogen counts and clears invalid stereochemistry on
+/// kept atoms that lost bonds to removed atoms.
 pub(crate) fn subgraph(mol: &Molecule, keep: &[bool]) -> Molecule {
     let n = mol.atom_count();
+    let mut dropped_valence = vec![0u8; n];
+    for (_, be) in mol.bonds() {
+        let a = atom_usize(be.atom1);
+        let c = atom_usize(be.atom2);
+        let keep_a = keep.get(a).copied() == Some(true);
+        let keep_c = keep.get(c).copied() == Some(true);
+        let cost = bond_valence_cost(be.order);
+        if keep_a
+            && !keep_c
+            && let Some(slot) = dropped_valence.get_mut(a)
+        {
+            *slot = slot.saturating_add(cost);
+        } else if keep_c
+            && !keep_a
+            && let Some(slot) = dropped_valence.get_mut(c)
+        {
+            *slot = slot.saturating_add(cost);
+        }
+    }
     let mut b = MoleculeBuilder::new();
     let mut map: Vec<Option<AtomIdx>> = vec![None; n];
     for (i, &keep_atom) in keep.iter().enumerate() {
         if keep_atom && let Some(slot) = map.get_mut(i) {
-            *slot = Some(b.add_atom(mol.atom(atom_idx(i)).clone()));
+            let mut atom = mol.atom(atom_idx(i)).clone();
+            let dropped = dropped_valence.get(i).copied().unwrap_or(0);
+            if dropped > 0 {
+                atom.chirality = Chirality::None;
+                atom.cip_code = None;
+                if let Some(h) = atom.hydrogen_count {
+                    atom.hydrogen_count = Some(h.saturating_add(dropped));
+                } else if atom.aromatic && atom.element == Element::N {
+                    atom.hydrogen_count = Some(dropped);
+                }
+            }
+            *slot = Some(b.add_atom(atom));
         }
     }
     for (_, be) in mol.bonds() {

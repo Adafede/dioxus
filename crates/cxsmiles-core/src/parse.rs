@@ -8,19 +8,42 @@ use chematic::fp::{BitVec2048, ecfp4};
 use chematic::smiles::parse;
 
 use crate::error::CxError;
+use crate::graph::UnionFind;
+#[cfg(test)]
+pub(crate) use crate::graph::find_root;
 
-/// Parse non-blank SMILES lines into molecules, failing on the first invalid line.
+pub(crate) const MAX_INPUT_SMILES: usize = 2_000;
+pub(crate) const MAX_INPUT_BYTES: usize = 1_000_000;
+
+/// Parse non-blank SMILES lines into molecules, failing on excessive input or invalid syntax.
 pub(crate) fn parse_list(smiles: &[String]) -> Result<Vec<Molecule>, CxError> {
     let mut mols = Vec::new();
+    let mut total_bytes = 0usize;
     for s in smiles {
         let trimmed = s.trim();
         if trimmed.is_empty() {
             continue;
         }
+        total_bytes = total_bytes.saturating_add(trimmed.len());
+        if mols.len() >= MAX_INPUT_SMILES || total_bytes > MAX_INPUT_BYTES {
+            return Err(CxError::InputTooLarge {
+                lines: mols.len().saturating_add(1),
+                bytes: total_bytes,
+                max_lines: MAX_INPUT_SMILES,
+                max_bytes: MAX_INPUT_BYTES,
+            });
+        }
         let mol = parse(trimmed).map_err(|err| CxError::ParseFailed {
             smiles: trimmed.to_string(),
             detail: format!("{err:?}"),
         })?;
+        if mol.atom_count() > crate::roundtrip::MAX_MOLECULE_ATOMS {
+            return Err(CxError::ScaffoldTooLarge {
+                atoms: mol.atom_count(),
+                arrangements: 1,
+                limit: crate::roundtrip::MAX_MOLECULE_ATOMS,
+            });
+        }
         mols.push(mol);
     }
     Ok(mols)
@@ -33,21 +56,16 @@ pub(crate) fn cluster_indices(mols: &[Molecule], threshold: f64) -> Vec<Vec<usiz
         return Vec::new();
     }
     let fps: Vec<BitVec2048> = mols.iter().map(ecfp4).collect();
-    let mut parent: Vec<usize> = (0..n).collect();
+    let mut uf = UnionFind::new(n);
     for (i, fp_i) in fps.iter().enumerate() {
         for (offset, fp_j) in fps.get(i + 1..).unwrap_or_default().iter().enumerate() {
             let j = i + 1 + offset;
             if fp_i.tanimoto(fp_j) >= threshold {
-                let (ri, rj) = (find_root(&mut parent, i), find_root(&mut parent, j));
-                if ri != rj
-                    && let Some(slot) = parent.get_mut(ri)
-                {
-                    *slot = rj;
-                }
+                uf.union(i, j);
             }
         }
     }
-    let roots: Vec<usize> = (0..n).map(|i| find_root(&mut parent, i)).collect();
+    let roots: Vec<usize> = (0..n).map(|i| uf.find(i)).collect();
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by_key(|&i| roots.get(i).copied().unwrap_or(usize::MAX));
 
@@ -83,31 +101,4 @@ pub(crate) fn cluster(mols: &[Molecule], threshold: f64) -> Vec<Vec<Molecule>> {
                 .collect()
         })
         .collect()
-}
-
-/// Union-find path-compressing root lookup bounded by `p.len()`.
-pub(crate) fn find_root(p: &mut [usize], x: usize) -> usize {
-    let mut r = x;
-    for _ in 0..p.len() {
-        let Some(&next) = p.get(r) else {
-            break;
-        };
-        if next == r {
-            break;
-        }
-        r = next;
-    }
-    let mut cur = x;
-    for _ in 0..p.len() {
-        let Some(slot) = p.get_mut(cur) else {
-            break;
-        };
-        if *slot == r {
-            break;
-        }
-        let next = *slot;
-        *slot = r;
-        cur = next;
-    }
-    r
 }

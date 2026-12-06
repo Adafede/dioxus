@@ -163,4 +163,28 @@ pub enum CxError {
         /// Maximum allowed atoms in a single expansion.
         limit: usize,
     },
+
+    /// Repeat range had `min > max`.
+    #[error("repeat minimum {min} exceeds maximum {max}")]
+    InvalidRepeatRange {
+        /// Minimum repeat count.
+        min: usize,
+        /// Maximum repeat count.
+        max: usize,
+    },
+
+    /// Input SMILES list exceeded safety limits before pairwise clustering.
+    #[error(
+        "input has {lines} SMILES ({bytes} bytes), exceeding limit of {max_lines} lines / {max_bytes} bytes"
+    )]
+    InputTooLarge {
+        /// Number of non-blank lines.
+        lines: usize,
+        /// Total input bytes across non-blank lines.
+        bytes: usize,
+        /// Maximum allowed lines.
+        max_lines: usize,
+        /// Maximum allowed total bytes.
+        max_bytes: usize,
+    },
 }

@@ -3,7 +3,7 @@
 
 //! Round-trip enumeration and coverage evaluation for confidence scoring.
 
-use chematic::core::{AtomIdx, BondOrder, Molecule, MoleculeBuilder};
+use chematic::core::{AtomIdx, BondOrder, Chirality, Molecule, MoleculeBuilder};
 use chematic::smiles::canonical_smiles;
 
 use crate::error::CxError;
@@ -131,12 +131,49 @@ fn build_one(
     base_rem_h: &[u8],
     rem_h: &mut Vec<u8>,
 ) -> Option<Molecule> {
-    let mut b = MoleculeBuilder::new();
     rem_h.clear();
     rem_h.extend_from_slice(base_rem_h);
+    let mut added_cost = vec![0u8; scaffold.atom_count()];
+    let mut resolved_edges: Vec<(usize, usize)> = Vec::new();
+    let mut fixed_edges: Vec<(usize, usize, BondOrder)> = Vec::new();
+    let mut choices = combo.iter();
+    for (idx, (def, target)) in defs.iter().zip(targets).enumerate() {
+        let cost = bond_valence_cost(def.attach_order);
+        match target {
+            AttachmentTarget::Variable(positions) => {
+                let pos = *choices.next().and_then(|&c| positions.get(c))?;
+                let slot = rem_h.get_mut(pos)?;
+                if *slot < cost {
+                    return None;
+                }
+                *slot -= cost;
+                if let Some(acc) = added_cost.get_mut(pos) {
+                    *acc = acc.saturating_add(cost);
+                }
+                resolved_edges.push((idx, pos));
+            }
+            AttachmentTarget::Fixed(other) => {
+                fixed_edges.push((idx, *other, def.attach_order));
+            }
+        }
+    }
+
+    let mut b = MoleculeBuilder::new();
     let sc: Vec<AtomIdx> = scaffold
         .atoms()
-        .map(|(_, atom)| b.add_atom(atom.clone()))
+        .enumerate()
+        .map(|(i, (_, atom))| {
+            let mut atom = atom.clone();
+            let attached = added_cost.get(i).copied().unwrap_or(0);
+            if attached > 0 {
+                atom.chirality = Chirality::None;
+                atom.cip_code = None;
+                if let Some(h) = atom.hydrogen_count {
+                    atom.hydrogen_count = Some(h.saturating_sub(attached));
+                }
+            }
+            b.add_atom(atom)
+        })
         .collect();
     for (_, be) in scaffold.bonds() {
         if let (Some(&ma), Some(&mc)) = (sc.get(atom_usize(be.atom1)), sc.get(atom_usize(be.atom2)))
@@ -147,30 +184,18 @@ fn build_one(
     let mut part_attach: Vec<(AtomIdx, BondOrder)> = Vec::with_capacity(defs.len());
     for def in defs {
         let pmap = add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds);
-        if let Some(&attachment) = pmap.get(def.attachment) {
-            part_attach.push((attachment, def.attach_order));
-        }
+        let attachment = *pmap.get(def.attachment)?;
+        part_attach.push((attachment, def.attach_order));
     }
-    let mut choices = combo.iter();
-    for (&(attach, order), target) in part_attach.iter().zip(targets) {
-        match target {
-            AttachmentTarget::Variable(positions) => {
-                let pos = *choices.next().and_then(|&c| positions.get(c))?;
-                let slot = rem_h.get_mut(pos)?;
-                let cost = bond_valence_cost(order);
-                if *slot < cost {
-                    return None;
-                }
-                *slot -= cost;
-                let p = *sc.get(pos)?;
-                let _ = b.add_bond(attach, p, order);
-            }
-            AttachmentTarget::Fixed(other) => {
-                if let Some(&(target_attach, _)) = part_attach.get(*other) {
-                    let _ = b.add_bond(attach, target_attach, order);
-                }
-            }
-        }
+    for (idx, pos) in resolved_edges {
+        let &(attach, order) = part_attach.get(idx)?;
+        let p = *sc.get(pos)?;
+        let _ = b.add_bond(attach, p, order);
+    }
+    for (idx, other, order) in fixed_edges {
+        let &(attach, _) = part_attach.get(idx)?;
+        let &(target_attach, _) = part_attach.get(other)?;
+        let _ = b.add_bond(attach, target_attach, order);
     }
     Some(b.build())
 }
@@ -180,7 +205,13 @@ pub(crate) fn enumerate_repeating(
     scaffold: &Molecule,
     unit: &RepeatUnit,
 ) -> Result<Vec<String>, CxError> {
-    let total = unit.max.saturating_sub(unit.min).saturating_add(1);
+    if unit.min > unit.max {
+        return Err(CxError::InvalidRepeatRange {
+            min: unit.min,
+            max: unit.max,
+        });
+    }
+    let total = (unit.max - unit.min).saturating_add(1);
     if total > MAX_ARRANGEMENTS {
         return Err(CxError::RepeatRangeTooLarge {
             total,

@@ -23,7 +23,7 @@ use ui::{
 };
 
 use self::controls::{InputCard, example_items};
-use self::results::ResultsPanel;
+use self::results::{CANDIDATE_PAGE_SIZE, ResultsPanel};
 use crate::examples::example_smiles;
 
 const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
@@ -99,14 +99,14 @@ pub fn app() -> Element {
     let mut error = use_signal(|| None::<String>);
     let mut selected = use_signal(String::new);
     let aromatic = use_signal(|| false);
-    let mut show_all = use_signal(|| false);
+    let mut visible_count = use_signal(|| CANDIDATE_PAGE_SIZE);
     let is_input_empty = use_memo(move || input.read().trim().is_empty());
     let light = ColorScheme::LIGHT;
 
     let on_generate = move |_| {
         error.set(None);
         result.set(None);
-        show_all.set(false);
+        visible_count.set(CANDIDATE_PAGE_SIZE);
         let lines: Vec<String> = input
             .read()
             .lines()
@@ -130,7 +130,7 @@ pub fn app() -> Element {
         selected.set(value);
         result.set(None);
         error.set(None);
-        show_all.set(false);
+        visible_count.set(CANDIDATE_PAGE_SIZE);
     };
 
     rsx! {
@@ -166,7 +166,7 @@ pub fn app() -> Element {
                 }
             }
 
-            InputCard { input, aromatic }
+            InputCard { input, selected, aromatic }
 
             div { style: StyleBuilder::new().property("margin-bottom", "1rem").build(),
                 Button {
@@ -177,11 +177,13 @@ pub fn app() -> Element {
                 }
             }
 
-            if let Some(err) = error.read().as_ref() {
-                NoticeBar { label: err.clone(), tone: NoticeTone::Danger }
-            }
+            div { role: "status", aria_live: "polite",
+                if let Some(err) = error.read().as_ref() {
+                    NoticeBar { label: err.clone(), tone: NoticeTone::Danger }
+                }
 
-            ResultsPanel { result, show_all }
+                ResultsPanel { result, visible_count }
+            }
         }
         Footer {}
         SimpleAnalyticsBadge {
