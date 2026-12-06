@@ -22,7 +22,6 @@ Before considering a change complete:
 2. When `//!` crate documentation changes, run `./mk local:readme-write` and
    verify `./mk local:readme-check`.
 3. When lint allows or coverage floors change, tighten only (`./mk ratchet`) and
-   update [`docs/DEBT.md`](../../docs/DEBT.md) to match `mk.local` and
-   `Cargo.toml`.
+   record the rationale in [`docs/decisions/`](../../docs/decisions/0003-workspace-lint-and-dependency-exceptions.md).
 4. `./mk ci-fast` (or `./mk ci`) and `./mk commits` exit zero with a clean
    working tree.
