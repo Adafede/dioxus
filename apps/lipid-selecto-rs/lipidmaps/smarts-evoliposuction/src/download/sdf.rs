@@ -80,6 +80,30 @@ fn find_record_span(text: &str) -> (usize, usize) {
     (text.len(), text.len())
 }
 
+/// Byte offset where the SDF data-header section (`> <...>`) may begin.
+///
+/// When an `M  END` termination line exists, scanning starts strictly after it
+/// so `>` inside a molfile title or comment block is ignored. Otherwise scans
+/// from offset `0` to support property-only fragments.
+fn properties_section_offset(record_slice: &str) -> usize {
+    let mut offset = 0usize;
+    for raw_line in record_slice.split_inclusive('\n') {
+        offset += raw_line.len();
+        if raw_line.trim_end_matches(['\r', '\n']) == "M  END" {
+            return offset;
+        }
+    }
+    0
+}
+
+fn find_line_start_gt(text: &str) -> Option<usize> {
+    if text.starts_with('>') {
+        Some(0)
+    } else {
+        text.find("\n>").map(|idx| idx + 1)
+    }
+}
+
 impl Iterator for Parser<'_> {
     type Item = Record;
 
@@ -92,8 +116,10 @@ impl Iterator for Parser<'_> {
             let record_slice = rest.get(..record_len).unwrap_or(rest);
             self.pos += next_offset;
 
-            if let Some(gt_offset) = record_slice.find('>')
-                && let Some(prop_slice) = record_slice.get(gt_offset..)
+            let prop_start = properties_section_offset(record_slice);
+            if let Some(section) = record_slice.get(prop_start..)
+                && let Some(gt_offset) = find_line_start_gt(section)
+                && let Some(prop_slice) = section.get(gt_offset..)
                 && let Some(record) = parse_record_properties(prop_slice)
             {
                 return Some(record);
@@ -107,10 +133,15 @@ fn parse_property_header(text: &str, abs_gt: usize) -> Option<(String, usize)> {
     let after = text.get(abs_gt..)?;
     let line_end = after.find('\n').map_or(text.len(), |p| abs_gt + p);
     let header_line = text.get(abs_gt..line_end)?.trim_end_matches('\r');
-    let after_gt = header_line.get(1..)?.trim_start_matches([' ', '\t']);
-    let tag_tail = after_gt.strip_prefix('<')?;
+    let after_gt = header_line.get(1..)?;
+    let lt_idx = after_gt.find('<')?;
+    if after_gt.get(..lt_idx)?.contains('>') {
+        return None;
+    }
+    let tag_tail = after_gt.get(lt_idx + 1..)?;
     let name_end = tag_tail.find('>')?;
-    Some((tag_tail.get(..name_end)?.to_string(), line_end))
+    let name = tag_tail.get(..name_end)?;
+    (!name.is_empty()).then(|| (name.to_string(), line_end))
 }
 
 fn read_property_value(text: &str, value_start: usize) -> (String, usize) {

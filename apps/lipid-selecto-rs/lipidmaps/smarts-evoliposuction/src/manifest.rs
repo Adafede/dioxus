@@ -14,6 +14,22 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+/// Validate that a manifest slug is a single safe path segment without traversal characters.
+#[must_use]
+pub fn is_safe_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn ensure_parent_dir(path: &Path) -> std::io::Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    Ok(())
+}
+
 /// One row of the manifest CSV.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ManifestRow {
@@ -47,9 +63,7 @@ pub fn read_manifest(path: &Path) -> Result<Vec<ManifestRow>, csv::Error> {
 ///
 /// Returns an error if the file cannot be written.
 pub fn write_manifest(path: &Path, rows: &[ManifestRow]) -> Result<(), csv::Error> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    ensure_parent_dir(path)?;
     let mut writer = csv::Writer::from_path(path)?;
     for row in rows {
         writer.serialize(row)?;
@@ -101,5 +115,25 @@ main_class,FA,FA,,fa,fa_pos.smiles,fa_neg.smiles,50,50\n";
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].category, "");
         assert_eq!(rows[0].slug, "fa");
+    }
+
+    #[test]
+    fn ensure_parent_dir_handles_bare_filename_and_nested_manifest_write() {
+        ensure_parent_dir(Path::new("manifest.csv")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("nested/sub/manifest.csv");
+        write_manifest(&nested, &[]).unwrap();
+        assert!(nested.exists());
+    }
+
+    #[test]
+    fn safe_slug_rejects_traversal_and_empty() {
+        assert!(is_safe_slug("fatty_acyls_fa01"));
+        assert!(is_safe_slug("fa-01"));
+        assert!(!is_safe_slug(""));
+        assert!(!is_safe_slug(".."));
+        assert!(!is_safe_slug("../../outside"));
+        assert!(!is_safe_slug("a/b"));
+        assert!(!is_safe_slug("a\\b"));
     }
 }

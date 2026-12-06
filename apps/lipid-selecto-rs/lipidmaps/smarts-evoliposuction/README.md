@@ -15,17 +15,23 @@ directory or from the workspace root with `--manifest-path`).
 smarts-evoliposuction/
 ├── Cargo.toml
 ├── Cargo.lock
+├── examples/
+│   └── bench_smoke.rs release-mode SDF/split benchmark harness
 └── src/
-    ├── cli/           subcommand implementations (`download`, `split`, `evolve`, `ordering`, `report`)
+    ├── cli.rs         CLI argument parsing and subcommand dispatch
+    ├── cli/           subcommand steps (`download`, `split`, `evolve`, `ordering`, `report`)
+    ├── cli_tests.rs   CLI and manifest integration tests
+    ├── download.rs    LMSD.sdf.zip conversion errors & bounded zip extraction
     ├── download/      streaming SDF-to-TSV converter (`sdf.rs`)
-    ├── download.rs    LMSD.sdf.zip conversion errors & zip extraction
     ├── error.rs       typed CLI error enum
     ├── evolve.rs      smarts-evolution wrapper with per-class error isolation
+    ├── evolve/        evaluation progress observer (`observer.rs`)
     ├── lib.rs         public API re-exports
-    ├── main.rs        CLI binary (download / split / evolve / all)
-    ├── manifest.rs    manifest CSV reading/writing
+    ├── main.rs        CLI binary entry point
+    ├── manifest.rs    manifest CSV reading, writing, and slug safety checks
     ├── results_io.rs  verified CSV result readers, writers, and resume filter
-    └── splitting.rs   TSV parsing + positive/negative SMILES splitting
+    ├── splitting.rs   TSV parsing + positive/negative SMILES splitting
+    └── splitting/     slug/ranking helpers (`slug.rs`) and split types (`types.rs`)
 ```
 
 Pipeline stages:
@@ -166,6 +172,10 @@ The `all` subcommand skips `download` if non-empty `LMSD.sdf.zip` already exists
   | ---                                                     | ---                                                                                              |
   | `smarts_results.csv`                                    | Best evolved SMARTS, MCC, coverage, generation count, and status per class                       |
   | `smarts_results_tested_smarts/<slug>_tested_smarts.csv` | Evaluated SMARTS history sorted by MCC descending, coverage descending, and generation ascending |
+
+> **Methodological note**: Reported `best_mcc` values are **in-sample training-set
+> MCC** computed on the class split passed to `smarts-evolution`, without holdout
+> or k-fold cross-validation (`QUESTIONS.md` **H-05**).
 
 ## Integration with `lipid-selecto-rs`
 

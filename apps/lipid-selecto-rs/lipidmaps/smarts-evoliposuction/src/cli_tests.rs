@@ -21,6 +21,7 @@ use smarts_evoliposuction::{
 };
 use tempfile::tempdir;
 
+use super::cli::evolve::load_filtered_rows;
 use super::cli::ordering::order_rows_for_evolution;
 use super::cli::report::process_evolution_result;
 use super::cli::split::split_step;
@@ -233,4 +234,22 @@ fn process_evolution_result_maps_error_statuses_with_parse_counts() {
     )
     .unwrap();
     assert_eq!(evo_err.status, "evolution_error");
+}
+
+#[test]
+fn load_filtered_rows_rejects_path_traversal_slugs() {
+    let dir = tempdir().unwrap();
+    for bad_slug in ["../../outside", "a/b", "a\\b", "", ".."] {
+        let manifest_path = dir.path().join("manifest.csv");
+        let csv_content = format!(
+            "level,label,category,main_class,subclass,slug,positive_path,negative_path,positive_count,negative_count\n\
+             category,FA,Fatty Acyls,,,{bad_slug},pos.smiles,neg.smiles,1,1\n"
+        );
+        std::fs::write(&manifest_path, csv_content).unwrap();
+        let err = load_filtered_rows(&manifest_path, None, false).unwrap_err();
+        assert!(
+            matches!(err, smarts_evoliposuction::CliError::InvalidSlug(ref s) if s == bad_slug),
+            "expected InvalidSlug({bad_slug:?}), got {err:?}"
+        );
+    }
 }

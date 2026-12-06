@@ -28,4 +28,7 @@ pub enum CliError {
     /// Required column missing from TSV/CSV header.
     #[error("Missing {0} column")]
     MissingColumn(&'static str),
+    /// Manifest slug contains path separators or disallowed characters.
+    #[error("Invalid manifest slug: {0:?}")]
+    InvalidSlug(String),
 }

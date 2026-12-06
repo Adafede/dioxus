@@ -14,17 +14,21 @@ use sdf::to_lmsd_tsv;
 /// The canonical LMSD download URL.
 pub const LIPIDMAPS_LMSD_URL: &str = "https://www.lipidmaps.org/files/?file=LMSD&ext=sdf.zip";
 
+/// Maximum uncompressed SDF byte size accepted when extracting an LMSD zip archive (512 MiB).
+pub const MAX_SDF_BYTES: u64 = 512 * 1024 * 1024;
+
 /// Extract and convert the first entry of a zip archive to LMSD-format TSV.
 ///
 /// `zip_path` should point to a `.sdf.zip` file. The function reads the
-/// first `.sdf` entry, extracts the 19 LMSD columns, retains records with
-/// non-empty `SMILES` and `LM_ID`, and returns the TSV text plus the record count.
+/// first `.sdf` entry up to [`MAX_SDF_BYTES`], extracts the 19 LMSD columns,
+/// retains records with non-empty `SMILES` and `LM_ID`, and returns the TSV
+/// text plus the record count.
 ///
 /// On native targets this uses the [`zip`] crate for extraction.
 ///
 /// # Errors
 ///
-/// Returns an error if the zip file cannot be read or parsed.
+/// Returns an error if the zip file cannot be read, parsed, or exceeds [`MAX_SDF_BYTES`].
 pub fn sdf_zip_to_tsv(zip_path: &Path) -> Result<(String, usize), SdfConvertError> {
     let reader = BufReader::new(File::open(zip_path)?);
     sdf_zip_to_tsv_from_reader(reader)
@@ -32,6 +36,13 @@ pub fn sdf_zip_to_tsv(zip_path: &Path) -> Result<(String, usize), SdfConvertErro
 
 fn sdf_zip_to_tsv_from_reader<R: Read + Seek>(
     reader: R,
+) -> Result<(String, usize), SdfConvertError> {
+    sdf_zip_to_tsv_from_reader_bounded(reader, MAX_SDF_BYTES)
+}
+
+fn sdf_zip_to_tsv_from_reader_bounded<R: Read + Seek>(
+    reader: R,
+    max_bytes: u64,
 ) -> Result<(String, usize), SdfConvertError> {
     let mut archive = zip::ZipArchive::new(reader)?;
 
@@ -47,9 +58,19 @@ fn sdf_zip_to_tsv_from_reader<R: Read + Seek>(
     }
     let entry_name = entry_name.ok_or(SdfConvertError::NoSdfEntry)?;
 
-    let mut entry = archive.by_name(&entry_name)?;
-    let mut sdf_text = String::new();
-    entry.read_to_string(&mut sdf_text)?;
+    let entry = archive.by_name(&entry_name)?;
+    if entry.size() > max_bytes {
+        return Err(SdfConvertError::ArchiveTooLarge { limit: max_bytes });
+    }
+    let mut buf = Vec::new();
+    entry
+        .take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)?;
+    if u64::try_from(buf.len()).unwrap_or(u64::MAX) > max_bytes {
+        return Err(SdfConvertError::ArchiveTooLarge { limit: max_bytes });
+    }
+    let sdf_text = String::from_utf8(buf)
+        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
 
     Ok(to_lmsd_tsv(&sdf_text))
 }
@@ -62,6 +83,8 @@ pub enum SdfConvertError {
     Zip(#[from] zip::result::ZipError),
     #[error("no .sdf entry found in zip archive")]
     NoSdfEntry,
+    #[error("SDF entry exceeds maximum uncompressed size of {limit} bytes")]
+    ArchiveTooLarge { limit: u64 },
 }
 
 #[cfg(test)]
@@ -120,5 +143,26 @@ $$$$
     fn sdf_zip_to_tsv_missing_file() {
         let result = sdf_zip_to_tsv(std::path::Path::new("/nonexistent.zip"));
         assert!(matches!(result, Err(SdfConvertError::Io(_))));
+    }
+
+    #[test]
+    fn sdf_zip_to_tsv_rejects_entries_exceeding_byte_cap() {
+        use std::io::Write;
+        let sdf_text = make_sample_sdf();
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut buf);
+            let options = zip::write::FileOptions::<()>::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            zip.start_file("LMSD.sdf", options).unwrap();
+            zip.write_all(sdf_text.as_bytes()).unwrap();
+            zip.finish().unwrap();
+        }
+        let err = sdf_zip_to_tsv_from_reader_bounded(std::io::Cursor::new(buf.into_inner()), 32)
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            SdfConvertError::ArchiveTooLarge { limit: 32 }
+        ));
     }
 }

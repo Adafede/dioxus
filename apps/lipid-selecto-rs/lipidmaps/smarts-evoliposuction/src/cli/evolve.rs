@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use rayon::prelude::*;
 use smarts_evoliposuction::{
     CliError, Config, EvolutionResult, ManifestRow, RESULTS_HEADERS, ResultsOpenMode, already_done,
-    evolve_all, evolve_all_with_progress, open_results_writer, read_manifest,
+    evolve_all, evolve_all_with_progress, is_safe_slug, open_results_writer, read_manifest,
 };
 
 use super::LevelFilter;
@@ -79,12 +79,17 @@ pub(crate) fn evolve_step(opts: &EvolveOptions<'_>) -> Result<(), CliError> {
     Ok(())
 }
 
-fn load_filtered_rows(
+pub(crate) fn load_filtered_rows(
     manifest: &Path,
     level: Option<LevelFilter>,
     with_subclasses: bool,
 ) -> Result<Vec<ManifestRow>, CliError> {
     let mut rows = read_manifest(manifest)?;
+    for row in &rows {
+        if !is_safe_slug(&row.slug) {
+            return Err(CliError::InvalidSlug(row.slug.clone()));
+        }
+    }
     if let Some(filter) = level {
         rows.retain(|r| r.level == filter.as_str());
     } else if !with_subclasses {
