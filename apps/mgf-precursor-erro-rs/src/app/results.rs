@@ -113,6 +113,7 @@ pub fn ResultsPanel(
                     metrics,
                     diagnostics,
                     unit: ErrorUnit::Mda,
+                    status: signals.status,
                 }
                 EcdfPlot {
                     title: "Observed MS1 precursor-error cumulative distribution (ppm)",
@@ -120,18 +121,21 @@ pub fn ResultsPanel(
                     metrics,
                     diagnostics,
                     unit: ErrorUnit::Ppm,
+                    status: signals.status,
                 }
                 AbsoluteMassBiasPlot {
                     title: "Observed MS1 signed error vs. precursor 𝑚/𝑧 (mDa)",
                     subtitle: "Signed MS1 precursor error centered on zero (symmetric y-axis)",
                     metrics,
                     unit: ErrorUnit::Mda,
+                    status: signals.status,
                 }
                 AbsoluteMassBiasPlot {
                     title: "Observed MS1 signed relative error vs. precursor 𝑚/𝑧 (ppm)",
                     subtitle: "Signed MS1 precursor relative error centered on zero (symmetric y-axis)",
                     metrics,
                     unit: ErrorUnit::Ppm,
+                    status: signals.status,
                 }
             }
         }

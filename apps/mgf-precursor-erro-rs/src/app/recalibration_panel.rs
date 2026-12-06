@@ -177,11 +177,12 @@ pub(super) fn RecalibrationPanel(
                             step: "0.05",
                             value: "{active_lambda.get()}",
                             oninput: move |evt| {
-                                let raw = evt.value().parse::<f64>().unwrap_or(0.5);
-                                let clamped = ShrinkageLambda::clamped(raw);
-                                preferred_lambda.set(clamped);
-                                let next = calibration_model.read().with_lambda(clamped);
-                                calibration_model.set(next);
+                                if let Ok(raw) = evt.value().parse::<f64>() {
+                                    let clamped = ShrinkageLambda::clamped(raw);
+                                    preferred_lambda.set(clamped);
+                                    let next = calibration_model.read().with_lambda(clamped);
+                                    calibration_model.set(next);
+                                }
                             },
                             style: StyleBuilder::new().width("100%").cursor("pointer").build(),
                         }

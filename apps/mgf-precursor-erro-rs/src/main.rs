@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! `mgf-precursor-erro-rs` — MGF precursor mass-error analysis.
+//! `mgf-precursor-erro-rs` — MGF precursor mass-error analysis and MS2 recalibration.
 //!
-//! Uploads an MGF file, recalibrates precursor *m/z* values, and visualises
-//! the resulting mass-error distribution as an interactive histogram.
+//! Streams uploaded MGF files in the browser, summarizes MS1 precursor mass errors
+//! across tolerance bands as interactive ECDF, signed mass-bias scatter, and
+//! cumulative-distribution SVGs, and previews or exports TOF/Orbitrap MS2
+//! recalibrated MGF spectra.
 //!
 //! # Run locally
 //!

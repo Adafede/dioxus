@@ -120,7 +120,16 @@ fn render_histogram_equal_width_bars_and_legend_xml_escape() -> Result<(), PlotE
 
 #[test]
 fn render_histogram_embeds_before_and_after_series_legend() -> Result<(), PlotError> {
+    let ppm_svg = render_recalibration_diagnostic_ppm(&[-5.0, 2.0, 4.0], &[-0.5, 0.2, 0.4])?;
+    assert!(
+        ppm_svg.contains("rgb(255,140,0)") || ppm_svg.contains("#FF8C00"),
+        "diagnostic scatter must use MS2_BEFORE_RGB (orange): {ppm_svg}"
+    );
     let svg = render_recalibration_diagnostic_histogram(&[-5.0, 2.0, 4.0], &[-0.5, 0.2, 0.4], 10)?;
+    assert!(
+        svg.contains("rgb(255,140,0)") || svg.contains("#FF8C00"),
+        "histogram must use MS2_BEFORE_RGB (orange): {svg}"
+    );
     assert!(
         svg.contains("MS2 before"),
         "expected MS2 before legend label in SVG"

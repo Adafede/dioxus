@@ -70,5 +70,20 @@ fn cumulative_legend_text_starts_inside_1200px_canvas() -> Result<(), PlotError>
         svg.contains(r#"x="990""#) || svg.contains(r#"x="980""#),
         "legend rect must leave enough horizontal room for label inside 1200px canvas: {svg}"
     );
+    assert!(
+        svg.contains(r#"id="legend""#) && svg.contains(r##"stroke="#cbd5e1""##),
+        "legend group must include a framed background box: {svg}"
+    );
+    let tight_svg = render_cumulative_error_three_curves(
+        &[0.001, 0.002],
+        &[0.003],
+        &[0.001],
+        ErrorUnit::Mda,
+        &[],
+    )?;
+    assert!(
+        !tight_svg.contains(">0.10"),
+        "tight sub-mDa axis should use proportional margin instead of hard 0.1 floor: {tight_svg}"
+    );
     Ok(())
 }

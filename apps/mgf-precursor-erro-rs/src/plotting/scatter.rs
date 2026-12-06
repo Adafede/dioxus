@@ -243,12 +243,7 @@ pub(crate) fn render_absolute_mass_bias_plot(
 ) -> Result<ScatterPlotRender, PlotError> {
     let plot_data = prepare_scatter_plot_data(
         points,
-        |point| {
-            point
-                .ms2_precursor_peak
-                .or(Some(point.pepmass_header))
-                .and_then(|mz| mz.is_finite().then_some(mz))
-        },
+        |point| Some(point.pepmass_header).filter(|mz| mz.is_finite()),
         |point| {
             let error_value = display_error_value_for_point(point, unit);
             error_value.is_finite().then_some(error_value)

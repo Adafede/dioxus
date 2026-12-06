@@ -140,27 +140,28 @@ fn run_diagnostics_example() -> RecalibrationStats {
     diagnostics
 }
 
-fn run_visualization_example(diagnostics: &RecalibrationStats) {
+fn run_visualization_example(
+    diagnostics: &RecalibrationStats,
+) -> Result<(), Box<dyn std::error::Error>> {
     println!("\n=== Example 5: Diagnostic Visualization ===");
 
     let scatter_plot = render_recalibration_diagnostic_ppm(
         &diagnostics.error_ppm_before,
         &diagnostics.error_ppm_after,
-    )
-    .unwrap_or_default();
+    )?;
     println!("Generated scatter plot: {} bytes SVG", scatter_plot.len());
 
     let histogram = render_recalibration_diagnostic_histogram(
         &diagnostics.error_ppm_before,
         &diagnostics.error_ppm_after,
         10,
-    )
-    .unwrap_or_default();
+    )?;
     println!("Generated histogram: {} bytes SVG", histogram.len());
     println!(
         "MAE improvement: {:.4} ppm",
         diagnostics.mean_error_improvement_ppm()
     );
+    Ok(())
 }
 
 /// The m/z of the single peak a demo fragment list holds.
@@ -212,16 +213,17 @@ fn run_disabled_example(precursor_ms1: f64, precursor_ms2: f64) {
     println!("  Equal: {}", (original_mz - after_mz).abs() < 1e-10);
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let precursor_ms1 = 500.0000;
     let precursor_ms2 = 500.0120;
 
     run_tof_examples(precursor_ms1, precursor_ms2);
     run_orbitrap_example();
     let diagnostics = run_diagnostics_example();
-    run_visualization_example(&diagnostics);
+    run_visualization_example(&diagnostics)?;
     run_no_correction_example(precursor_ms1, precursor_ms2);
     run_disabled_example(precursor_ms1, precursor_ms2);
 
     println!("\n=== All Examples Complete ===");
+    Ok(())
 }
