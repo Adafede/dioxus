@@ -78,6 +78,7 @@ fn fixture_enrichment() -> EnrichmentOutcome {
             cids: BTreeSet::new(),
             compounds_with_taxa: BTreeSet::from(["Q60235".to_string()]),
             matched_inchikeys: BTreeSet::from(["RYYVLZVUVIJVGH-DIFFERENTSA-N".to_string()]),
+            ..SourceSummary::default()
         },
     );
     lotus_map.insert(
@@ -88,6 +89,7 @@ fn fixture_enrichment() -> EnrichmentOutcome {
             cids: BTreeSet::new(),
             compounds_with_taxa: BTreeSet::new(),
             matched_inchikeys: BTreeSet::new(),
+            ..SourceSummary::default()
         },
     );
     let pubchem_map = HashMap::from([(
@@ -233,4 +235,50 @@ fn bridge_diagnostics_parses_and_reports_all_load_failures() {
     assert!(warnings.iter().any(|w| w.contains("2 Ertl motif")));
     assert!(warnings.iter().any(|w| w.contains("3 Ertl substituent")));
     assert!(warnings.iter().any(|w| w.contains("1 LOTUS scaffold")));
+}
+
+#[test]
+fn taxa_matched_inchikeys_preserves_stereo_mismatch_when_other_isomer_has_taxa() {
+    let inspect = parse_rdkit_inspect_json(r#"{"inchikey":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"}"#)
+        .unwrap_or_else(|err| unreachable!("valid JSON: {err}"));
+    let batch = prepare_pass1(vec![RowInspection {
+        raw: RawRow {
+            index: 1,
+            label: "IsomerA".to_string(),
+            smiles: "CCO".to_string(),
+        },
+        outcome: Ok(inspect),
+    }]);
+    let mut lotus = HashMap::new();
+    lotus.insert(
+        "RYYVLZVUVIJVGH".to_string(),
+        SourceSummary {
+            taxa: BTreeSet::from(["Coffea arabica".to_string()]),
+            compounds: BTreeSet::from(["Q1".to_string(), "Q2".to_string()]),
+            compounds_with_taxa: BTreeSet::from(["Q2".to_string()]),
+            matched_inchikeys: BTreeSet::from([
+                "RYYVLZVUVIJVGH-UHFFFAOYSA-N".to_string(),
+                "RYYVLZVUVIJVGH-OTHERISOME-N".to_string(),
+            ]),
+            taxa_matched_inchikeys: BTreeSet::from(["RYYVLZVUVIJVGH-OTHERISOME-N".to_string()]),
+            ..SourceSummary::default()
+        },
+    );
+    let outcome = finalize_pass2(
+        batch,
+        EnrichmentOutcome {
+            enrichment: Enrichment {
+                lotus,
+                pubchem: HashMap::new(),
+            },
+            ..EnrichmentOutcome::default()
+        },
+    );
+    assert!(
+        outcome
+            .rows
+            .first()
+            .is_some_and(|r| r.lotus_stereo_mismatch),
+        "taxa coming solely from another stereoisomer must flag lotus_stereo_mismatch"
+    );
 }

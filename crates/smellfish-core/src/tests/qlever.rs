@@ -147,3 +147,46 @@ fn enrich_sources_records_warning_when_both_lotus_endpoints_fail() {
         outcome.warnings
     );
 }
+
+#[test]
+fn enrich_sources_short_circuits_empty_inchikeys_and_validates_qids_cids() {
+    let empty_http = Scripted::new(vec![]);
+    let empty_outcome = block_on(enrich_sources(&empty_http, &[], |_| {}));
+    assert_eq!(empty_http.call_count(), 0, "empty batch must skip network");
+    assert_eq!(empty_outcome.endpoints.len(), 0, "no endpoints queried");
+    assert_eq!(
+        empty_outcome.warnings.len(),
+        0,
+        "no warnings on empty batch"
+    );
+
+    let http = Scripted::new(vec![
+        (200, ASK_OK),
+        (200, ASK_OK),
+        (
+            200,
+            r#"{"results":{"bindings":[
+              {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_item":{"value":"https://www.wikidata.org/entity/Q60235"},"source_taxon":{"value":"Coffea arabica"}},
+              {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_item":{"value":"https://www.wikidata.org/entity/not_a_qid"}}
+            ]}}"#,
+        ),
+        (
+            200,
+            r#"{"results":{"bindings":[
+              {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_cid":{"value":"2519"}},
+              {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_cid":{"value":"bad_cid"}}
+            ]}}"#,
+        ),
+    ]);
+    let outcome = block_on(enrich_sources(
+        &http,
+        &["RYYVLZVUVIJVGH-UHFFFAOYSA-N".to_string()],
+        |_| {},
+    ));
+    let lotus = outcome.enrichment.lotus.get("RYYVLZVUVIJVGH");
+    assert!(
+        lotus.is_some_and(|s| s.compounds.contains("Q60235") && !s.compounds.contains("not_a_qid"))
+    );
+    let pubchem = outcome.enrichment.pubchem.get("RYYVLZVUVIJVGH");
+    assert!(pubchem.is_some_and(|s| s.cids.contains("2519") && !s.cids.contains("bad_cid")));
+}

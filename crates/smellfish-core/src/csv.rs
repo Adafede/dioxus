@@ -15,7 +15,7 @@ const LABEL_HEADERS: &[&str] = &["name", "label", "id", "compound"];
 /// # Errors
 ///
 /// Returns [`SmellfishError::EmptyInput`], [`SmellfishError::UnterminatedCsvQuote`],
-/// or [`SmellfishError::NoDataRows`].
+/// [`SmellfishError::MalformedCsvQuote`], or [`SmellfishError::NoDataRows`].
 pub fn parse_csv_rows(text: &str) -> Result<Vec<RawRow>, SmellfishError> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -32,7 +32,7 @@ pub fn parse_csv_rows(text: &str) -> Result<Vec<RawRow>, SmellfishError> {
     }
     let has_header = records
         .first()
-        .is_some_and(|first| delimiter == ',' || row_looks_like_header(first));
+        .is_some_and(|first| row_looks_like_header(first));
 
     let (smiles_idx, label_idx, skip) = if has_header {
         let headers = records.first().ok_or(SmellfishError::EmptyInput)?;
@@ -40,7 +40,7 @@ pub fn parse_csv_rows(text: &str) -> Result<Vec<RawRow>, SmellfishError> {
         let label_idx = detect_column(headers, LABEL_HEADERS);
         (smiles_idx, label_idx, 1usize)
     } else {
-        // Headerless TSV / semicolon SMILES+label rows: column 0 is SMILES, column 1 is label.
+        // Headerless delimited SMILES+label rows: column 0 is SMILES, column 1 is label.
         let label_idx = records.first().and_then(|r| (r.len() > 1).then_some(1));
         (0, label_idx, 0usize)
     };
@@ -78,6 +78,7 @@ fn parse_delimited_records(
     let mut current_record = Vec::new();
     let mut current_field = String::new();
     let mut in_quotes = false;
+    let mut after_closing_quote = false;
     let mut chars = text.chars().peekable();
 
     while let Some(ch) = chars.next() {
@@ -87,8 +88,31 @@ fn parse_delimited_records(
                 current_field.push('"');
             } else if ch == '"' {
                 in_quotes = false;
+                after_closing_quote = true;
             } else {
                 current_field.push(ch);
+            }
+            continue;
+        }
+        if after_closing_quote {
+            match ch {
+                c if c == delimiter => {
+                    after_closing_quote = false;
+                    current_record.push(std::mem::take(&mut current_field));
+                }
+                '\r' => {
+                    if chars.peek() == Some(&'\n') {
+                        let _ = chars.next();
+                    }
+                    after_closing_quote = false;
+                    finish_csv_row(&mut records, &mut current_record, &mut current_field);
+                }
+                '\n' => {
+                    after_closing_quote = false;
+                    finish_csv_row(&mut records, &mut current_record, &mut current_field);
+                }
+                c if c.is_whitespace() => {}
+                _ => return Err(SmellfishError::MalformedCsvQuote),
             }
             continue;
         }
@@ -97,6 +121,7 @@ fn parse_delimited_records(
                 current_field.clear();
                 in_quotes = true;
             }
+            '"' => return Err(SmellfishError::MalformedCsvQuote),
             c if c == delimiter => current_record.push(std::mem::take(&mut current_field)),
             '\r' => {
                 if chars.peek() == Some(&'\n') {
@@ -135,11 +160,9 @@ fn detect_delimiter(text: &str) -> char {
             _ => {}
         }
     }
-    if commas > 0 {
-        ','
-    } else if tabs > 0 {
+    if tabs >= commas && tabs >= semis && tabs > 0 {
         '\t'
-    } else if semis > 0 {
+    } else if semis > commas && semis > 0 {
         ';'
     } else {
         ','
@@ -147,10 +170,8 @@ fn detect_delimiter(text: &str) -> char {
 }
 
 fn row_looks_like_header(record: &[String]) -> bool {
-    record.iter().any(|cell| {
-        let norm = strip_header_prefix(cell).to_ascii_lowercase();
-        SMILES_HEADERS.iter().any(|k| norm == *k) || LABEL_HEADERS.iter().any(|k| norm == *k)
-    })
+    detect_column(record, SMILES_HEADERS).is_some()
+        || detect_column(record, LABEL_HEADERS).is_some()
 }
 
 fn finish_csv_row(
@@ -175,10 +196,14 @@ fn looks_like_smiles_list(text: &str) -> bool {
 }
 
 fn is_plain_smiles_line(line: &str) -> bool {
-    !line.contains(',')
-        && !line.contains('\t')
-        && !line.contains(';')
-        && !strip_header_prefix(line).eq_ignore_ascii_case("smiles")
+    let core = line.split_once(" |").map_or(line, |(head, _)| head);
+    let norm = strip_header_prefix(line);
+    !core.contains(',')
+        && !core.contains('\t')
+        && !core.contains(';')
+        && !SMILES_HEADERS
+            .iter()
+            .any(|header| norm.eq_ignore_ascii_case(header))
 }
 
 fn strip_header_prefix(header: &str) -> &str {
@@ -243,9 +268,9 @@ pub(crate) fn escape_csv(value: &str) -> String {
 
 fn push_csv_escaped(out: &mut String, s: &str) {
     let formula_prefix = matches!(
-        s.as_bytes().first(),
+        s.trim_start().as_bytes().first(),
         Some(b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r')
-    );
+    ) || matches!(s.as_bytes().first(), Some(b'\t' | b'\r'));
     let needs_quotes = s.bytes().any(|b| matches!(b, b',' | b'"' | b'\n' | b'\r'));
     if needs_quotes {
         out.reserve(s.len() + 2 + usize::from(formula_prefix));

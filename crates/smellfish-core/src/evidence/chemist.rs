@@ -15,9 +15,9 @@ const EXTRA_SCAFFOLD_MOTIFS: &[&str] =
 const ERTL_NP_CORE_TOKENS: &[&str] = &["[Oar]", "[Oar+]", "[R]OCO[R]", "[R]OCOCO[R]", "[R]OCO"];
 
 const ERTL_DECORATION_TOKENS: &[&str] = &[
-    "O[Cal]", "O[Car]", "[R]O[R]", "[R]OCO", "[R]OC=C", "=O", "O=[Car]", "N[Cal]", "N[Car]",
-    "[R]N[R]", "[R]N(", "[R]N=", "C#N", "[R]S", "S(", "[R]OS(", "[R]Cl", "[R]Br", "[R]F", "[R]I",
-    "[R]OO", "C=C", "C#C",
+    "O[Cal]", "O[Car]", "[R]O[R]", "[R]OC=C", "=O", "O=[Car]", "N[Cal]", "N[Car]", "[R]N[R]",
+    "[R]N(", "[R]N=", "C#N", "[R]S", "S(", "[R]OS(", "[R]Cl", "[R]Br", "[R]F", "[R]I", "[R]OO",
+    "C=C", "C#C",
 ];
 
 const DECORATION_MOTIFS: &[&str] = &[
@@ -72,11 +72,19 @@ pub(crate) fn run_checks(row: &MoleculeRow) -> Vec<ChemistCheck> {
         CheckStatus::Warn
     };
 
-    let (db_status, db_detail) = match (!row.lotus_taxa.is_empty(), !row.pubchem_cids.is_empty()) {
-        (true, true) => (CheckStatus::Pass, "LOTUS + PubChem"),
-        (true, false) => (CheckStatus::Pass, "LOTUS taxa"),
-        (false, true) => (CheckStatus::Warn, "PubChem only"),
-        (false, false) => (CheckStatus::Fail, "Not in LOTUS or PubChem"),
+    let (db_status, db_detail) = match (
+        !row.lotus_taxa.is_empty(),
+        row.lotus_stereo_mismatch,
+        !row.pubchem_cids.is_empty(),
+    ) {
+        (true, true, _) => (
+            CheckStatus::Warn,
+            "LOTUS connectivity-only (stereoisomer differs)",
+        ),
+        (true, false, true) => (CheckStatus::Pass, "LOTUS + PubChem"),
+        (true, false, false) => (CheckStatus::Pass, "LOTUS taxa"),
+        (false, _, true) => (CheckStatus::Warn, "PubChem only"),
+        (false, _, false) => (CheckStatus::Fail, "Not in LOTUS or PubChem"),
     };
 
     vec![
@@ -100,18 +108,21 @@ pub(crate) fn run_checks(row: &MoleculeRow) -> Vec<ChemistCheck> {
 
 fn has_ertl_ring_closure(label: &str) -> bool {
     let mut counts = [0u8; 9];
-    for pair in label.as_bytes().windows(2) {
-        if let [prev, digit @ b'1'..=b'9'] = *pair
-            && matches!(
-                prev,
-                b'C' | b'c' | b'N' | b'n' | b'O' | b'o' | b'S' | b's' | b'P' | b'p' | b']'
-            )
-            && let Some(slot) = counts.get_mut(usize::from(digit - b'1'))
-        {
-            *slot = slot.saturating_add(1);
-            if *slot >= 2 {
-                return true;
+    let mut after_atom = false;
+    for &byte in label.as_bytes() {
+        match byte {
+            b'C' | b'c' | b'N' | b'n' | b'O' | b'o' | b'S' | b's' | b'P' | b'p' | b']' => {
+                after_atom = true;
             }
+            b'1'..=b'9' if after_atom => {
+                if let Some(slot) = counts.get_mut(usize::from(byte - b'1')) {
+                    *slot = slot.saturating_add(1);
+                    if *slot >= 2 {
+                        return true;
+                    }
+                }
+            }
+            _ => after_atom = false,
         }
     }
     false
@@ -131,7 +142,10 @@ pub(crate) fn is_known_np_motif(label: &str) -> bool {
 /// Returns `true` for scaffold ring systems characteristic of natural products.
 #[must_use]
 pub(crate) fn is_scaffold_motif(label: &str) -> bool {
-    is_known_np_motif(label)
+    RING_FAMILY_MOTIFS
+        .iter()
+        .any(|(_, keywords)| matches_any(label, keywords))
+        || matches_any(label, EXTRA_SCAFFOLD_MOTIFS)
         || contains_ignore_ascii_case(label, "ring")
         || contains_ignore_ascii_case(label, "cyclohexane")
         || has_ertl_ring_closure(label)

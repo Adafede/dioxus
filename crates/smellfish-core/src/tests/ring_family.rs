@@ -95,6 +95,18 @@ fn motif_labels_override_descriptor_heuristics() {
         );
     }
 
+    let synthetic_pyridine = [RdkitMotifHit {
+        label: "[Nar]".to_string(),
+        source_class: SourceClass::Synthetic,
+        kingdom: String::new(),
+        kingdoms: Vec::new(),
+    }];
+    assert_ne!(
+        classify_ring_family(&aromatic_single_for_test(), &synthetic_pyridine),
+        RingFamily::Heteroaromatic,
+        "synthetic-leaning [Nar] must not trigger Heteroaromatic NP skeleton"
+    );
+
     // Exercise CompactRing vs Polycyclic descriptor boundaries precisely.
     let aromatic_single = RdkitDescriptors {
         ring_count: Some(1.0),
@@ -126,4 +138,13 @@ fn motif_labels_override_descriptor_heuristics() {
         classify_ring_family(&threshold_poly, &[]),
         RingFamily::Polycyclic
     );
+}
+
+const fn aromatic_single_for_test() -> RdkitDescriptors {
+    RdkitDescriptors {
+        ring_count: Some(1.0),
+        aromatic_ring_count: Some(1.0),
+        aliphatic_ring_count: Some(0.0),
+        fraction_csp3: Some(0.2),
+    }
 }

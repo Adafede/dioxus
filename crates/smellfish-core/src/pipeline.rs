@@ -245,10 +245,14 @@ fn build_connectivity_index(rows: &[MoleculeRow]) -> HashMap<String, Vec<usize>>
 }
 
 fn apply_lotus_summary(row: &mut MoleculeRow, summary: crate::model::SourceSummary) {
-    row.lotus_stereo_mismatch = !summary.matched_inchikeys.is_empty()
+    let key_set = if summary.taxa_matched_inchikeys.is_empty() {
+        &summary.matched_inchikeys
+    } else {
+        &summary.taxa_matched_inchikeys
+    };
+    row.lotus_stereo_mismatch = !key_set.is_empty()
         && !row.inchikey.is_empty()
-        && !summary
-            .matched_inchikeys
+        && !key_set
             .iter()
             .any(|ik| ik.eq_ignore_ascii_case(&row.inchikey));
     row.lotus_taxa = summary.taxa.into_iter().collect();

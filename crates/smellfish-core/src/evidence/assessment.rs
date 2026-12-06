@@ -12,7 +12,7 @@ use super::{ERTL_AMBIGUOUS, ERTL_FISHY, ERTL_MODERATE, ERTL_STRONG};
 /// Assessment result built for a single molecule row.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct EvidenceAssessment {
-    /// Human-readable classification label derived from the score (0.0 fallback when unloaded).
+    /// Human-readable classification label derived from the score (`"unavailable"` when unloaded).
     pub(crate) np_label: String,
     /// Scaffold ring-family classification.
     pub(crate) ring_family: RingFamily,

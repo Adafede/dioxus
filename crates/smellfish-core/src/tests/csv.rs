@@ -231,6 +231,32 @@ fn handles_crlf_bare_cr_quoted_delimiters_and_formula_escaping() -> Result<(), S
 
     // Formula escaping + empty outcome CSV export emits header only.
     assert_eq!(escape_csv("=A,B\nC"), "\"'=A,B\nC\"");
+    assert_eq!(escape_csv(" =1+1"), "' =1+1");
     assert_eq!(format_csv_rows(&[]).lines().count(), 1);
+
+    // Single-column canonical_smiles header, headerless comma CSV, mixed TSV, CXSMILES, malformed quote.
+    let single_canon = parse_csv_rows("canonical_smiles\nCCO\n")?;
+    assert_eq!(single_canon.len(), 1);
+    assert_eq!(single_canon.first().map(|r| r.smiles.as_str()), Some("CCO"));
+
+    let headerless_comma = parse_csv_rows("CCO,ethanol\nCCC,propane\n")?;
+    assert_eq!(headerless_comma.len(), 2);
+    assert_eq!(
+        headerless_comma.first().map(|r| r.smiles.as_str()),
+        Some("CCO")
+    );
+
+    let mixed_tsv = parse_csv_rows("name, alias\tsmiles\nethanol\tCCO\n")?;
+    assert_eq!(mixed_tsv.len(), 1);
+    assert_eq!(mixed_tsv.first().map(|r| r.smiles.as_str()), Some("CCO"));
+
+    let cx = parse_csv_rows("CCO |a:1,2|\n")?;
+    assert_eq!(cx.len(), 1);
+    assert_eq!(cx.first().map(|r| r.smiles.as_str()), Some("CCO |a:1,2|"));
+
+    assert!(matches!(
+        parse_csv_rows("name,smiles\n\"abc\"def,CCO\n"),
+        Err(SmellfishError::MalformedCsvQuote)
+    ));
     Ok(())
 }
