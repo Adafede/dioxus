@@ -481,4 +481,8 @@ fn ring_closure_digits_and_motif_context_table_classify_accurately() {
         run_checks(&mismatch_row).get(2).map(|c| c.status),
         Some(CheckStatus::Pass)
     );
+    assert!(
+        !is_known_np_motif("1,1-difluoro"),
+        "digits not attached to SMILES ring atoms must not trigger ring-closure heuristics"
+    );
 }

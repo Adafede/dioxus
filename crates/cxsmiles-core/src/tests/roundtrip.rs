@@ -284,4 +284,18 @@ fn inverted_repeat_range_returns_error_and_subgraph_preserves_hydrogen_valence()
         canonical_smiles(&mol("c1ccc[nH]1")),
         "dropping exocyclic C from aromatic N restores [nH]"
     );
+
+    // Untouched chiral center during positional attachment retains @/@@ stereochemistry.
+    let chiral_alcohol = mol("C[C@@H](F)CO");
+    let derived = enumerate(
+        &chiral_alcohol,
+        &[methyl()],
+        &[AttachmentTarget::Variable(vec![4])],
+    )
+    .expect("attachment distal to chiral center succeeds");
+    let first = derived.first().expect("derived SMILES present");
+    assert!(
+        first.contains('@'),
+        "untouched chiral center must retain stereochemistry in {first}"
+    );
 }

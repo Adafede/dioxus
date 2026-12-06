@@ -155,3 +155,28 @@ fn handles_nan_clock_and_non_monotonic_processed_safely() {
     );
     assert_eq!(*reports.borrow(), vec![(10, 100), (20, 100)]);
 }
+
+#[test]
+fn force_report_emits_once_on_empty_and_suppresses_duplicate_same_count() {
+    let mut r = Recorder::new(u64::MAX, f64::INFINITY, 1.0);
+    r.throttler.force_report(0, 0);
+    assert_eq!(
+        *r.reports.borrow(),
+        vec![(0, 0)],
+        "force_report must emit initial (0, 0) report on an empty stream"
+    );
+
+    r.throttler.force_report(0, 0);
+    assert_eq!(
+        *r.reports.borrow(),
+        vec![(0, 0)],
+        "repeated force_report with unchanged byte count must not duplicate"
+    );
+
+    r.throttler.force_report(5, 5);
+    assert_eq!(
+        *r.reports.borrow(),
+        vec![(0, 0), (5, 5)],
+        "force_report must emit when byte count advances past last reported value"
+    );
+}

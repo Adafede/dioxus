@@ -7,7 +7,8 @@ use molecular_formulas::prelude::*;
 
 use super::assert_close;
 use crate::adduct::parse::{
-    parse_adduct_mass_components, parse_adduct_term_mass, parse_charge_value, parse_polarity_tokens,
+    parse_adduct_mass_components, parse_adduct_mass_components_with_polarity,
+    parse_adduct_term_mass, parse_charge_value, parse_polarity_tokens,
 };
 
 // Independent IUPAC (CIAAW 2021) / 2022 CODATA masses for test oracle checks.
@@ -391,4 +392,71 @@ fn polarity_shorthand_and_adduct_family_rank_hold() {
         parse_adduct_polarity(Some("M+FA")),
         Some(Polarity::Negative)
     );
+}
+
+#[test]
+fn adduct_family_and_polarity_disambiguation_reject_ambiguous_or_malformed_labels()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Neutral CH2O2 exact mass (46.0054793 Da) differs from formate anion (44.9982029 Da)
+    // by ~1.007 Da; only negative mode without conflicting positive bracket selects formate.
+    let fa_neutral_mass = ChemicalFormula::<u32, i32>::from_str("CH2O2")?.isotopologue_mass();
+    for (adduct, ion_polarity, expected_shift, label) in [
+        (
+            "[M+FA]",
+            None,
+            fa_neutral_mass,
+            "unpolarized [M+FA] uses neutral FA shift",
+        ),
+        (
+            "[M+FA]",
+            Some(Polarity::Positive),
+            fa_neutral_mass,
+            "positive ion polarity [M+FA] uses neutral FA shift",
+        ),
+        (
+            "[M+FA]+",
+            Some(Polarity::Negative),
+            fa_neutral_mass,
+            "explicit positive bracket overrides negative ion polarity",
+        ),
+        (
+            "[M+FA]",
+            Some(Polarity::Negative),
+            44.997_654_29,
+            "negative ion polarity disambiguates [M+FA] to formate",
+        ),
+    ] {
+        let (mult, shift) = parse_adduct_mass_components_with_polarity(adduct, ion_polarity)
+            .ok_or_else(|| format!("expected {label} to parse"))?;
+        assert_close(mult, 1.0, 1e-12, label);
+        assert_close(shift, expected_shift, 1e-5, label);
+    }
+
+    assert_eq!(
+        AdductFamily::from_label("[2M+H]+"),
+        AdductFamily::Protonated,
+        "dimer protonated adduct should remain Protonated"
+    );
+    assert_eq!(
+        AdductFamily::from_label("[M+H-NH3]+"),
+        AdductFamily::Protonated,
+        "recognized neutral loss -NH3 must preserve Protonated family"
+    );
+    for label in [
+        "[M+H-FOO]+",
+        "[X+H]+",
+        "[2X+H]+",
+        "[M+M+H]+",
+        "[-M+H]+",
+        "[M+H+Na]2+",
+        "[M+H-H]+",
+        "[M+Na-H]+",
+    ] {
+        assert_eq!(
+            AdductFamily::from_label(label),
+            AdductFamily::Other,
+            "{label} should classify as Other"
+        );
+    }
+    Ok(())
 }

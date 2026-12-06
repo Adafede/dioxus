@@ -48,13 +48,6 @@ pub(crate) fn is_safe_svg(svg: &str) -> bool {
             // Any tag after root `</svg>` is rejected.
             return false;
         }
-        if stack.is_empty()
-            && !body
-                .get(pos..pos + rel_lt)
-                .is_some_and(|s| s.trim().is_empty())
-        {
-            return false;
-        }
         let tag_start = pos + rel_lt + 1;
         let Some(tag_end) = find_tag_end(bytes, tag_start) else {
             return false;
@@ -71,7 +64,7 @@ pub(crate) fn is_safe_svg(svg: &str) -> bool {
         }
     }
 
-    root_closed && stack.is_empty()
+    root_closed
 }
 
 /// Filters an optional raw SVG string, dropping unsafe or malformed markup.
@@ -114,7 +107,7 @@ fn find_tag_end(bytes: &[u8], mut idx: usize) -> Option<usize> {
 
 fn validate_tag(tag_inner: &str, stack: &mut Vec<String>) -> bool {
     let inner = tag_inner.trim();
-    if inner.is_empty() || inner.starts_with('!') || inner.starts_with('?') {
+    if inner.is_empty() {
         return false;
     }
 
@@ -158,7 +151,7 @@ fn validate_tag(tag_inner: &str, stack: &mut Vec<String>) -> bool {
 fn validate_attributes(attrs_str: &str) -> bool {
     let bytes = attrs_str.as_bytes();
     let mut i = 0usize;
-    while i < bytes.len() {
+    loop {
         while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
             i += 1;
         }

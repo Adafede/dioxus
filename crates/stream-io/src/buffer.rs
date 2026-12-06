@@ -130,6 +130,34 @@ mod tests {
         }
     }
 
+    #[derive(Debug)]
+    struct OversizedSecondChunkSource;
+
+    impl ChunkSource for OversizedSecondChunkSource {
+        fn total_bytes(&self) -> u64 {
+            6
+        }
+
+        fn read_chunk(
+            &self,
+            start: u64,
+            _end: u64,
+        ) -> impl std::future::Future<Output = Result<Vec<u8>, crate::StreamError>> {
+            let payload = if start == 0 {
+                vec![b'a'; 2]
+            } else {
+                vec![b'b'; 3]
+            };
+            std::future::ready(Ok(payload))
+        }
+
+        async fn yield_now(&self) {}
+
+        fn clock() -> fn() -> f64 {
+            SliceSource::clock()
+        }
+    }
+
     #[test]
     fn pull_chunk_rejects_oversized_chunk() {
         let mut buf = ChunkBuffer::new(OversizedChunkSource);
@@ -137,6 +165,17 @@ mod tests {
         assert!(
             matches!(outcome, Err(crate::StreamError::Io(_))),
             "oversized chunk from source must error, got {outcome:?}"
+        );
+
+        let mut second_buf = ChunkBuffer::new(OversizedSecondChunkSource);
+        assert!(
+            matches!(block_on(second_buf.pull_chunk(2, 6)), Ok(Some((0, 2)))),
+            "first chunk of exact requested length 2 should succeed"
+        );
+        let second = block_on(second_buf.pull_chunk(2, 6));
+        assert!(
+            matches!(second, Err(crate::StreamError::Io(_))),
+            "second chunk returning 3 bytes for [2, 4) must be rejected, got {second:?}"
         );
     }
 }

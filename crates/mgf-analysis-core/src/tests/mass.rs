@@ -69,5 +69,42 @@ fn exact_mass_from_smiles_and_formula_pin_caffeine_blank_invalid_and_cache()
         None,
         "wildcard SMILES must not produce a fake mass"
     );
+
+    // Bracketed isotopes with explicit hydrogens and formal charges: `[13CH3]C(=O)[O-]`
+    // (`C[13C]H3O2-`) and `[13CH3]C[NH3+]` (`[13C]CH8N+`) must return neutral isotopologue masses.
+    let c13_acetate = exact_mass_from_smiles_cached("[13CH3]C(=O)[O-]", &mut smiles_cache)
+        .ok_or("[13CH3]C(=O)[O-] neutral mass")?;
+    assert!(
+        (c13_acetate - 60.016_659).abs() < 1e-4,
+        "[13CH3]C(=O)[O-] neutral mass expected ~60.016659, got {c13_acetate}"
+    );
+    let c13_ethylammonium = exact_mass_from_smiles_cached("[13CH3]C[NH3+]", &mut smiles_cache)
+        .ok_or("[13CH3]C[NH3+] neutral mass")?;
+    assert!(
+        (c13_ethylammonium - 47.069_029).abs() < 1e-4,
+        "[13CH3]C[NH3+] neutral mass expected ~47.069029, got {c13_ethylammonium}"
+    );
+    let oxalate_dianion = exact_mass_from_smiles_cached("[O-]C(=O)C(=O)[O-]", &mut smiles_cache)
+        .ok_or("[O-]C(=O)C(=O)[O-] neutral mass")?;
+    assert!(
+        (oxalate_dianion - 87.979_658).abs() < 1e-4,
+        "[O-]C(=O)C(=O)[O-] neutral mass expected ~87.979658, got {oxalate_dianion}"
+    );
+    let ethylenediammonium = exact_mass_from_smiles_cached("[NH3+]CC[NH3+]", &mut smiles_cache)
+        .ok_or("[NH3+]CC[NH3+] neutral mass")?;
+    assert!(
+        (ethylenediammonium - 62.084_398).abs() < 1e-4,
+        "[NH3+]CC[NH3+] neutral mass expected ~62.084398, got {ethylenediammonium}"
+    );
+    assert_eq!(
+        exact_mass_from_smiles_cached("[99CH4]", &mut smiles_cache),
+        None,
+        "impossible isotope mass number must return None"
+    );
+    assert_eq!(
+        exact_mass_from_formula_cached("H0", &mut formula_cache),
+        None,
+        "zero-atom formula H0 must not report non-positive mass"
+    );
     Ok(())
 }

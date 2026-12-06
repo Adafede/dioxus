@@ -162,7 +162,7 @@ fn detect_delimiter(text: &str) -> char {
     }
     if tabs >= commas && tabs >= semis && tabs > 0 {
         '\t'
-    } else if semis > commas && semis > 0 {
+    } else if semis > commas {
         ';'
     } else {
         ','

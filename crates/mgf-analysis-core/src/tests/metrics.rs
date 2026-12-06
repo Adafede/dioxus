@@ -287,3 +287,65 @@ fn rms_accumulation_preserves_precision_over_long_streams() {
         "mixed stream ppm RMS",
     );
 }
+
+#[test]
+fn high_error_smiles_tracks_strict_max_and_preserves_ties() -> Result<(), Box<dyn std::error::Error>>
+{
+    let make_err = |abs_da: f64, abs_ppm: f64, pepmass: f64| ErrorMeasurement {
+        abs_error_da: abs_da,
+        abs_ppm,
+        adduct_family: AdductFamily::Protonated,
+        ppm_error: abs_ppm,
+        signed_error_da: abs_da,
+        pepmass_header: pepmass,
+        ms2_precursor_peak: Some(pepmass),
+        smiles: Some("CCO"),
+        calculated_mass: Some(46.041_865),
+        expected_mass: Some(47.049_141),
+        formula: Some("C2H6O"),
+    };
+
+    let mut stats = PrecursorStats::default();
+    stats.record_error(make_err(0.50, 100.0, 500.5));
+    // Equal abs_error_da must increment count without overwriting the first max metadata.
+    stats.record_error(make_err(0.50, 999.0, 999.5));
+    let tie_entry = stats
+        .high_error_smiles
+        .get("CCO")
+        .ok_or("CCO exceeded high-error threshold")?;
+    assert_eq!(tie_entry.count, 2, "tie must increment occurrence count");
+    assert_eq!(
+        tie_entry.max_abs_error_ppm,
+        Some(100.0),
+        "tie must not overwrite max_abs_error_ppm"
+    );
+    assert_eq!(
+        tie_entry.observed_precursor_mz,
+        Some(500.5),
+        "tie must not overwrite observed_precursor_mz"
+    );
+
+    // Strictly greater error updates max fields; smaller error leaves max unchanged.
+    stats.record_error(make_err(0.80, 200.0, 600.8));
+    stats.record_error(make_err(0.20, 50.0, 300.2));
+    let final_entry = stats
+        .high_error_smiles
+        .get("CCO")
+        .ok_or("CCO remains tracked")?;
+    assert_eq!(final_entry.count, 4, "all high-error hits counted");
+    assert_eq!(
+        final_entry.max_abs_error_da, 0.80,
+        "strictly larger error becomes max"
+    );
+    assert_eq!(
+        final_entry.max_abs_error_ppm,
+        Some(200.0),
+        "ppm updated with new max"
+    );
+    assert_eq!(
+        final_entry.observed_precursor_mz,
+        Some(600.8),
+        "observed precursor updated with new max"
+    );
+    Ok(())
+}

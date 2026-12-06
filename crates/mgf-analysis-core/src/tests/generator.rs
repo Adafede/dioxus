@@ -133,4 +133,16 @@ END IONS";
         nested_out.contains("199.99 50\nEND IONS"),
         "second block must recalibrate independently: {nested_out:?}"
     );
+
+    let immediate_pepmass =
+        "COM=preamble\nBEGIN IONS\nPEPMASS=500.0\n500.01 100\n200.0 50\nEND IONS";
+    let immediate_out = generate_recalibrated_mgf(immediate_pepmass, CalibrationModel::tof(1.0));
+    assert!(
+        immediate_out.starts_with("COM=preamble\nBEGIN IONS\nPEPMASS=500.0\n"),
+        "preamble before BEGIN IONS must remain verbatim: {immediate_out:?}"
+    );
+    assert!(
+        immediate_out.contains("199.99 50\nEND IONS"),
+        "block starting immediately with PEPMASS= must recalibrate: {immediate_out:?}"
+    );
 }
