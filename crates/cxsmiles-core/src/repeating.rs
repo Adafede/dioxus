@@ -7,9 +7,8 @@ use std::fmt::Write as _;
 
 use chematic::core::{AtomIdx, BondOrder, Molecule};
 use chematic::smarts::{QueryMolecule, find_matches};
-#[cfg(test)]
-use chematic::smiles::canonical_smiles;
-use chematic::smiles::{parse, write};
+use chematic::smiles::{canonical_smiles, parse};
+use rustc_hash::FxHashSet;
 
 use crate::error::CxError;
 use crate::graph::{
@@ -71,7 +70,7 @@ fn try_build_with_scaffold(
     let (Some(&shortest), Some(&longest)) = (ordered.first(), ordered.last()) else {
         return Err(CxError::EmptyGroup("build_repeating"));
     };
-    let scaffold_smiles = write(scaffold_mol);
+    let scaffold_smiles = canonical_smiles(scaffold_mol);
     let scaffold =
         parse(&scaffold_smiles).map_err(|e| CxError::ScaffoldReparse(format!("{e:?}")))?;
     let scaffold_q = molecule_to_query(&scaffold);
@@ -252,6 +251,7 @@ struct SearchState {
     sorted: Vec<u32>,
     multiset: Vec<u8>,
     ext_stack: Vec<u32>,
+    seen_candidates: FxHashSet<Vec<u32>>,
     candidates: Vec<Vec<u32>>,
 }
 
@@ -297,6 +297,7 @@ pub(crate) fn locate_repeat_candidates(
         sorted: Vec::with_capacity(unit_size),
         multiset: Vec::with_capacity(unit_size),
         ext_stack: Vec::with_capacity(n),
+        seen_candidates: FxHashSet::default(),
         candidates: Vec::new(),
     };
     let n_u32 = usize_to_u32(n);
@@ -332,10 +333,11 @@ pub(crate) fn locate_repeat_candidates(
     if state.candidates.is_empty() {
         return Err(CxError::RepeatNotFound);
     }
-    state
-        .candidates
-        .sort_by_key(|cand| (center_dist(cand, n), cand.clone()));
-    state.candidates.dedup();
+    state.candidates.sort_unstable_by(|a, b| {
+        center_dist(a, n)
+            .cmp(&center_dist(b, n))
+            .then_with(|| a.cmp(b))
+    });
     Ok(state
         .candidates
         .into_iter()
@@ -431,7 +433,7 @@ fn evaluate_candidate(ctx: &SearchCtx<'_>, state: &mut SearchState) {
     state.sorted.clear();
     state.sorted.extend_from_slice(&state.frag);
     state.sorted.sort_unstable();
-    if !state.candidates.contains(&state.sorted) {
+    if state.seen_candidates.insert(state.sorted.clone()) {
         state.candidates.push(state.sorted.clone());
     }
 }
@@ -485,20 +487,20 @@ mod tests {
     use super::extend_neighbors;
 
     #[test]
-    fn extend_neighbors_only_adds_unvisited_atoms_above_start() {
-        if let Ok(c3) = parse("CCC") {
-            let mut visited = [false, true, false];
-            let mut out = Vec::new();
-            extend_neighbors(&c3, &mut visited, 1, 1, &mut out);
-            assert_eq!(out, vec![2], "neighbor 2 > start 1 is added");
+    fn extend_neighbors_only_adds_unvisited_atoms_above_start() -> Result<(), String> {
+        let c3 = parse("CCC").map_err(|err| format!("{err:?}"))?;
+        let mut visited = [false, true, false];
+        let mut out = Vec::new();
+        extend_neighbors(&c3, &mut visited, 1, 1, &mut out);
+        assert_eq!(out, vec![2], "neighbor 2 > start 1 is added");
 
-            let mut visited2 = [false, false, true];
-            let mut out2 = Vec::new();
-            extend_neighbors(&c3, &mut visited2, 2, 1, &mut out2);
-            assert!(
-                out2.is_empty(),
-                "neighbor 1 == start 1 is excluded by strict >"
-            );
-        }
+        let mut visited2 = [false, false, true];
+        let mut out2 = Vec::new();
+        extend_neighbors(&c3, &mut visited2, 2, 1, &mut out2);
+        assert!(
+            out2.is_empty(),
+            "neighbor 1 == start 1 is excluded by strict >"
+        );
+        Ok(())
     }
 }

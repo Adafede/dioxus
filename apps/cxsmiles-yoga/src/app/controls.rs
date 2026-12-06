@@ -35,7 +35,11 @@ pub(super) const fn example_items() -> &'static [SegmentedControlItem] {
 
 /// SMILES textarea input card with live non-empty line count and aromatic option.
 #[component]
-pub(super) fn InputCard(input: Signal<String>, aromatic: Signal<bool>) -> Element {
+pub(super) fn InputCard(
+    input: Signal<String>,
+    selected: Signal<String>,
+    aromatic: Signal<bool>,
+) -> Element {
     let light = ColorScheme::LIGHT;
     let line_count = input
         .read()
@@ -87,7 +91,12 @@ pub(super) fn InputCard(input: Signal<String>, aromatic: Signal<bool>) -> Elemen
                 style: area_style,
                 value: "{input.read()}",
                 placeholder: "Clc1ccccc1-c2ccccc2\nClc1cccc(-c2ccccc2)c1\nClc1ccc(-c2ccccc2)cc1",
-                oninput: move |e| input.set(e.value()),
+                oninput: move |e| {
+                    input.set(e.value());
+                    if !selected.read().is_empty() {
+                        selected.set(String::new());
+                    }
+                },
             }
             div { style: check_row_style,
                 input {

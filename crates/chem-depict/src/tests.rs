@@ -185,5 +185,25 @@ fn mutation_boundaries_and_fallback_helpers_hold() -> Result<(), Box<dyn std::er
         single_atom_highlight, expected_no_bond_highlight,
         "single highlighted endpoint must not highlight incident C-C bond"
     );
+
+    let cco = parse_smiles_safe("CCO")?;
+    let pair_highlight = render_smiles_svg_highlighted("CCO", &[0, 1]);
+    let c_c_bond = cco
+        .bonds()
+        .find(|(_, b)| {
+            (b.atom1 == AtomIdx(0) && b.atom2 == AtomIdx(1))
+                || (b.atom1 == AtomIdx(1) && b.atom2 == AtomIdx(0))
+        })
+        .map(|(idx, _)| idx)
+        .ok_or("expected C-C bond")?;
+    let expected_bond_highlight = depict_svg_highlighted(
+        &cco,
+        &HashSet::from([AtomIdx(0), AtomIdx(1)]),
+        &HashSet::from([c_c_bond]),
+    );
+    assert_eq!(
+        pair_highlight, expected_bond_highlight,
+        "highlighting both endpoints must also highlight the connecting bond"
+    );
     Ok(())
 }

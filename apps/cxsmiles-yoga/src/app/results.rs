@@ -12,7 +12,7 @@ use ui::{Card, ColorScheme, NoticeBar, NoticeTone, Radius, StyleBuilder, Typogra
 
 use super::clipboard::CopyCell;
 
-const CANDIDATE_PAGE_SIZE: usize = 60;
+pub(super) const CANDIDATE_PAGE_SIZE: usize = 60;
 
 fn depict_scaffold(res: &CxResult) -> String {
     let highlight_atoms: Vec<usize> = res
@@ -126,16 +126,18 @@ const fn construct_label(kind: ConstructKind) -> &'static str {
 }
 
 fn candidates_section(
-    res: &CxResult,
+    total_enumerated: usize,
+    all_enumerated: Arc<str>,
     candidates: &[(String, String)],
-    mut show_all: Signal<bool>,
+    mut visible_count: Signal<usize>,
 ) -> Element {
     if candidates.is_empty() {
         return rsx! {};
     }
     let light = ColorScheme::LIGHT;
-    let n_enum = res.enumerated.len();
-    let all_enumerated = res.enumerated.join("\n");
+    let shown = candidates.len();
+    let remaining = total_enumerated.saturating_sub(shown);
+    let next_batch = remaining.min(CANDIDATE_PAGE_SIZE);
     let cell_style = StyleBuilder::new()
         .width("100%")
         .height("90px")
@@ -149,25 +151,26 @@ fn candidates_section(
     rsx! {
         div { style: card_surface(true),
             div { style: StyleBuilder::new().display("flex").justify_content("space-between").align_items("center").build(),
-                div { style: field_label(false), "Enumerated candidates ({n_enum})" }
-                CopyCell { text: Arc::<str>::from(all_enumerated.as_str()) }
+                div { style: field_label(false), "Enumerated candidates ({total_enumerated})" }
+                CopyCell { text: all_enumerated, aria_label: "Copy all enumerated SMILES" }
             }
             div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fill, minmax(110px, 1fr))").gap("0.4rem").width("100%").property("max-height", "420px").property("overflow-y", "auto").build(),
                 for (idx, (smi, svg)) in candidates.iter().enumerate() {
                     div {
                         key: "{idx}-{smi}",
                         title: "{smi}",
+                        aria_label: "{smi}",
                         style: "{cell_style}",
                         div { dangerous_inner_html: "{svg}" }
                     }
                 }
             }
-            if n_enum > CANDIDATE_PAGE_SIZE && !*show_all.read() {
+            if remaining > 0 {
                 button {
                     r#type: "button",
-                    onclick: move |_| show_all.set(true),
+                    onclick: move |_| visible_count.with_mut(|n| *n = n.saturating_add(CANDIDATE_PAGE_SIZE)),
                     style: StyleBuilder::new().background_color(light.bg).color(light.text2).property_fmt("border", format_args!("1px solid {}", light.border)).border_radius(Radius::MD).padding("0.3rem 0.6rem").font_size(Typography::UI).cursor("pointer").build(),
-                    "Show all ({n_enum})"
+                    "Load {next_batch} more ({shown}/{total_enumerated})"
                 }
             }
         }
@@ -176,18 +179,29 @@ fn candidates_section(
 
 /// Renders the CX-SMILES output card when a result is present, lazily memoizing SVGs.
 #[component]
-pub(super) fn ResultsPanel(result: Signal<Option<CxResult>>, show_all: Signal<bool>) -> Element {
+pub(super) fn ResultsPanel(
+    result: Signal<Option<CxResult>>,
+    visible_count: Signal<usize>,
+) -> Element {
     let scaffold_svg = use_memo(move || result.read().as_ref().map(depict_scaffold));
+    let cx_copy_text = use_memo(move || {
+        result
+            .read()
+            .as_ref()
+            .map(|r| Arc::<str>::from(r.cx_smiles.as_str()))
+    });
+    let all_enumerated_text = use_memo(move || {
+        result
+            .read()
+            .as_ref()
+            .map(|r| Arc::<str>::from(r.enumerated.join("\n").as_str()))
+    });
     let candidates = use_memo(move || {
         let guard = result.read();
         let Some(res) = guard.as_ref() else {
             return Vec::new();
         };
-        let limit = if *show_all.read() {
-            res.enumerated.len()
-        } else {
-            CANDIDATE_PAGE_SIZE
-        };
+        let limit = (*visible_count.read()).min(res.enumerated.len());
         res.enumerated
             .iter()
             .take(limit)
@@ -201,6 +215,12 @@ pub(super) fn ResultsPanel(result: Signal<Option<CxResult>>, show_all: Signal<bo
     };
     let svg_guard = scaffold_svg.read();
     let Some(scaffold) = svg_guard.as_deref() else {
+        return rsx! {};
+    };
+    let Some(cx_arc) = cx_copy_text.read().as_ref().cloned() else {
+        return rsx! {};
+    };
+    let Some(all_arc) = all_enumerated_text.read().as_ref().cloned() else {
         return rsx! {};
     };
     let cand_guard = candidates.read();
@@ -224,14 +244,14 @@ pub(super) fn ResultsPanel(result: Signal<Option<CxResult>>, show_all: Signal<bo
             div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.75rem").build(),
                 div { style: cx_box_style, "{res.cx_smiles}" }
                 div { style: StyleBuilder::new().display("flex").align_items("center").gap("0.5rem").flex_wrap("wrap").build(),
-                    CopyCell { text: Arc::<str>::from(res.cx_smiles.as_str()) }
+                    CopyCell { text: cx_arc, aria_label: "Copy generated CX-SMILES" }
                     span { style: StyleBuilder::new().font_size(Typography::UI).color(light.text3).build(), "{construct_text}" }
                 }
                 NoticeBar {
                     label: recall_text,
                     tone,
                 }
-                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "1fr 1fr").gap("0.75rem").build(),
+                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fit, minmax(280px, 1fr))").gap("0.75rem").build(),
                     div { style: card_surface(false),
                         div { style: field_label(true), "Shared scaffold" }
                         div { style: StyleBuilder::new().width("100%").display("flex").justify_content("center").align_items("center").build(),
@@ -239,7 +259,7 @@ pub(super) fn ResultsPanel(result: Signal<Option<CxResult>>, show_all: Signal<bo
                         }
                         { floating_badges(res) }
                     }
-                    { candidates_section(res, &cand_guard, show_all) }
+                    { candidates_section(res.enumerated.len(), all_arc, &cand_guard, visible_count) }
                 }
             }
         }

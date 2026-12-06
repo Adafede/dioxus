@@ -68,8 +68,15 @@ pub(crate) fn build_positional_with_canons(
         build_base_smiles_with_frags(&sc.smiles, &defs, &frag_smiles, sc.mol.atom_count());
     let ext = format_m_extension(&targets, &star_indices, &attach_idx);
     let enumerated = enumerate(&sc.mol, &defs, &targets)?;
-    let (construct, coverage) =
-        evaluate_construct_canons(&enumerated, group_canons, ConstructKind::Positional);
+    let (construct, coverage) = evaluate_construct_canons(
+        &enumerated,
+        group_canons,
+        if defs.is_empty() {
+            ConstructKind::BestEffort
+        } else {
+            ConstructKind::Positional
+        },
+    );
     let floating = build_floating_parts(&defs, frag_smiles, targets);
     Ok(CxResult {
         cx_smiles: if ext.is_empty() {
@@ -116,10 +123,15 @@ fn collect_positions(
     scaffold: &Molecule,
     aromatic: bool,
 ) -> Vec<Vec<usize>> {
+    let group_hits: Vec<Vec<crate::graph::Match>> = group
+        .iter()
+        .map(|mol| find_matches(scaffold_q, mol))
+        .collect();
     floating_comps
         .iter()
         .map(|fc| {
-            let pos = equiv_positions(rep, fc, group, scaffold_q);
+            let pos =
+                equiv_positions_from_hits(rep, fc, group, &group_hits, scaffold_q.atoms.len());
             if aromatic {
                 expand_aromatic_equiv(&pos, scaffold)
             } else {
@@ -255,16 +267,17 @@ fn unmatched_from_rev(rev: &[Option<usize>]) -> Vec<u32> {
 }
 
 fn best_hit_positions(
-    hits: Vec<crate::graph::Match>,
+    hits: &[crate::graph::Match],
     mol: &Molecule,
     target_multiset: Option<&[u8]>,
     seen_pos: &[bool],
     scratch: &mut Vec<u8>,
 ) -> Option<Vec<usize>> {
-    hits.into_iter()
-        .map(|hit| {
-            let rev = reverse_match_table(&hit, mol);
+    hits.iter()
+        .filter_map(|hit| {
+            let rev = reverse_match_table(hit, mol);
             let unf = unmatched_from_rev(&rev);
+            let mut matched_component = false;
             let mut candidate = Vec::new();
             for mc in components(&unf, mol) {
                 if let Some(target) = target_multiset
@@ -272,36 +285,54 @@ fn best_hit_positions(
                 {
                     continue;
                 }
+                matched_component = true;
                 for &u in &mc {
                     for (nbr, _) in mol.neighbors(AtomIdx(u)) {
                         if let Some(qi) = rev.get(atom_usize(nbr)).copied().flatten()
                             && seen_pos.get(qi) == Some(&false)
-                            && !candidate.contains(&qi)
                         {
                             candidate.push(qi);
                         }
                     }
                 }
             }
+            if target_multiset.is_some() && !matched_component {
+                return None;
+            }
             candidate.sort_unstable();
-            candidate
+            candidate.dedup();
+            Some(candidate)
         })
         .min_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)))
 }
 
 /// Equivalent scaffold attachment positions for one floating component.
+#[cfg(test)]
 pub(crate) fn equiv_positions(
     rep: &Molecule,
     comp: &[u32],
     group: &[Molecule],
     scaffold_q: &QueryMolecule,
 ) -> Vec<usize> {
+    let group_hits: Vec<Vec<crate::graph::Match>> = group
+        .iter()
+        .map(|mol| find_matches(scaffold_q, mol))
+        .collect();
+    equiv_positions_from_hits(rep, comp, group, &group_hits, scaffold_q.atoms.len())
+}
+
+fn equiv_positions_from_hits(
+    rep: &Molecule,
+    comp: &[u32],
+    group: &[Molecule],
+    group_hits: &[Vec<crate::graph::Match>],
+    scaffold_len: usize,
+) -> Vec<usize> {
     let target_multiset = (!comp.is_empty()).then(|| multiset(comp, rep));
-    let mut seen_pos = vec![false; scaffold_q.atoms.len()];
+    let mut seen_pos = vec![false; scaffold_len];
     let mut positions = Vec::new();
     let mut scratch = Vec::new();
-    for mol in group {
-        let hits = find_matches(scaffold_q, mol);
+    for (mol, hits) in group.iter().zip(group_hits) {
         if let Some(new_positions) = best_hit_positions(
             hits,
             mol,
@@ -321,7 +352,7 @@ pub(crate) fn equiv_positions(
     }
     positions.sort_unstable();
     if positions.is_empty() {
-        positions = (0..scaffold_q.atoms.len()).collect();
+        positions = (0..scaffold_len).collect();
     }
     positions
 }
@@ -418,40 +449,68 @@ mod tests {
     }
 
     #[test]
-    fn best_hit_positions_prefers_fewer_then_lexicographically_smaller() {
-        if let Ok(mol) = parse("ClCCC") {
-            let mut hit_two = crate::graph::Match::default();
-            hit_two.insert(2, AtomIdx(1));
-            hit_two.insert(1, AtomIdx(2));
-            hit_two.insert(0, AtomIdx(3));
+    fn best_hit_positions_prefers_fewer_then_lexicographically_smaller() -> Result<(), String> {
+        let mol = parse("ClCCC").map_err(|err| format!("{err:?}"))?;
+        let mut hit_two = crate::graph::Match::default();
+        hit_two.insert(2, AtomIdx(1));
+        hit_two.insert(1, AtomIdx(2));
+        hit_two.insert(0, AtomIdx(3));
 
-            let mut hit_zero = crate::graph::Match::default();
-            hit_zero.insert(0, AtomIdx(1));
-            hit_zero.insert(1, AtomIdx(2));
-            hit_zero.insert(2, AtomIdx(3));
+        let mut hit_zero = crate::graph::Match::default();
+        hit_zero.insert(0, AtomIdx(1));
+        hit_zero.insert(1, AtomIdx(2));
+        hit_zero.insert(2, AtomIdx(3));
 
-            let mut hit_longer = crate::graph::Match::default();
-            hit_longer.insert(0, AtomIdx(1));
-            hit_longer.insert(1, AtomIdx(2));
+        let mut hit_longer = crate::graph::Match::default();
+        hit_longer.insert(0, AtomIdx(1));
+        hit_longer.insert(1, AtomIdx(2));
 
-            let seen = [false, false, false];
-            let mut scratch = Vec::new();
-            assert_eq!(
-                best_hit_positions(
-                    vec![hit_two.clone(), hit_zero],
-                    &mol,
-                    None,
-                    &seen,
-                    &mut scratch
-                ),
-                Some(vec![0]),
-                "equal length prefers lexicographically smaller candidate"
-            );
-            assert_eq!(
-                best_hit_positions(vec![hit_longer, hit_two], &mol, None, &seen, &mut scratch),
-                Some(vec![2]),
-                "shorter candidate beats longer lexicographically smaller candidate"
-            );
-        }
+        let seen = [false, false, false];
+        let mut scratch = Vec::new();
+        assert_eq!(
+            best_hit_positions(
+                &[hit_two.clone(), hit_zero],
+                &mol,
+                None,
+                &seen,
+                &mut scratch
+            ),
+            Some(vec![0]),
+            "equal length prefers lexicographically smaller candidate"
+        );
+        assert_eq!(
+            best_hit_positions(&[hit_longer, hit_two], &mol, None, &seen, &mut scratch),
+            Some(vec![2]),
+            "shorter candidate beats longer lexicographically smaller candidate"
+        );
+
+        // A hit with no unmatched component matching `target_multiset` produces no candidate
+        // and must NOT beat a hit that actually matched `[17]` (Cl).
+        let wrong_mol = parse("ClCCC").map_err(|err| format!("{err:?}"))?;
+        let mut bad_hit = crate::graph::Match::default();
+        bad_hit.insert(0, AtomIdx(0));
+        bad_hit.insert(1, AtomIdx(1));
+        bad_hit.insert(2, AtomIdx(2));
+        let mut good_hit = crate::graph::Match::default();
+        good_hit.insert(0, AtomIdx(1));
+        good_hit.insert(1, AtomIdx(2));
+        good_hit.insert(2, AtomIdx(3));
+        assert_eq!(
+            best_hit_positions(
+                &[bad_hit.clone(), good_hit],
+                &wrong_mol,
+                Some(&[17]),
+                &seen,
+                &mut scratch
+            ),
+            Some(vec![0]),
+            "non-matching empty hit must not beat real Cl match"
+        );
+        assert_eq!(
+            best_hit_positions(&[bad_hit], &wrong_mol, Some(&[17]), &seen, &mut scratch),
+            None,
+            "all hits missing target_multiset must return None"
+        );
+        Ok(())
     }
 }

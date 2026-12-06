@@ -3,9 +3,9 @@
 
 //! Aromatic ring component identification and scaffold graph-automorphism orbit expansion.
 
-use chematic::core::{BondOrder, Molecule};
+use chematic::core::{BondOrder, Chirality, Molecule};
 
-use crate::graph::{atom_idx, atom_usize};
+use crate::graph::{UnionFind, atom_idx, atom_usize};
 
 const AUTOMORPHISM_NODE_BUDGET: usize = 10_000;
 
@@ -46,7 +46,19 @@ pub(crate) fn aromatic_components(scaffold: &Molecule) -> Vec<Option<usize>> {
     comp
 }
 
-type AtomInvariant = (u8, bool, i8, Option<u16>, u8, usize);
+type AtomInvariant = (u8, bool, i8, Option<u16>, Option<u8>, u8, bool, u8, usize);
+
+const fn chirality_code(chirality: Chirality) -> u8 {
+    match chirality {
+        Chirality::None => 0,
+        Chirality::CounterClockwise => 1,
+        Chirality::Clockwise => 2,
+        Chirality::SquarePlanarUnnumbered => 3,
+        Chirality::SquarePlanar(_) => 4,
+        Chirality::TrigonalBipyramidal(_) => 5,
+        Chirality::Octahedral(_) => 6,
+    }
+}
 
 fn atom_invariant(scaffold: &Molecule, pos: usize) -> AtomInvariant {
     let idx = atom_idx(pos);
@@ -56,6 +68,9 @@ fn atom_invariant(scaffold: &Molecule, pos: usize) -> AtomInvariant {
         atom.aromatic,
         atom.charge,
         atom.isotope,
+        atom.hydrogen_count,
+        chirality_code(atom.chirality),
+        atom.wildcard,
         scaffold.implicit_hydrogen_count(idx),
         scaffold.neighbors(idx).count(),
     )
@@ -96,7 +111,7 @@ fn is_isolated_homocyclic_monocycle(
             return false;
         }
     }
-    expected.is_some_and(|(_, _, _, _, _, deg)| deg == 2)
+    expected.is_some_and(|inv| inv.8 == 2)
 }
 
 /// 1-WL color refinement over the entire scaffold graph.
@@ -140,46 +155,6 @@ fn assign_dense_colors<T: Ord + Clone>(keys: &[T]) -> (Vec<u32>, usize) {
     (colors, unique.len())
 }
 
-struct UnionFind {
-    parent: Vec<usize>,
-}
-
-impl UnionFind {
-    fn new(n: usize) -> Self {
-        Self {
-            parent: (0..n).collect(),
-        }
-    }
-
-    fn find(&mut self, mut x: usize) -> usize {
-        for _ in 0..self.parent.len() {
-            let Some(&p) = self.parent.get(x) else {
-                break;
-            };
-            if p == x {
-                return x;
-            }
-            if let Some(&gp) = self.parent.get(p)
-                && let Some(slot) = self.parent.get_mut(x)
-            {
-                *slot = gp;
-            }
-            x = p;
-        }
-        x
-    }
-
-    fn union(&mut self, a: usize, b: usize) {
-        let ra = self.find(a);
-        let rb = self.find(b);
-        if ra != rb
-            && let Some(slot) = self.parent.get_mut(rb)
-        {
-            *slot = ra;
-        }
-    }
-}
-
 struct AutoSearch<'a> {
     scaffold: &'a Molecule,
     colors: &'a [u32],
@@ -198,7 +173,7 @@ impl AutoSearch<'_> {
             return None;
         }
         if self.backtrack() {
-            Some(self.map_fwd.iter().map(|slot| slot.unwrap_or(0)).collect())
+            self.map_fwd.iter().copied().collect()
         } else {
             None
         }
@@ -241,17 +216,35 @@ impl AutoSearch<'_> {
         }
     }
 
+    fn next_unassigned(&self) -> Option<usize> {
+        let mut fallback = None;
+        for &atom in self.order {
+            if self.map_fwd.get(atom).copied().flatten().is_some() {
+                continue;
+            }
+            if fallback.is_none() {
+                fallback = Some(atom);
+            }
+            let has_assigned_nbr = self.scaffold.neighbors(atom_idx(atom)).any(|(nbr, _)| {
+                self.map_fwd
+                    .get(atom_usize(nbr))
+                    .copied()
+                    .flatten()
+                    .is_some()
+            });
+            if has_assigned_nbr {
+                return Some(atom);
+            }
+        }
+        fallback
+    }
+
     fn backtrack(&mut self) -> bool {
         if self.budget == 0 {
             return false;
         }
         self.budget -= 1;
-        let Some(u) = self
-            .order
-            .iter()
-            .copied()
-            .find(|&atom| self.map_fwd.get(atom).copied().flatten().is_none())
-        else {
+        let Some(u) = self.next_unassigned() else {
             return true;
         };
         let c = usize::try_from(self.colors.get(u).copied().unwrap_or(0)).unwrap_or(0);
@@ -353,8 +346,8 @@ mod tests {
     use chematic::smiles::parse;
 
     use super::{
-        AUTOMORPHISM_NODE_BUDGET, AutoSearch, UnionFind, aromatic_components, bond_order_code,
-        expand_aromatic_equiv, is_isolated_homocyclic_monocycle, wl_colors,
+        AUTOMORPHISM_NODE_BUDGET, AutoSearch, UnionFind, aromatic_components, atom_idx,
+        bond_order_code, expand_aromatic_equiv, is_isolated_homocyclic_monocycle, wl_colors,
     };
 
     fn build_double_diamond() -> Molecule {
@@ -400,68 +393,87 @@ mod tests {
         );
     }
 
-    #[test]
-    fn isolated_homocyclic_monocycle_checks_ring_and_bond_invariants() {
-        if let Ok(benzene) = parse("c1ccccc1") {
-            let comp = aromatic_components(&benzene);
-            assert!(
-                is_isolated_homocyclic_monocycle(&benzene, &comp, 0),
-                "benzene is an isolated homocyclic monocycle"
-            );
-            assert!(
-                !is_isolated_homocyclic_monocycle(&benzene, &comp, 99),
-                "missing component id returns false"
-            );
-            let split = [Some(0), Some(0), Some(0), Some(0), Some(0), Some(1)];
-            assert!(
-                !is_isolated_homocyclic_monocycle(&benzene, &split, 0),
-                "ring crossing component boundary returns false"
-            );
-        }
-        if let Ok(two_comp) = parse("c1ccccc1.C") {
-            let comp = aromatic_components(&two_comp);
-            assert!(
-                is_isolated_homocyclic_monocycle(&two_comp, &comp, 0),
-                "disconnected aliphatic atom does not disqualify benzene"
-            );
-        }
-        if let Ok(pyridine) = parse("c1ccncc1") {
-            let comp = aromatic_components(&pyridine);
-            assert!(
-                !is_isolated_homocyclic_monocycle(&pyridine, &comp, 0),
-                "heterocycle is not homocyclic"
-            );
-        }
-        if let Ok(toluene) = parse("Cc1ccccc1") {
-            let comp = aromatic_components(&toluene);
-            assert!(
-                !is_isolated_homocyclic_monocycle(&toluene, &comp, 0),
-                "substituted ring has non-aromatic exocyclic bond"
-            );
-        }
-        if let Ok(naphthalene) = parse("c1ccc2ccccc2c1") {
-            let comp = aromatic_components(&naphthalene);
-            assert!(
-                !is_isolated_homocyclic_monocycle(&naphthalene, &comp, 0),
-                "fused bicyclic ring has degree 3 bridgehead atoms"
-            );
-        }
-        if let Ok(cyclohexane) = parse("C1CCCCC1") {
-            let fake_comp = [Some(0); 6];
-            assert!(
-                !is_isolated_homocyclic_monocycle(&cyclohexane, &fake_comp, 0),
-                "aliphatic ring has Single bonds, not Aromatic"
-            );
-        }
+    fn parse_fixture(smiles: &str) -> Result<Molecule, String> {
+        parse(smiles).map_err(|err| format!("{smiles}: {err:?}"))
     }
 
     #[test]
-    fn wl_colors_and_union_find_refine_across_hops() {
-        if let Ok(chain) = parse("CCCCCO") {
-            let (colors, num_colors) = wl_colors(&chain);
-            assert_eq!(num_colors, 6, "six-atom asymmetric chain separates all 6");
-            assert_eq!(colors.len(), 6, "one color per atom");
-        }
+    fn isolated_homocyclic_monocycle_checks_ring_and_bond_invariants() -> Result<(), String> {
+        let benzene = parse_fixture("c1ccccc1")?;
+        let comp = aromatic_components(&benzene);
+        assert!(
+            is_isolated_homocyclic_monocycle(&benzene, &comp, 0),
+            "benzene is an isolated homocyclic monocycle"
+        );
+        assert!(
+            !is_isolated_homocyclic_monocycle(&benzene, &comp, 99),
+            "missing component id returns false"
+        );
+        let split = [Some(0), Some(0), Some(0), Some(0), Some(0), Some(1)];
+        assert!(
+            !is_isolated_homocyclic_monocycle(&benzene, &split, 0),
+            "ring crossing component boundary returns false"
+        );
+
+        let two_comp = parse_fixture("c1ccccc1.C")?;
+        let comp = aromatic_components(&two_comp);
+        assert!(
+            is_isolated_homocyclic_monocycle(&two_comp, &comp, 0),
+            "disconnected aliphatic atom does not disqualify benzene"
+        );
+
+        let pyridine = parse_fixture("c1ccncc1")?;
+        let comp = aromatic_components(&pyridine);
+        assert!(
+            !is_isolated_homocyclic_monocycle(&pyridine, &comp, 0),
+            "heterocycle is not homocyclic"
+        );
+
+        let toluene = parse_fixture("Cc1ccccc1")?;
+        let comp = aromatic_components(&toluene);
+        assert!(
+            !is_isolated_homocyclic_monocycle(&toluene, &comp, 0),
+            "substituted ring has non-aromatic exocyclic bond"
+        );
+
+        let naphthalene = parse_fixture("c1ccc2ccccc2c1")?;
+        let comp = aromatic_components(&naphthalene);
+        assert!(
+            !is_isolated_homocyclic_monocycle(&naphthalene, &comp, 0),
+            "fused bicyclic ring has degree 3 bridgehead atoms"
+        );
+
+        let cyclohexane = parse_fixture("C1CCCCC1")?;
+        let fake_comp = [Some(0); 6];
+        assert!(
+            !is_isolated_homocyclic_monocycle(&cyclohexane, &fake_comp, 0),
+            "aliphatic ring has Single bonds, not Aromatic"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn wl_colors_and_union_find_refine_across_hops() -> Result<(), String> {
+        let chain = parse_fixture("CCCCCO")?;
+        let (colors, num_colors) = wl_colors(&chain);
+        assert_eq!(num_colors, 6, "six-atom asymmetric chain separates all 6");
+        assert_eq!(colors.len(), 6, "one color per atom");
+
+        // Opposite stereocenters attached to aromatic bridge must remain distinct colors.
+        let stereo_pair = parse_fixture("c1(C([C@@H](C)O))ccc(C([C@H](C)O))cc1")?;
+        let (stereo_colors, _) = wl_colors(&stereo_pair);
+        let chiral_indices: Vec<usize> = (0..stereo_pair.atom_count())
+            .filter(|&i| stereo_pair.atom(atom_idx(i)).chirality != chematic::core::Chirality::None)
+            .collect();
+        let [c0, c1] = chiral_indices.as_slice() else {
+            return Err(format!("expected 2 chiral centers, got {chiral_indices:?}"));
+        };
+        assert_ne!(
+            stereo_colors.get(*c0),
+            stereo_colors.get(*c1),
+            "chirality must distinguish opposite stereocenters in 1-WL"
+        );
+
         let mut uf = UnionFind::new(6);
         uf.union(0, 1);
         uf.union(1, 2);
@@ -470,6 +482,7 @@ mod tests {
         assert_eq!(uf.find(3), uf.find(0), "path 3->2->1->0 shares root");
         assert_eq!(uf.find(4), uf.find(5), "4 and 5 share root");
         assert_ne!(uf.find(0), uf.find(4), "disjoint components stay distinct");
+        Ok(())
     }
 
     #[test]
