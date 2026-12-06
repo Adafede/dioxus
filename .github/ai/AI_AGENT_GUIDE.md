@@ -97,7 +97,7 @@ cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction
 8. **Ratchets**: `COVERAGE_FAIL_UNDER_LINES`, `ECHOES_MAX_APPROXIMATE`, and
    `ECHOES_MAX_REUSE` in `mk.local`, plus `[workspace.lints.*]` `= "allow"`
    count in `Cargo.toml`, may only tighten relative to base (`./mk ratchet`) and
-   must match `docs/DEBT.md` (`gate_consistency::surfaces`).
+   are verified by `gate_consistency::surfaces`.
 
 ## Audit Pitfalls to Avoid
 

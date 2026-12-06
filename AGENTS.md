@@ -38,7 +38,8 @@ cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction
   | Iteration economics and verification order | [`.github/ai/AI_EFFICIENCY_GUIDE.md`](./.github/ai/AI_EFFICIENCY_GUIDE.md) |
   | Commit discipline and definition of done   | [`.github/ai/CONTRIBUTING_AI.md`](./.github/ai/CONTRIBUTING_AI.md)         |
   | Workspace architecture (human-facing)      | [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)                           |
-  | Debt ledger and ratchet floors             | [`docs/DEBT.md`](./docs/DEBT.md)                                           |
+  | Architecture decisions (ADRs)              | [`docs/decisions/`](./docs/decisions/0001-standalone-evoliposuction-and-external-contracts.md) |
+  | Open scientific questions                  | [`QUESTIONS.md`](./QUESTIONS.md)                                           |
   | MCP server configuration                   | [`.mcp.json`](./.mcp.json)                                                 |
 
 ## Knowledge Graph
