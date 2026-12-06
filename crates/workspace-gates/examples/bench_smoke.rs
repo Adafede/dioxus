@@ -17,17 +17,21 @@ use smellfish_core::model::{Enrichment, EnrichmentOutcome, RdkitInspectResponse,
 use smellfish_core::pipeline::{RowInspection, finalize_pass2, prepare_pass1};
 use stream_io::{BlobLines, SliceSource};
 
-fn measure<T>(name: &str, mut f: impl FnMut() -> T) {
+fn measure<T>(
+    name: &str,
+    mut f: impl FnMut() -> Result<T, Box<dyn std::error::Error>>,
+) -> Result<(), Box<dyn std::error::Error>> {
     // One warmup pass, then take median of 3 runs.
-    drop(black_box(f()));
+    drop(black_box(f()?));
     let mut times_ms = [0.0f64; 3];
     for slot in &mut times_ms {
         let start = Instant::now();
-        drop(black_box(f()));
+        drop(black_box(f()?));
         *slot = start.elapsed().as_secs_f64() * 1000.0;
     }
     times_ms.sort_by(f64::total_cmp);
     println!("{name:<36} {:>9.3} ms", times_ms[1]);
+    Ok(())
 }
 
 fn build_mgf_corpus(spectra: usize) -> String {
@@ -60,18 +64,19 @@ fn build_json_array(rows: usize) -> String {
     out
 }
 
-fn bench_stream_and_mgf() {
+fn bench_stream_and_mgf() -> Result<(), Box<dyn std::error::Error>> {
     let line_corpus = "150.12345 1000.0\n".repeat(500_000);
     measure("stream_io_500k_lines", || {
         block_on(async {
             let mut reader = BlobLines::new(SliceSource::new(line_corpus.as_bytes()), |_, _| {});
             let mut count = 0usize;
-            while let Ok(Some(line)) = reader.next_line().await {
+            while let Some(line) = reader.next_line().await? {
                 count += line.len();
             }
-            count
+            assert!(count > 0, "stream_io_500k_lines produced empty output");
+            Ok(count)
         })
-    });
+    })?;
 
     let mgf_corpus = build_mgf_corpus(10_000);
     measure("mgf_parse_10k_spectra", || {
@@ -82,19 +87,22 @@ fn bench_stream_and_mgf() {
                 count += b.peaks.len();
             }
         }
-        count
-    });
+        assert_eq!(count, 30_000, "unexpected MGF peak count");
+        Ok(count)
+    })?;
+    Ok(())
 }
 
-fn bench_json_and_cxsmiles() {
+fn bench_json_and_cxsmiles() -> Result<(), Box<dyn std::error::Error>> {
     let json_corpus = build_json_array(50_000);
     measure("json_count_50k_rows", || {
-        block_on(json_count_core::scan_source_with_progress(
+        let cols = block_on(json_count_core::scan_source_with_progress(
             SliceSource::new(json_corpus.as_bytes()),
             |_, _| {},
-        ))
-        .map_or(0, |cols| cols.len())
-    });
+        ))?;
+        assert!(!cols.is_empty(), "json_count_50k_rows produced zero keys");
+        Ok(cols.len())
+    })?;
 
     let pos_inputs: Vec<String> = vec![
         "Clc1ccccc1-c2ccccc2".to_string(),
@@ -107,13 +115,18 @@ fn bench_json_and_cxsmiles() {
         "OC(=O)C(F)(F)C(F)(F)C(F)(F)C(F)F".to_string(),
     ];
     measure("cxsmiles_pos_and_repeat", || {
-        let a = cxsmiles_core::generate(&pos_inputs);
-        let b = cxsmiles_core::generate(&rep_inputs);
-        (a.is_ok(), b.is_ok())
-    });
+        let a = cxsmiles_core::generate(&pos_inputs)?;
+        let b = cxsmiles_core::generate(&rep_inputs)?;
+        assert!(
+            !a.cx_smiles.is_empty() && !b.cx_smiles.is_empty(),
+            "cxsmiles generation produced empty output"
+        );
+        Ok((a.cx_smiles.len(), b.cx_smiles.len()))
+    })?;
+    Ok(())
 }
 
-fn bench_lipid_and_mgf_analysis() {
+fn bench_lipid_and_mgf_analysis() -> Result<(), Box<dyn std::error::Error>> {
     let lipid_text = lipid_core::example_smiles().join("\n");
     let classes = lipid_core::lmsd_classes();
     measure("lipid_core_204_classify_export", || {
@@ -138,8 +151,12 @@ fn bench_lipid_and_mgf_analysis() {
             classes,
             &criteria,
         );
-        smi.len()
-    });
+        assert!(
+            !smi.is_empty(),
+            "lipid_core export produced empty SMILES output"
+        );
+        Ok(smi.len())
+    })?;
 
     let mgf_small = build_mgf_corpus(5_000);
     measure("mgf_analysis_5k_ingest_recalibrated", || {
@@ -151,20 +168,26 @@ fn bench_lipid_and_mgf_analysis() {
         let model = mgf_analysis_core::CalibrationModel::orbitrap(0.8);
         let diag = mgf_analysis_core::compute_recalibration_diagnostics(&stats, model);
         let recalibrated = mgf_analysis_core::generate_recalibrated_mgf(&mgf_small, model);
-        (
+        assert_eq!(stats.spectra, 5_000, "unexpected MGF ingest spectrum count");
+        assert!(
+            diag.is_some() && !recalibrated.is_empty(),
+            "recalibration failed to produce diagnostics/MGF"
+        );
+        Ok((
             stats.spectra,
             diag.map(|d| d.total_count),
             recalibrated.len(),
-        )
-    });
+        ))
+    })?;
+    Ok(())
 }
 
-fn bench_smellfish_and_plotting() {
+fn bench_smellfish_and_plotting() -> Result<(), Box<dyn std::error::Error>> {
     let mut csv_in = String::from("name,smiles\n");
     for i in 0..200 {
         let _ = writeln!(csv_in, "mol_{i},CN1C=NC2=C1C(=O)N(C(=O)N2C)C");
     }
-    let parsed_rows = parse_csv_rows(&csv_in).unwrap_or_default();
+    let parsed_rows = parse_csv_rows(&csv_in)?;
     let sample_svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>";
     measure("smellfish_200_pipeline_csv_svg", || {
         let inspections: Vec<RowInspection> = parsed_rows
@@ -205,8 +228,10 @@ fn bench_smellfish_and_plotting() {
             },
         );
         let csv_out = format_csv_rows(&outcome.rows);
-        (outcome.rows.len(), csv_out.len())
-    });
+        assert_eq!(outcome.rows.len(), 200, "unexpected smellfish row count");
+        assert!(!csv_out.is_empty(), "empty smellfish CSV output");
+        Ok((outcome.rows.len(), csv_out.len()))
+    })?;
 
     let before_ppm: Vec<f64> = (0..5_000)
         .map(|i| (f64::from(i % 100) - 50.0) * 0.2)
@@ -215,16 +240,21 @@ fn bench_smellfish_and_plotting() {
         .map(|i| (f64::from(i % 100) - 50.0) * 0.05)
         .collect();
     measure("mgf_plotting_diag_and_hist", || {
-        let p = render_recalibration_diagnostic_ppm(&before_ppm, &after_ppm).unwrap_or_default();
-        let h = render_recalibration_diagnostic_histogram(&before_ppm, &after_ppm, 24)
-            .unwrap_or_default();
-        p.len() + h.len()
-    });
+        let p = render_recalibration_diagnostic_ppm(&before_ppm, &after_ppm)?;
+        let h = render_recalibration_diagnostic_histogram(&before_ppm, &after_ppm, 24)?;
+        assert!(
+            !p.is_empty() && !h.is_empty(),
+            "plot rendering produced empty SVG"
+        );
+        Ok(p.len() + h.len())
+    })?;
+    Ok(())
 }
 
-fn main() {
-    bench_stream_and_mgf();
-    bench_json_and_cxsmiles();
-    bench_lipid_and_mgf_analysis();
-    bench_smellfish_and_plotting();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    bench_stream_and_mgf()?;
+    bench_json_and_cxsmiles()?;
+    bench_lipid_and_mgf_analysis()?;
+    bench_smellfish_and_plotting()?;
+    Ok(())
 }

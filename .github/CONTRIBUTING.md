@@ -72,8 +72,9 @@ Run `./mk --list` for the available standard gates and `local:*` tasks, or
 
 `./mk ci-nightly` runs the slower scheduled suite (`mutants`, `coverage`,
 `powerset`, `miri`, `outdated`). `.cargo/mutants.toml` scopes heavy UI/SVG/WASM
-glue exclusions and `mk.local` sets `MUTANTS_PACKAGES` (`json-count-core`,
-`cxsmiles-core`).
+glue exclusions and `mk.local` sets `MUTANTS_PACKAGES` to all eight Layer 0
+domain crates (`json-count-core`, `cxsmiles-core`, `stream-io`, `mgf`,
+`chem-depict`, `lipid-core`, `mgf-analysis-core`, `smellfish-core`).
 
 `crates/workspace-gates/tests/gate_consistency/` checks structural invariants across the
 repository (`apps`, `.gitignore` data exclusions, `mk`, `mutants` scope,
