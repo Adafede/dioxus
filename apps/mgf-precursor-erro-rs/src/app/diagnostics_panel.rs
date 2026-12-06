@@ -13,10 +13,27 @@ use crate::plotting::diagnostics::render_recalibration_diagnostic_ppm;
 use crate::plotting::histogram::render_recalibration_diagnostic_histogram;
 use crate::plotting::svg::make_svg_responsive;
 
+fn plot_error_banner(error: &str) -> Element {
+    rsx! {
+        div {
+            role: "alert",
+            style: StyleBuilder::new()
+                .padding("0.75rem 0.9rem")
+                .border("1px solid #fecaca")
+                .border_radius("10px")
+                .property("background", "#fef2f2")
+                .color("#991b1b")
+                .font_size("0.88rem")
+                .build(),
+            "Unable to render chart: {error}"
+        }
+    }
+}
+
 fn diagnostic_chart_box(
     title: &str,
     legend: Option<&str>,
-    svg: &str,
+    svg_result: &Result<String, String>,
     bottom_margin: bool,
 ) -> Element {
     let outer_style = if bottom_margin {
@@ -38,7 +55,10 @@ fn diagnostic_chart_box(
                         "{legend_text}"
                     }
                 }
-                div { dangerous_inner_html: svg }
+                match svg_result {
+                    Ok(svg) => rsx! { div { dangerous_inner_html: "{svg}" } },
+                    Err(err) => plot_error_banner(err),
+                }
             }
         }
     }
@@ -54,9 +74,9 @@ pub(super) fn DiagnosticsPanel(
         let unit = *cumulative_dist_tab.read();
         let guard = diagnostics.read();
         let Some(diag) = guard.as_ref() else {
-            return String::new();
+            return Ok(String::new());
         };
-        let raw = match unit {
+        let rendered = match unit {
             ErrorUnit::Mda => {
                 let ms1: Vec<f64> = diag.error_da_ms1.iter().map(|v| v * 1000.0).collect();
                 let before: Vec<f64> = diag.error_da_before.iter().map(|v| v * 1000.0).collect();
@@ -68,7 +88,6 @@ pub(super) fn DiagnosticsPanel(
                     unit,
                     unit.plot_thresholds(),
                 )
-                .unwrap_or_default()
             }
             ErrorUnit::Ppm => render_cumulative_error_three_curves(
                 &diag.error_ppm_ms1,
@@ -76,36 +95,29 @@ pub(super) fn DiagnosticsPanel(
                 &diag.error_ppm_after,
                 unit,
                 unit.plot_thresholds(),
-            )
-            .unwrap_or_default(),
+            ),
         };
-        make_svg_responsive(raw)
+        rendered.map(make_svg_responsive).map_err(|e| e.to_string())
     });
 
     let time_series_svg = use_memo(move || {
         let guard = diagnostics.read();
         let Some(diag) = guard.as_ref() else {
-            return String::new();
+            return Ok(String::new());
         };
-        make_svg_responsive(
-            render_recalibration_diagnostic_ppm(&diag.error_ppm_before, &diag.error_ppm_after)
-                .unwrap_or_default(),
-        )
+        render_recalibration_diagnostic_ppm(&diag.error_ppm_before, &diag.error_ppm_after)
+            .map(make_svg_responsive)
+            .map_err(|e| e.to_string())
     });
 
     let histogram_svg = use_memo(move || {
         let guard = diagnostics.read();
         let Some(diag) = guard.as_ref() else {
-            return String::new();
+            return Ok(String::new());
         };
-        make_svg_responsive(
-            render_recalibration_diagnostic_histogram(
-                &diag.error_ppm_before,
-                &diag.error_ppm_after,
-                20,
-            )
-            .unwrap_or_default(),
-        )
+        render_recalibration_diagnostic_histogram(&diag.error_ppm_before, &diag.error_ppm_after, 20)
+            .map(make_svg_responsive)
+            .map_err(|e| e.to_string())
     });
 
     let guard = diagnostics.read();
@@ -147,21 +159,24 @@ pub(super) fn DiagnosticsPanel(
                         "Orange = MS2 precursor before correction vs theoretical | "
                         "Green = MS2 precursor after recalibration vs theoretical"
                     }
-                    div { dangerous_inner_html: cumulative_svg.read().as_str() }
+                    match &*cumulative_svg.read() {
+                        Ok(svg) => rsx! { div { dangerous_inner_html: "{svg}" } },
+                        Err(err) => plot_error_banner(err),
+                    }
                 }
             }
 
             { diagnostic_chart_box(
                 "Precursor error across sampled spectra",
-                None,
-                time_series_svg.read().as_str(),
+                Some("Orange = MS2 before correction | Green = MS2 after correction"),
+                &time_series_svg.read(),
                 true,
             ) }
 
             { diagnostic_chart_box(
                 "Error distribution",
-                Some("Blue = MS2 before correction | Green = MS2 after correction"),
-                histogram_svg.read().as_str(),
+                Some("Orange = MS2 before correction | Green = MS2 after correction"),
+                &histogram_svg.read(),
                 false,
             ) }
         }

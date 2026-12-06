@@ -83,9 +83,15 @@ pub(crate) fn svg_download_filename(title: &str) -> String {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn download_svg(svg: &str, title: &str) {
+use dioxus::prelude::Signal;
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn download_svg(svg: &str, title: &str, mut status: Signal<String>) {
     let filename = svg_download_filename(title);
-    drop(upload::download_svg(svg, &filename));
+    match upload::download_svg(svg, &filename) {
+        Ok(()) => status.set(format!("Downloaded: {filename}")),
+        Err(err) => status.set(format!("SVG download error: {err}")),
+    }
 }
 
 #[must_use]
@@ -224,12 +230,11 @@ pub(super) fn attempt_analysis_from_files(files: &[FileData], signals: UploadSig
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn load_example_mgf(mut signals: UploadSignals) {
     let generation = signals.analysis_generation.advance();
+    signals.busy.set(true);
+    signals.status.set("Loading example MGF...".to_string());
     signals.original_mgf_content.set(String::new());
+    signals.metrics.set(None);
     spawn(async move {
-        signals.status.set("Loading example MGF...".to_string());
-        signals.busy.set(true);
-        signals.metrics.set(None);
-
         match fetch_remote_blob(EXAMPLE_MGF_URL).await {
             Ok(blob) => {
                 if !signals.analysis_generation.is_current(generation) {

@@ -109,11 +109,48 @@ pub(super) fn embed_svg_legend<L: AsRef<str>, C: AsRef<str>>(
 }
 
 fn extract_svg_attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let needle = format!("{name}=\"");
-    let start = tag.find(&needle)? + needle.len();
+    let offset = find_svg_attr_start(tag, name)?;
+    let start = offset + name.len() + 2;
     let rest = tag.get(start..)?;
     let end = rest.find('"')?;
     rest.get(..end)
+}
+
+fn find_svg_attr_start(tag: &str, name: &str) -> Option<usize> {
+    let needle = format!("{name}=\"");
+    let bytes = tag.as_bytes();
+    let mut from = 0usize;
+    while let Some(rel) = tag.get(from..)?.find(&needle) {
+        let abs = from + rel;
+        if abs > 0 && bytes.get(abs - 1).is_some_and(u8::is_ascii_whitespace) {
+            return Some(abs);
+        }
+        from = abs + needle.len();
+    }
+    None
+}
+
+fn replace_svg_root_attr(tag: &str, name: &str, replacement: Option<&str>) -> String {
+    let Some(abs) = find_svg_attr_start(tag, name) else {
+        return tag.to_string();
+    };
+    let val_start = abs + name.len() + 2;
+    let Some(rel_end) = tag.get(val_start..).and_then(|rest| rest.find('"')) else {
+        return tag.to_string();
+    };
+    let val_end = val_start + rel_end + 1;
+    let mut out = String::with_capacity(tag.len());
+    if let Some(new_val) = replacement {
+        out.push_str(tag.get(..val_start).unwrap_or(""));
+        out.push_str(new_val);
+        out.push_str(tag.get(val_end - 1..).unwrap_or(""));
+    } else {
+        // Strip preceding separator space together with the attribute when deleting.
+        let remove_start = abs.saturating_sub(1);
+        out.push_str(tag.get(..remove_start).unwrap_or(""));
+        out.push_str(tag.get(val_end..).unwrap_or(""));
+    }
+    out
 }
 
 /// Normalizes root `<svg>` attributes for fluid width with explicit `viewBox`.
@@ -140,13 +177,8 @@ pub(crate) fn make_svg_responsive(mut svg_markup: String) -> String {
         .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
         .unwrap_or("520");
 
-    let mut normalized = tag.to_string();
-    if let Some(w) = raw_width.as_deref() {
-        normalized = normalized.replace(&format!("width=\"{w}\""), "width=\"100%\"");
-    }
-    if let Some(h) = raw_height.as_deref() {
-        normalized = normalized.replace(&format!("height=\"{h}\""), "");
-    }
+    let mut normalized = replace_svg_root_attr(tag, "width", Some("100%"));
+    normalized = replace_svg_root_attr(&normalized, "height", None);
     if !normalized.contains("viewBox=") {
         normalized = normalized.replacen("<svg", &format!("<svg viewBox=\"0 0 {vw} {vh}\""), 1);
     }
@@ -175,5 +207,18 @@ mod tests {
         assert!(out.contains(r#"width="100%""#), "got: {out}");
         assert!(out.contains(r#"viewBox="0 0 1200 400""#), "got: {out}");
         assert!(!out.contains(r#"height="400""#), "got: {out}");
+
+        let with_stroke = r#"<svg width="2" stroke-width="2" height="4" data-height="4"></svg>"#;
+        let out_stroke = make_svg_responsive(with_stroke.to_string());
+        assert!(out_stroke.contains(r#"width="100%""#), "got: {out_stroke}");
+        assert!(
+            out_stroke.contains(r#"stroke-width="2""#),
+            "got: {out_stroke}"
+        );
+        assert!(
+            out_stroke.contains(r#"data-height="4""#),
+            "got: {out_stroke}"
+        );
+        assert!(!out_stroke.contains(r#" height="4""#), "got: {out_stroke}");
     }
 }

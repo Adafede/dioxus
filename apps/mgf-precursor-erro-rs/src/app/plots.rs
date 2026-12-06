@@ -4,7 +4,7 @@
 //! Reactive ECDF and scatter-plot Dioxus components plus numeric formatting helpers.
 
 use dioxus::prelude::*;
-use mgf_analysis_core::{ErrorBucket, ErrorUnit, PrecursorStats, RecalibrationStats};
+use mgf_analysis_core::{ErrorBucket, ErrorUnit, PrecursorStats, RecalibrationStats, usize_to_f64};
 use ui::StyleBuilder;
 
 use crate::plotting::color::tolerance_step_color;
@@ -27,9 +27,7 @@ pub(super) fn format_count_with_percentage(count: usize, total: usize) -> String
     if total == 0 {
         format!("{count} (0.0%)")
     } else {
-        let count = u32::try_from(count).unwrap_or(u32::MAX);
-        let total = u32::try_from(total).unwrap_or(u32::MAX);
-        let pct = (f64::from(count) / f64::from(total)) * 100.0;
+        let pct = (usize_to_f64(count) / usize_to_f64(total)) * 100.0;
         format!("{count} ({pct:.1}%)")
     }
 }
@@ -119,12 +117,33 @@ pub(super) fn format_recalibrated_compliance(
     }
 }
 
+pub(super) const fn effective_ecdf_labels(
+    title: &'static str,
+    subtitle: &'static str,
+    unit: ErrorUnit,
+    has_diagnostics: bool,
+) -> (&'static str, &'static str) {
+    if !has_diagnostics {
+        return (title, subtitle);
+    }
+    (
+        match unit {
+            ErrorUnit::Mda => "Recalibrated MS2 precursor-peak error cumulative distribution (mDa)",
+            ErrorUnit::Ppm => "Recalibrated MS2 precursor-peak error cumulative distribution (ppm)",
+        },
+        "Cumulative fraction after active MS2 recalibration (log10 scale)",
+    )
+}
+
 fn plot_shell(
     title: &'static str,
     subtitle: &'static str,
     outlier_note: Option<String>,
-    svg_markup: Memo<String>,
+    svg_memo: Memo<Result<String, String>>,
+    status: Signal<String>,
 ) -> Element {
+    let guard = svg_memo.read();
+    let download_disabled = guard.is_err();
     rsx! {
         div {
             style: StyleBuilder::new().padding("0.95rem").border("1px solid #e2e8f0").border_radius("18px").property("background", "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)").box_shadow("0 12px 24px rgba(15, 23, 42, 0.04)").build(),
@@ -138,18 +157,34 @@ fn plot_shell(
                 }
                 button {
                     r#type: "button",
+                    disabled: download_disabled,
                     style: StyleBuilder::new().border("1px solid #cbd5e1").border_radius("999px").property("background", "white").color("#334155").font_size("0.76rem").font_weight("700").padding("0.35rem 0.65rem").cursor("pointer").build(),
                     onclick: move |_| {
-                        #[cfg(target_arch = "wasm32")]
-                        download_svg(&svg_markup.read(), title);
-                        #[cfg(not(target_arch = "wasm32"))]
-                        drop(svg_markup.read());
+                        if let Ok(svg) = &*svg_memo.read() {
+                            #[cfg(target_arch = "wasm32")]
+                            download_svg(svg, title, status);
+                            #[cfg(not(target_arch = "wasm32"))]
+                            {
+                                let _ = (svg, status);
+                            }
+                        }
                     },
                     "Download"
                 }
             }
-            div { style: StyleBuilder::new().border_radius("16px").property("overflow", "visible").border("1px solid #e2e8f0").property("background", "#fcfdff").build(),
-                dangerous_inner_html: svg_markup.read().as_str()
+            match &*guard {
+                Ok(svg) => rsx! {
+                    div { style: StyleBuilder::new().border_radius("16px").property("overflow", "visible").border("1px solid #e2e8f0").property("background", "#fcfdff").build(),
+                        dangerous_inner_html: "{svg}"
+                    }
+                },
+                Err(err) => rsx! {
+                    div {
+                        role: "alert",
+                        style: StyleBuilder::new().padding("0.75rem 0.9rem").border("1px solid #fecaca").border_radius("10px").property("background", "#fef2f2").color("#991b1b").font_size("0.88rem").build(),
+                        "Unable to render plot: {err}"
+                    }
+                },
             }
         }
     }
@@ -162,10 +197,14 @@ pub(super) fn EcdfPlot(
     metrics: Signal<Option<PrecursorStats>>,
     diagnostics: Memo<Option<RecalibrationStats>>,
     unit: ErrorUnit,
+    status: Signal<String>,
 ) -> Element {
     let thresholds = unit.plot_thresholds();
-    let svg_markup = use_memo(move || {
-        if let Some(diag) = diagnostics.read().as_ref() {
+    let rendered = use_memo(move || {
+        let diag_guard = diagnostics.read();
+        let has_diag = diag_guard.is_some();
+        let (active_title, _) = effective_ecdf_labels(title, subtitle, unit, has_diag);
+        if let Some(diag) = diag_guard.as_ref() {
             let values: Vec<f64> = match unit {
                 ErrorUnit::Mda => diag
                     .error_da_after
@@ -174,43 +213,34 @@ pub(super) fn EcdfPlot(
                     .collect(),
                 ErrorUnit::Ppm => diag.error_ppm_after.iter().map(|v| v.abs()).collect(),
             };
-            return make_svg_responsive(
-                render_ecdf_svg(title, &values, thresholds, unit).unwrap_or_default(),
-            );
+            return render_ecdf_svg(active_title, &values, thresholds, unit)
+                .map(make_svg_responsive)
+                .map_err(|e| e.to_string());
         }
         let metrics_guard = metrics.read();
         let Some(m) = metrics_guard.as_ref() else {
-            return String::new();
+            return Ok(String::new());
         };
-        match unit {
+        let rendered_svg = match unit {
             ErrorUnit::Mda => {
                 let values: Vec<f64> = m
                     .absolute_error_da_values
                     .iter()
                     .map(|v| v * 1000.0)
                     .collect();
-                make_svg_responsive(
-                    render_ecdf_svg(title, &values, thresholds, unit).unwrap_or_default(),
-                )
+                render_ecdf_svg(active_title, &values, thresholds, unit)
             }
-            ErrorUnit::Ppm => make_svg_responsive(
-                render_ecdf_svg(title, &m.absolute_error_ppm_values, thresholds, unit)
-                    .unwrap_or_default(),
-            ),
-        }
+            ErrorUnit::Ppm => {
+                render_ecdf_svg(active_title, &m.absolute_error_ppm_values, thresholds, unit)
+            }
+        };
+        rendered_svg
+            .map(make_svg_responsive)
+            .map_err(|e| e.to_string())
     });
-    let (effective_title, effective_subtitle) = if diagnostics.read().is_some() {
-        (
-            match unit {
-                ErrorUnit::Mda => "Recalibrated MS2 fragment-error cumulative distribution (mDa)",
-                ErrorUnit::Ppm => "Recalibrated MS2 fragment-error cumulative distribution (ppm)",
-            },
-            "Cumulative fraction after active MS2 recalibration (log10 scale)",
-        )
-    } else {
-        (title, subtitle)
-    };
-    plot_shell(effective_title, effective_subtitle, None, svg_markup)
+    let (effective_title, effective_subtitle) =
+        effective_ecdf_labels(title, subtitle, unit, diagnostics.read().is_some());
+    plot_shell(effective_title, effective_subtitle, None, rendered, status)
 }
 
 #[component]
@@ -219,31 +249,31 @@ pub(super) fn AbsoluteMassBiasPlot(
     subtitle: &'static str,
     metrics: Signal<Option<PrecursorStats>>,
     unit: ErrorUnit,
+    status: Signal<String>,
 ) -> Element {
     let ticks = unit.plot_thresholds();
     let rendered = use_memo(move || {
         let metrics_guard = metrics.read();
-        let m = metrics_guard.as_ref()?;
+        let Some(m) = metrics_guard.as_ref() else {
+            return Ok((String::new(), 0usize, 0.0));
+        };
         render_absolute_mass_bias_plot(title, &m.plot_points, unit, ticks)
-            .ok()
             .map(|r| (make_svg_responsive(r.svg), r.out_of_range_count, r.y_limit))
+            .map_err(|e| e.to_string())
     });
-    let svg_markup = use_memo(move || {
-        rendered
-            .read()
-            .as_ref()
-            .map_or_else(String::new, |(svg, _, _)| svg.clone())
+    let svg_memo = use_memo(move || match &*rendered.read() {
+        Ok((svg, _, _)) => Ok(svg.clone()),
+        Err(err) => Err(err.clone()),
     });
-    let outlier_note = rendered.read().as_ref().and_then(|(_, count, y_limit)| {
-        (*count > 0).then(|| {
-            format!(
-                "{count} outlier(s) exceed ±{} {} and are clamped to the plot border",
-                format_threshold_value(*y_limit),
-                unit.as_str()
-            )
-        })
-    });
-    plot_shell(title, subtitle, outlier_note, svg_markup)
+    let outlier_note = match &*rendered.read() {
+        Ok((_, count, y_limit)) if *count > 0 => Some(format!(
+            "{count} outlier(s) exceed ±{} {} and are clamped to the plot border",
+            format_threshold_value(*y_limit),
+            unit.as_str()
+        )),
+        _ => None,
+    };
+    plot_shell(title, subtitle, outlier_note, svg_memo, status)
 }
 
 #[cfg(test)]
@@ -256,6 +286,17 @@ mod tests {
         assert_eq!(format_value(f64::NAN), "n/a");
         assert_eq!(format_count_with_percentage(0, 0), "0 (0.0%)");
         assert_eq!(format_count_with_percentage(1, 4), "1 (25.0%)");
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(
+            format_count_with_percentage(usize::MAX, usize::MAX),
+            format!("{} (100.0%)", usize::MAX)
+        );
+        let (recalibrated_title, _) = effective_ecdf_labels("MS1", "MS1 sub", ErrorUnit::Ppm, true);
+        assert!(
+            recalibrated_title.contains("MS2 precursor-peak error")
+                && !recalibrated_title.contains("fragment-error"),
+            "unexpected recalibrated ECDF title: {recalibrated_title}"
+        );
 
         let mut stats = PrecursorStats::default();
         stats.within_0_1_mda = 2;

@@ -88,10 +88,12 @@ fn append_cumulative_legend(svg: String) -> String {
             ("MS2 After Correction", AFTER_RGB),
         ];
 
-        out.push_str(r#"<g id="legend" font-size="12" font-family="sans-serif">"#);
+        out.push_str(
+            r##"<g id="legend" font-size="12" font-family="sans-serif"><rect x="972" y="14" width="218" height="68" rx="4" fill="white" fill-opacity="0.9" stroke="#cbd5e1" stroke-width="1"/>"##,
+        );
         for (idx, (label, rgb)) in legend_items.iter().enumerate() {
             let y = 30 + (idx * 20);
-            let x = 990;
+            let x = 980;
             let _ = write!(
                 out,
                 r#"<rect x="{x}" y="{}" width="15" height="15" fill="rgb({},{},{})" stroke="none"/>"#,
@@ -134,7 +136,11 @@ fn render_cumulative_chart(
     }
 
     let half_span = max_error / 2.0 - min_error / 2.0;
-    let margin = (half_span * 2.0).abs().max(1.0) * 0.1;
+    let margin = if half_span > 0.0 {
+        (half_span * 2.0) * 0.08
+    } else {
+        (max_error.abs() * 0.1).max(1e-3)
+    };
     let x_min = (min_error - margin).max(0.0);
     let x_max = max_error + margin;
     let mut buffer = String::new();

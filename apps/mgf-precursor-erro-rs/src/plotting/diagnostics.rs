@@ -5,7 +5,7 @@
 
 use mgf_analysis_core::usize_to_f64;
 
-use super::color::{AFTER_RGB, MS1_BEFORE_RGB, filled_rgba};
+use super::color::{AFTER_RGB, MS2_BEFORE_RGB, filled_rgba};
 use super::data::sample_scatter_points;
 #[cfg(test)]
 use super::histogram::{fill_histogram, render_recalibration_diagnostic_histogram};
@@ -79,7 +79,7 @@ pub fn render_recalibration_diagnostic_ppm(
             .y_desc("Error (ppm)")
             .draw()?;
 
-        let before_style = filled_rgba(MS1_BEFORE_RGB, 0.4);
+        let before_style = filled_rgba(MS2_BEFORE_RGB, 0.4);
         chart
             .draw_series(
                 before_pts

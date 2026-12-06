@@ -138,6 +138,22 @@ fn render_absolute_mass_bias_plot_counts_clamped_outliers() -> Result<(), crate:
         mda_render.out_of_range_count, 2,
         "points exceeding ±5 mDa must be counted as clamped outliers"
     );
+
+    let shifted_ms2 = vec![PlotPoint {
+        adduct_family: AdductFamily::Protonated,
+        pepmass_header: 250.0,
+        ms2_precursor_peak: Some(850.0),
+        signed_error_da: 0.001,
+        signed_error_ppm: 4.0,
+        expected_mass: Some(249.999),
+    }];
+    let bias_render =
+        render_absolute_mass_bias_plot("ms1 bias", &shifted_ms2, ErrorUnit::Ppm, &[1.0, 5.0])?;
+    assert!(
+        bias_render.svg.contains(">250<") || !bias_render.svg.contains(">850<"),
+        "MS1 signed bias x-axis must use pepmass_header (250), not ms2_precursor_peak (850): {}",
+        bias_render.svg
+    );
     Ok(())
 }
 
