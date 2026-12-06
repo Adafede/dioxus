@@ -40,7 +40,12 @@ fn human_doc_files(include_templates: bool) -> Result<Vec<(String, PathBuf)>> {
     let root = repo_root();
     let mut files = BTreeMap::new();
 
-    for rel in ["README.md", "CHANGELOG.md", "QUESTIONS.md", ".vscode/README.md"] {
+    for rel in [
+        "README.md",
+        "CHANGELOG.md",
+        "QUESTIONS.md",
+        ".vscode/README.md",
+    ] {
         let path = root.join(rel);
         assert!(path.is_file(), "expected human doc {rel} is missing");
         files.insert(rel.to_owned(), path);
@@ -146,7 +151,9 @@ fn count_workspace_lint_allows(cargo_toml: &str) -> usize {
             in_workspace_lints = line.starts_with("[workspace.lints.");
             continue;
         }
-        if in_workspace_lints && (line.contains("= \"allow\"") || line.contains("level = \"allow\"")) {
+        if in_workspace_lints
+            && (line.contains("= \"allow\"") || line.contains("level = \"allow\""))
+        {
             count += 1;
         }
     }
