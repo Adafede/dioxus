@@ -18,7 +18,16 @@ pub(crate) fn recalibrate_fragment_mz(
         return mz;
     }
     match model {
-        CalibrationModel::TOFDa { lambda } => lambda.get().mul_add(-delta, mz),
+        CalibrationModel::TOFDa { lambda } => {
+            if mz <= 0.0 {
+                return mz;
+            }
+            let shifted = lambda.get().mul_add(-delta, mz);
+            if !shifted.is_finite() || shifted <= 0.0 {
+                return mz;
+            }
+            shifted
+        }
         CalibrationModel::OrbitrapPPM { lambda } => {
             if !pepmass.is_finite() || pepmass <= 0.0 || mz <= 0.0 {
                 return mz;

@@ -9,7 +9,7 @@ use std::hash::BuildHasher;
 use mgf::{MgfBlock, MgfLineParser, is_ions_marker};
 
 use crate::adduct::{
-    AdductFamily, expected_precursor_mz_with_spec, normalize_adduct_label,
+    AdductFamily, effective_polarity, expected_precursor_mz_with_spec, normalize_adduct_label,
     resolve_adduct_mass_spec_cached,
 };
 use crate::mass::{exact_mass_from_formula_cached, exact_mass_from_smiles_cached};
@@ -109,20 +109,33 @@ pub(crate) fn record_block<S: BuildHasher>(
     formula_cache: &mut HashMap<String, Option<f64>, S>,
     adduct_cache: &mut HashMap<String, Option<(f64, f64)>, S>,
 ) {
-    let Some(observed_precursor) = block.header.effective_precursor_mz() else {
+    let Some(observed_precursor) = block
+        .header
+        .effective_precursor_mz()
+        .filter(|&v| v.is_finite() && v > 0.0)
+    else {
+        metrics.record_skipped();
         return;
     };
 
-    let Some(reference_mass) = compute_reference_mass(block, smiles_cache, formula_cache) else {
+    let Some(reference_mass) = compute_reference_mass(block, smiles_cache, formula_cache)
+        .filter(|&v| v.is_finite() && v > 0.0)
+    else {
         record_unparsable_smiles(metrics, block);
         return;
     };
 
     let adduct_text = block.header.adduct.as_deref().unwrap_or("").trim();
+    let adduct_label = normalize_adduct_label(adduct_text);
+    let polarity = effective_polarity(
+        Some(adduct_label.as_ref()),
+        block.header.charge.as_deref(),
+        block.header.ion_mode.as_deref(),
+    );
     let adduct_spec = if adduct_text.is_empty() {
         None
     } else {
-        let resolved = resolve_adduct_mass_spec_cached(adduct_text, adduct_cache);
+        let resolved = resolve_adduct_mass_spec_cached(adduct_text, polarity, adduct_cache);
         if resolved.is_none() {
             metrics.record_skipped();
             *metrics
@@ -134,13 +147,12 @@ pub(crate) fn record_block<S: BuildHasher>(
         resolved
     };
 
-    let adduct_label = normalize_adduct_label(adduct_text);
     record_observed_metrics(
         metrics,
         observed_precursor,
         reference_mass,
         adduct_spec,
-        adduct_label,
+        adduct_label.as_ref(),
         block,
     );
 }
@@ -207,7 +219,7 @@ fn record_observed_metrics(
     let expected_mz = expected_precursor_mz_with_spec(
         reference_mass,
         adduct_spec,
-        block.header.adduct.as_deref(),
+        Some(adduct_label),
         block.header.charge.as_deref(),
         block.header.ion_mode.as_deref(),
     );

@@ -93,7 +93,7 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
                             let calc = fmt_opt(detail.calculated_mass);
                             let exp = fmt_opt(detail.expected_mass);
                             let obs = fmt_opt(detail.observed_precursor_mz);
-                            let err_da = fmt_opt(detail.max_abs_error_da);
+                            let err_da = format_value(detail.max_abs_error_da);
                             let err_ppm = fmt_opt(detail.max_abs_error_ppm);
                             let formula = detail.formula.as_deref().filter(|v| !v.trim().is_empty()).map_or_else(String::new, |f| format!("; formula {f}"));
                             rsx! {

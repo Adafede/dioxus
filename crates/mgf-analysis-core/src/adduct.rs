@@ -50,54 +50,94 @@ pub enum AdductFamily {
     Other,
 }
 
+fn is_neutral_loss_term(symbol: &str) -> bool {
+    matches!(
+        symbol,
+        "H2O" | "NH3" | "CO" | "CO2" | "MEOH" | "CH3OH" | "ACN" | "CH3CN"
+    )
+}
+
+fn is_molecule_prefix_term(term: &str) -> bool {
+    if term == "M" {
+        return true;
+    }
+    parse::split_leading_count(term).is_some_and(|(count, sym)| count.is_some() && sym == "M")
+}
+
 impl AdductFamily {
     /// Classify a raw or normalized adduct label into its [`AdductFamily`].
     #[must_use]
     pub(crate) fn from_label(label: &str) -> Self {
-        fn has_ascii_ci(haystack: &str, needle: &str) -> bool {
-            haystack
-                .as_bytes()
-                .windows(needle.len())
-                .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+        let upper = parse::compact_ascii_upper(label);
+        let body = if upper.starts_with('[')
+            && let Some(end) = upper.find(']')
+        {
+            upper.get(1..end).unwrap_or(&upper)
+        } else {
+            upper.as_str()
+        };
+        if body.is_empty() {
+            return Self::Other;
         }
 
-        fn has_adduct_term(body: &str, targets: &[&str]) -> bool {
-            body.split(['+', '-']).any(|raw| {
-                let tok = raw.trim();
+        let mut saw_positive_h = false;
+        let mut saw_negative_h = false;
+        let mut saw_alkali_or_nh4 = false;
+        let mut saw_metal = false;
+        let mut saw_halide = false;
+        let mut saw_non_standard_term = false;
+
+        let mut start = 0usize;
+        let mut is_plus = true;
+        let mut is_first = true;
+        for idx in body
+            .bytes()
+            .enumerate()
+            .filter_map(|(i, b)| matches!(b, b'+' | b'-').then_some(i))
+            .chain(std::iter::once(body.len()))
+        {
+            let tok = body.get(start..idx).unwrap_or("");
+            if is_first && is_plus && is_molecule_prefix_term(tok) {
+                is_first = false;
+            } else if !tok.is_empty() {
                 let symbol = parse::split_leading_count(tok).map_or(tok, |(_, sym)| sym);
-                targets
-                    .iter()
-                    .any(|target| symbol.eq_ignore_ascii_case(target))
-            })
+                if matches!(symbol, "MG" | "CA" | "FE") {
+                    saw_metal = true;
+                } else if matches!(symbol, "CL" | "BR") {
+                    saw_halide = true;
+                } else if is_plus {
+                    match symbol {
+                        "H" => saw_positive_h = true,
+                        "NA" | "K" | "NH4" => saw_alkali_or_nh4 = true,
+                        _ => saw_non_standard_term = true,
+                    }
+                } else if symbol == "H" {
+                    saw_negative_h = true;
+                } else if !is_neutral_loss_term(symbol) {
+                    saw_non_standard_term = true;
+                }
+            }
+            if idx < body.len() {
+                start = idx + 1;
+                is_plus = body.as_bytes().get(idx) == Some(&b'+');
+            }
         }
 
-        let trimmed = label.trim();
-        let compact: Cow<'_, str> = if trimmed.contains(' ') {
-            Cow::Owned(trimmed.replace(' ', ""))
-        } else {
-            Cow::Borrowed(trimmed)
-        };
-        let s = compact.as_ref();
-        let body = if s.starts_with('[')
-            && let Some(end) = s.find(']')
-        {
-            s.get(1..end).unwrap_or(s)
-        } else {
-            s
-        };
-        if has_ascii_ci(s, "[M+H]") || has_ascii_ci(s, "[M+2H]") {
-            Self::Protonated
-        } else if has_ascii_ci(s, "[M-H]") || has_ascii_ci(s, "[M-2H]") {
-            Self::Deprotonated
-        } else if has_ascii_ci(s, "[M+NA]")
-            || has_ascii_ci(s, "[M+K]")
-            || has_ascii_ci(s, "[M+NH4]")
-        {
-            Self::AlkaliAmmonium
-        } else if has_adduct_term(body, &["MG", "CA", "FE"]) {
+        if saw_metal {
             Self::MetalComplex
-        } else if has_adduct_term(body, &["CL", "BR"]) {
+        } else if saw_halide {
             Self::Halide
+        } else if !saw_non_standard_term {
+            if saw_positive_h && !saw_alkali_or_nh4 && !saw_negative_h {
+                return Self::Protonated;
+            }
+            if saw_negative_h && !saw_positive_h && !saw_alkali_or_nh4 {
+                return Self::Deprotonated;
+            }
+            if saw_alkali_or_nh4 && !saw_positive_h && !saw_negative_h {
+                return Self::AlkaliAmmonium;
+            }
+            Self::Other
         } else {
             Self::Other
         }
@@ -139,6 +179,16 @@ fn fallback_proton_spec(polarity: Option<Polarity>, charge_value: f64) -> (f64, 
     (1.0, shift)
 }
 
+pub(crate) fn effective_polarity(
+    adduct: Option<&str>,
+    charge: Option<&str>,
+    ion_mode: Option<&str>,
+) -> Option<Polarity> {
+    parse_bracketed_adduct_polarity(adduct)
+        .or_else(|| parse::parse_polarity_tokens(charge, ion_mode))
+        .or_else(|| parse_adduct_polarity(adduct))
+}
+
 /// Computes expected precursor *m/z* using an already-resolved `(multiplier, shift)` spec.
 #[must_use]
 pub(crate) fn expected_precursor_mz_with_spec(
@@ -149,8 +199,7 @@ pub(crate) fn expected_precursor_mz_with_spec(
     ion_mode: Option<&str>,
 ) -> f64 {
     let charge_value = parse::parse_charge_value(charge, adduct).unwrap_or(1.0);
-    let polarity =
-        parse::parse_polarity_tokens(charge, ion_mode).or_else(|| parse_adduct_polarity(adduct));
+    let polarity = effective_polarity(adduct, charge, ion_mode);
 
     let (multiplier, shift) =
         adduct_spec.unwrap_or_else(|| fallback_proton_spec(polarity, charge_value));
@@ -173,85 +222,101 @@ pub(crate) fn expected_precursor_mz(
     charge: Option<&str>,
     ion_mode: Option<&str>,
 ) -> f64 {
+    let polarity = effective_polarity(adduct, charge, ion_mode);
     let adduct_spec = adduct
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .and_then(parse::parse_adduct_mass_components);
+        .and_then(|value| parse::parse_adduct_mass_components_with_polarity(value, polarity));
     expected_precursor_mz_with_spec(neutral_mass, adduct_spec, adduct, charge, ion_mode)
+}
+
+fn parse_bracketed_adduct_polarity(adduct: Option<&str>) -> Option<Polarity> {
+    let adduct = adduct?.trim();
+    let (_, suffix) = adduct.split_once(']')?;
+    let suffix = suffix.trim();
+    if suffix.contains('-') {
+        Some(Polarity::Negative)
+    } else if suffix.contains('+') {
+        Some(Polarity::Positive)
+    } else {
+        None
+    }
 }
 
 /// Extracts [`Polarity`] from an adduct string (suffix after `]` or known unbracketed suffix).
 #[must_use]
 pub(crate) fn parse_adduct_polarity(adduct: Option<&str>) -> Option<Polarity> {
     let adduct = adduct?.trim();
-    if let Some((_, suffix)) = adduct.split_once(']') {
-        let suffix = suffix.trim();
-        if suffix.contains('-') {
-            return Some(Polarity::Negative);
-        }
-        if suffix.contains('+') {
-            return Some(Polarity::Positive);
-        }
-        return None;
+    if adduct.contains(']') {
+        return parse_bracketed_adduct_polarity(Some(adduct));
     }
     parse::parse_unbracketed_polarity(adduct)
 }
 
 pub(crate) fn resolve_adduct_mass_spec_cached(
     adduct: &str,
+    ion_polarity: Option<Polarity>,
     cache: &mut HashMap<String, Option<(f64, f64)>, impl BuildHasher>,
 ) -> Option<(f64, f64)> {
     let trimmed = adduct.trim();
     if trimmed.is_empty() {
         return None;
     }
-    let key: Cow<'_, str> = if trimmed.contains(' ') {
-        Cow::Owned(trimmed.replace(' ', ""))
-    } else {
-        Cow::Borrowed(trimmed)
+    let compact: String = trimmed.chars().filter(|ch| !ch.is_whitespace()).collect();
+    let suffix = match ion_polarity {
+        Some(Polarity::Negative) => "|N",
+        Some(Polarity::Positive) => "|P",
+        None => "|_",
     };
-    if let Some(&mass_spec) = cache.get(key.as_ref()) {
+    let key = format!("{compact}{suffix}");
+    if let Some(&mass_spec) = cache.get(&key) {
         return mass_spec;
     }
-    let mass_spec = parse::parse_adduct_mass_components(&key);
-    cache.insert(key.into_owned(), mass_spec);
+    let mass_spec = parse::parse_adduct_mass_components_with_polarity(&compact, ion_polarity);
+    cache.insert(key, mass_spec);
     mass_spec
 }
 
 /// Normalizes common adduct spellings into canonical notation (`[M+H]+`, `[M+Na]+`, etc.).
 #[must_use]
-pub(crate) fn normalize_adduct_label(adduct: &str) -> &str {
+pub(crate) fn normalize_adduct_label(adduct: &str) -> Cow<'_, str> {
     let trimmed = adduct.trim();
     if trimmed.is_empty() {
-        return "unknown";
+        return Cow::Borrowed("unknown");
     }
-    let (body, suffix) = if trimmed.contains('[') || trimmed.contains(']') {
-        let Some(idx) = trimmed.find(']') else {
-            return trimmed;
+    let compacted: Cow<'_, str> = if trimmed.chars().any(char::is_whitespace) {
+        Cow::Owned(trimmed.split_whitespace().collect())
+    } else {
+        Cow::Borrowed(trimmed)
+    };
+    let s = compacted.as_ref();
+    let (body, suffix) = if s.contains('[') || s.contains(']') {
+        let Some(idx) = s.find(']') else {
+            return compacted;
         };
-        if !trimmed.starts_with('[') || idx <= 1 {
-            return trimmed;
+        if !s.starts_with('[') || idx <= 1 {
+            return compacted;
         }
-        let Some(body) = trimmed.get(1..idx) else {
-            return trimmed;
+        let Some(body) = s.get(1..idx) else {
+            return compacted;
         };
-        let Some(suffix) = trimmed.get(idx + 1..) else {
-            return trimmed;
+        let Some(suffix) = s.get(idx + 1..) else {
+            return compacted;
         };
         if body.contains('[') || suffix.contains('[') || suffix.contains(']') {
-            return trimmed;
+            return compacted;
         }
-        (body.trim(), suffix.trim())
+        (body, suffix)
     } else {
-        (trimmed, "")
+        (s, "")
     };
 
     for &(canonical_body, valid_suffixes, normalized) in CANONICAL_ADDUCTS {
         if body.eq_ignore_ascii_case(canonical_body) && valid_suffixes.contains(&suffix) {
-            return normalized;
+            return Cow::Borrowed(normalized);
         }
     }
-    trimmed
+    compacted
 }
 
 /// Returns `true` when `adduct` parses into a valid mass transformation.

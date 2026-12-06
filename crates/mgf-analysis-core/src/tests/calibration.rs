@@ -85,13 +85,26 @@ fn edge_cases_non_finite_negligible_error_and_clamping() {
         1e-12,
         "nan lambda",
     );
+    assert_close(
+        recalibrate_fragment_mz(-10.0, 0.01, 500.0, CalibrationModel::tof(1.0)),
+        -10.0,
+        1e-12,
+        "tof ignores non-positive mz",
+    );
+    assert_close(
+        recalibrate_fragment_mz(10.0, 50.0, 500.0, CalibrationModel::tof(1.0)),
+        10.0,
+        1e-12,
+        "tof refuses negative shifted mz",
+    );
 }
 
 #[test]
 fn lambda_monotonicity_and_orbitrap_self_calibration_invariant() {
     let ms1 = 500.0;
     let ms2 = 500.025;
-    let mut prev_shift = 0.0;
+    let mut prev_tof_shift = 0.0;
+    let mut prev_orb_shift = 0.0;
     for lambda in [0.0, 0.25, 0.5, 0.75, 1.0] {
         for model in [
             CalibrationModel::tof(lambda),
@@ -100,10 +113,16 @@ fn lambda_monotonicity_and_orbitrap_self_calibration_invariant() {
             let mut frags = vec![Peak::new(250.0, 100.0), Peak::new(ms2, 500.0)];
             recalibrate_fragments(&mut frags, ms1, ms2, model);
             let shift = (250.0 - frags[0].mz).abs();
+            let prev = if matches!(model, CalibrationModel::TOFDa { .. }) {
+                &mut prev_tof_shift
+            } else {
+                &mut prev_orb_shift
+            };
             assert!(
-                shift >= prev_shift - 1e-12 || lambda == 0.0,
+                shift >= *prev - 1e-12 || lambda == 0.0,
                 "shift must grow with lambda={lambda}"
             );
+            *prev = shift;
             if (lambda - 1.0).abs() < 1e-12 {
                 assert_close(
                     frags[1].mz,
@@ -111,9 +130,6 @@ fn lambda_monotonicity_and_orbitrap_self_calibration_invariant() {
                     1e-12,
                     "exact self-calibration at lambda=1",
                 );
-            }
-            if matches!(model, CalibrationModel::OrbitrapPPM { .. }) {
-                prev_shift = shift;
             }
         }
     }

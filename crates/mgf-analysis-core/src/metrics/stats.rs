@@ -167,8 +167,7 @@ impl PrecursorStats {
             .collect();
         items.sort_by(|(ls, ld), (rs, rd)| {
             rd.max_abs_error_da
-                .unwrap_or_default()
-                .total_cmp(&ld.max_abs_error_da.unwrap_or_default())
+                .total_cmp(&ld.max_abs_error_da)
                 .then_with(|| rd.count.cmp(&ld.count))
                 .then_with(|| ls.cmp(rs))
         });

@@ -51,7 +51,20 @@ fn adduct_family_covers_all_categories() {
         AdductFamily::from_label("[M+AceticAcid-H]-"),
         AdductFamily::Other
     );
+    assert_eq!(
+        AdductFamily::from_label("[M+H-H2O]+"),
+        AdductFamily::Protonated
+    );
+    assert_eq!(
+        AdductFamily::from_label("[2M+H]+"),
+        AdductFamily::Protonated
+    );
+    assert_eq!(
+        AdductFamily::from_label("[M+2Na]2+"),
+        AdductFamily::AlkaliAmmonium
+    );
     assert_eq!(AdductFamily::from_label("[M+CH3COO]-"), AdductFamily::Other);
+    assert_eq!(AdductFamily::from_label("[M+FA-H]-"), AdductFamily::Other);
 }
 
 #[test]

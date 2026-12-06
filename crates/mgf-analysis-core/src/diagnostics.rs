@@ -10,32 +10,8 @@ use model::{RecalibrationMeasurement, RecalibrationStats};
 
 use crate::metrics::stats::PrecursorStats;
 use crate::numeric::da_to_ppm;
-#[cfg(test)]
-use crate::numeric::usize_to_f64;
 use crate::recalibration::calibration::recalibrate_fragment_mz;
 use crate::recalibration::types::CalibrationModel;
-
-#[cfg(test)]
-pub(crate) fn compute_mean(values: &[f64]) -> f64 {
-    if values.is_empty() {
-        return 0.0;
-    }
-    values.iter().sum::<f64>() / usize_to_f64(values.len())
-}
-
-#[cfg(test)]
-pub(crate) fn compute_rms(values: &[f64]) -> f64 {
-    if values.is_empty() {
-        return 0.0;
-    }
-    let sum_sq: f64 = values.iter().map(|v| v * v).sum();
-    (sum_sq / usize_to_f64(values.len())).sqrt()
-}
-
-#[cfg(test)]
-pub(crate) fn compute_max_abs(values: &[f64]) -> f64 {
-    values.iter().map(|v| v.abs()).fold(0.0, f64::max)
-}
 
 /// Computes preview recalibration diagnostics from accumulated [`PrecursorStats`] and `model`.
 ///

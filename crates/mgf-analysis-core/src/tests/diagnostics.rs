@@ -3,7 +3,6 @@
 
 use super::assert_close;
 use crate::diagnostics::model::RecalibrationMeasurement;
-use crate::diagnostics::{compute_max_abs, compute_mean, compute_rms};
 use crate::metrics::{ErrorMeasurement, PlotPoint};
 use crate::{
     AdductFamily, CalibrationModel, PrecursorStats, RecalibrationStats,
@@ -17,27 +16,34 @@ fn diagnostics_accumulator_mean_rms_max_and_improvements() {
     assert_eq!(diag.total_count, 0);
 
     diag.push_error(10.0, 5.0, 0.05, 0.025, Some("protonated"), 100);
-    diag.push_error(20.0, 10.0, 0.1, 0.05, Some("deprotonated"), 100);
+    diag.push_error(-20.0, -10.0, -0.1, -0.05, Some("deprotonated"), 100);
+    // Non-finite errors must be ignored without incrementing total_count or vectors.
+    diag.push_error(f64::NAN, 1.0, 0.0, 0.0, Some("protonated"), 100);
+    diag.push_error(1.0, f64::INFINITY, 0.0, 0.0, Some("protonated"), 100);
     diag.compute_statistics();
 
-    assert_close(diag.mean_error_ppm_before, 15.0, 1e-6, "mean before");
-    assert_close(diag.mean_error_ppm_after, 7.5, 1e-6, "mean after");
+    assert_eq!(diag.total_count, 2);
+    assert_eq!(diag.sample_count, 2);
+    assert_close(diag.mean_error_ppm_before, -5.0, 1e-6, "mean before");
+    assert_close(diag.mean_error_ppm_after, -2.5, 1e-6, "mean after");
+    assert_close(diag.mae_error_ppm_before, 15.0, 1e-6, "mae before");
+    assert_close(diag.mae_error_ppm_after, 7.5, 1e-6, "mae after");
+    assert_close(
+        diag.rms_error_ppm_before,
+        (250.0_f64).sqrt(),
+        1e-6,
+        "rms before",
+    );
+    assert_close(
+        diag.rms_error_ppm_after,
+        (62.5_f64).sqrt(),
+        1e-6,
+        "rms after",
+    );
+    assert_close(diag.max_abs_error_ppm_before, 20.0, 1e-6, "max before");
+    assert_close(diag.max_abs_error_ppm_after, 10.0, 1e-6, "max after");
     assert!(diag.mean_error_improvement_ppm() > 0.0);
     assert_eq!(diag.error_by_adduct_before.len(), 2);
-
-    assert_close(compute_mean(&[1.0, 2.0, 3.0, 4.0, 5.0]), 3.0, 1e-10, "mean");
-    assert_close(
-        compute_rms(&[1.0, 2.0, 3.0]),
-        ((14.0_f64) / 3.0).sqrt(),
-        1e-10,
-        "rms",
-    );
-    assert_close(
-        compute_max_abs(&[1.0, -5.0, 3.0, -2.0]),
-        5.0,
-        1e-10,
-        "max_abs",
-    );
 }
 
 #[test]
