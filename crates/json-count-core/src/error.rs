@@ -78,7 +78,7 @@ pub enum JsonCountError {
     #[error("Unexpected EOF: {0}")]
     UnexpectedEof(&'static str),
 
-    /// JSON container nesting depth exceeded [`crate::container::MAX_NESTING_DEPTH`].
+    /// JSON container nesting depth exceeded 1,024 levels.
     #[error("JSON nesting depth exceeds maximum")]
     MaxDepthExceeded,
 }
