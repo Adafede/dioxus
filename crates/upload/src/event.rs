@@ -70,7 +70,7 @@ pub struct ExtractedFile {
 #[cfg(target_arch = "wasm32")]
 pub type Blob = web_sys::Blob;
 
-/// Placeholder type on non-WASM targets where browser APIs are unavailable.
+/// Unit stub on non-WASM targets so cross-platform enums can carry an `upload::Blob` variant.
 #[cfg(not(target_arch = "wasm32"))]
 pub type Blob = ();
 
