@@ -364,3 +364,28 @@ fn formula_fallback_rejects_heteroatom_and_metal_formulas() {
         );
     }
 }
+
+#[test]
+fn acyclic_classifier_rejects_non_lipid_organophosphates_and_polyols() {
+    for (smi, reason) in [
+        (
+            "CCCCCCCCCOP(=O)(O)O",
+            "alkyl phosphate without glycerol backbone (P>=1, O>=4, C>=8) is not GP",
+        ),
+        (
+            "CCCP(=O)(C)C",
+            "short phosphine oxide (P>=1, O<4) is not GP",
+        ),
+        (
+            "OCC(O)C(O)C(O)C",
+            "polyol without ester/acid (O>=4) is not GL",
+        ),
+    ] {
+        let mol = chem_depict::parse_smiles_safe(smi).ok();
+        let fam = mol.as_ref().and_then(|m| {
+            let summary = MoleculeSummary::from_molecule(m);
+            classify_acyclic_molecule_with_summary(m, &summary)
+        });
+        assert_eq!(fam, None, "{reason}: got {fam:?} for {smi}");
+    }
+}

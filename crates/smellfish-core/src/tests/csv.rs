@@ -258,5 +258,43 @@ fn handles_crlf_bare_cr_quoted_delimiters_and_formula_escaping() -> Result<(), S
         parse_csv_rows("name,smiles\n\"abc\"def,CCO\n"),
         Err(SmellfishError::MalformedCsvQuote)
     ));
+    assert!(matches!(
+        parse_csv_rows("name,smiles\nabc\"def,CCO\n"),
+        Err(SmellfishError::MalformedCsvQuote)
+    ));
+
+    // LF immediately after a closing quote and spaces after closing quotes must both parse.
+    let lf_quoted = parse_csv_rows("smiles,name\n\"CCO\",L1\n\"CCC\" ,\"L2\" \n\"CC\",L3\n")?;
+    assert_eq!(lf_quoted.len(), 3, "three LF rows after quoted values");
+    assert_eq!(
+        lf_quoted
+            .get(1)
+            .map(|r| (r.smiles.as_str(), r.label.as_str())),
+        Some(("CCC", "L2")),
+        "spaces around delimiter/LF after closing quote preserved row boundaries"
+    );
+
+    // Zero-delimiter first line falls back to comma rather than tab; commas outnumbering
+    // a single tab keep comma; tie between commas and semicolons prefers comma.
+    let zero_delim_header = parse_csv_rows("unknown_col\nCCO,ethanol\n")?;
+    assert_eq!(
+        zero_delim_header
+            .get(1)
+            .map(|r| (r.smiles.as_str(), r.label.as_str())),
+        Some(("CCO", "Molecule 2")),
+        "headerless comma row after single-token line uses comma fallback"
+    );
+    let commas_beat_tab = parse_csv_rows("col1,smiles,col3\tignored\n1,CCO,3\t4\n")?;
+    assert_eq!(
+        commas_beat_tab.first().map(|r| r.smiles.as_str()),
+        Some("CCO"),
+        "multiple commas must win over fewer tabs"
+    );
+    let comma_semi_tie = parse_csv_rows("name,smiles;tag\neth,CCO;x\n")?;
+    assert_eq!(
+        comma_semi_tie.first().map(|r| r.smiles.as_str()),
+        Some("CCO;x"),
+        "equal commas and semicolons must prefer comma"
+    );
     Ok(())
 }

@@ -167,6 +167,7 @@ fn enrich_sources_short_circuits_empty_inchikeys_and_validates_qids_cids() {
             200,
             r#"{"results":{"bindings":[
               {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_item":{"value":"https://www.wikidata.org/entity/Q60235"},"source_taxon":{"value":"Coffea arabica"}},
+              {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_item":{"value":"https://www.wikidata.org/entity/Q"}},
               {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_item":{"value":"https://www.wikidata.org/entity/not_a_qid"}}
             ]}}"#,
         ),
@@ -184,9 +185,9 @@ fn enrich_sources_short_circuits_empty_inchikeys_and_validates_qids_cids() {
         |_| {},
     ));
     let lotus = outcome.enrichment.lotus.get("RYYVLZVUVIJVGH");
-    assert!(
-        lotus.is_some_and(|s| s.compounds.contains("Q60235") && !s.compounds.contains("not_a_qid"))
-    );
+    assert!(lotus.is_some_and(|s| s.compounds.contains("Q60235")
+        && !s.compounds.contains("Q")
+        && !s.compounds.contains("not_a_qid")));
     let pubchem = outcome.enrichment.pubchem.get("RYYVLZVUVIJVGH");
     assert!(pubchem.is_some_and(|s| s.cids.contains("2519") && !s.cids.contains("bad_cid")));
 }

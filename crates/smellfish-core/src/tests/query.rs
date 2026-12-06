@@ -17,6 +17,11 @@ fn escapes_sparql_literals_in_correct_order() {
     assert_eq!(escape_sparql_literal(r"a\b"), r"a\\b");
     assert_eq!(escape_sparql_literal(r#"a\"b"#), r#"a\\\"b"#);
     assert_eq!(escape_sparql_literal("a\nb\rc\td"), r"a\nb\rc\td");
+    assert_eq!(
+        escape_sparql_literal("a\0b\x1bc"),
+        "abc",
+        "non-whitespace ASCII control chars must be stripped from SPARQL literals"
+    );
 }
 
 #[test]

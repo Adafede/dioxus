@@ -238,3 +238,61 @@ fn doubly_charged_adducts_and_ionmode_fa_compute_exact_mz() {
         fa_neg.abs_error_da_mean
     );
 }
+
+#[test]
+fn record_block_skips_non_positive_and_non_finite_masses() {
+    for bad_precursor in [0.0, -1.0, f64::NAN] {
+        let block = MgfBlock {
+            header: MgfHeader {
+                latest_precursor_mz: Some(bad_precursor),
+                exact_mass: Some(500.0),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut metrics = PrecursorStats::default();
+        let mut smiles_cache = HashMap::new();
+        let mut formula_cache = HashMap::new();
+        let mut adduct_cache = HashMap::new();
+        record_block(
+            &mut metrics,
+            &block,
+            &mut smiles_cache,
+            &mut formula_cache,
+            &mut adduct_cache,
+        );
+        assert_eq!(
+            (metrics.spectra, metrics.skipped_spectra),
+            (0, 1),
+            "bad precursor {bad_precursor:?} must be skipped"
+        );
+    }
+
+    for bad_ref in [0.0, -1.0, f64::NAN] {
+        let block = MgfBlock {
+            header: MgfHeader {
+                latest_precursor_mz: Some(500.0),
+                exact_mass: Some(bad_ref),
+                adduct: Some("[M+H]+".to_string()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut metrics = PrecursorStats::default();
+        let mut smiles_cache = HashMap::new();
+        let mut formula_cache = HashMap::new();
+        let mut adduct_cache = HashMap::new();
+        record_block(
+            &mut metrics,
+            &block,
+            &mut smiles_cache,
+            &mut formula_cache,
+            &mut adduct_cache,
+        );
+        assert_eq!(
+            (metrics.spectra, metrics.skipped_spectra),
+            (0, 1),
+            "bad reference mass {bad_ref:?} must be skipped"
+        );
+    }
+}

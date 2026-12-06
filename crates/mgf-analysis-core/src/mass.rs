@@ -41,16 +41,7 @@ fn exact_mass_from_smiles_uncached(smiles: &str) -> Option<f64> {
         return None;
     }
     let formula_str = chem::calc_mol_formula_with_isotopes(&mol);
-    if let Ok(formula) = ChemicalFormula::<u32, i32>::from_str(&formula_str) {
-        let mass = formula.isotopologue_mass();
-        return (mass.is_finite() && mass > 0.0).then_some(mass);
-    }
-    // Mixed-isotope SMILES (e.g. `C7[13C]...`) can fail strict Hill-pair ordering
-    // in `molecular_formulas`; neutralize `chem::exact_mass` using formal charge sum.
-    let formal_charge: i32 = mol.atoms().map(|(_, atom)| i32::from(atom.charge)).sum();
-    let neutral_mass =
-        chem::exact_mass(&mol) + f64::from(formal_charge) * crate::adduct::parse::ELECTRON_MASS;
-    (neutral_mass.is_finite() && neutral_mass > 0.0).then_some(neutral_mass)
+    exact_mass_from_formula_uncached(&formula_str)
 }
 
 fn exact_mass_from_formula_uncached(formula: &str) -> Option<f64> {

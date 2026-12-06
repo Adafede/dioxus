@@ -225,3 +225,53 @@ fn a_branched_query_still_has_uniformly_sized_embeddings() {
         assert_eq!(hit.len(), q.atoms.len(), "one molecule atom per query atom");
     }
 }
+
+#[test]
+fn subgraph_adjusts_valence_for_double_triple_aromatic_and_chiral_cuts() {
+    use chematic::core::{AtomIdx, Chirality};
+
+    // Cutting a C=C double bond across the boundary adds +2 implicit/explicit H.
+    let ethene = mol("[CH2]=C");
+    let sub_double = subgraph(&ethene, &[true, false]);
+    assert_eq!(
+        sub_double.atom(AtomIdx(0)).hydrogen_count,
+        Some(4),
+        "dropping a C=C neighbor must add valence cost 2 to explicit hydrogen_count"
+    );
+
+    // Cutting a C#C triple bond across the boundary adds +3 H.
+    let acetylene = mol("[CH]#C");
+    let sub_triple = subgraph(&acetylene, &[true, false]);
+    assert_eq!(
+        sub_triple.atom(AtomIdx(0)).hydrogen_count,
+        Some(4),
+        "dropping a C#C neighbor must add valence cost 3 to explicit hydrogen_count"
+    );
+
+    // Cutting an exocyclic methyl from toluene leaves aromatic carbon with hydrogen_count == None.
+    let toluene = mol("Cc1ccccc1");
+    let ring_keep = [false, true, true, true, true, true, true];
+    let sub_aryl = subgraph(&toluene, &ring_keep);
+    assert_eq!(
+        sub_aryl.atom(AtomIdx(0)).hydrogen_count,
+        None,
+        "aromatic carbon losing an exocyclic substituent must not gain explicit hydrogen_count"
+    );
+
+    // An untouched chiral center (dropped == 0) preserves chirality; a cut chiral center clears it.
+    let chiral = mol("C[C@@H](F)CCl");
+    let keep_untouched_chiral = [true, true, true, true, false];
+    let untouched = subgraph(&chiral, &keep_untouched_chiral);
+    assert_ne!(
+        untouched.atom(AtomIdx(1)).chirality,
+        Chirality::None,
+        "chiral atom with zero dropped bonds must retain chirality"
+    );
+
+    let cut_chiral = subgraph(&chiral, &[true, true, false, true, true]);
+    assert_eq!(
+        cut_chiral.atom(AtomIdx(1)).chirality,
+        Chirality::None,
+        "chiral atom with a dropped bond must clear chirality"
+    );
+}

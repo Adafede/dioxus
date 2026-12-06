@@ -327,3 +327,39 @@ END IONS
     );
     Ok(())
 }
+
+#[test]
+fn molecule_mass_requires_strictly_positive_finite_value() -> Result<(), &'static str> {
+    let mgf = "\
+BEGIN IONS
+TITLE=zero
+MOLECULEMASS=0.0
+END IONS
+BEGIN IONS
+TITLE=negative
+MOLECULEMASS=-12.5
+END IONS
+BEGIN IONS
+TITLE=positive
+MOLECULEMASS=300.25
+END IONS
+";
+    let blocks = parse_mgf_lines(mgf.lines());
+    let [zero, neg, pos] = blocks.as_slice() else {
+        return Err("expected three blocks");
+    };
+    assert_eq!(
+        zero.header.molecule_mass, None,
+        "MOLECULEMASS=0.0 must be rejected"
+    );
+    assert_eq!(
+        neg.header.molecule_mass, None,
+        "negative MOLECULEMASS must be rejected"
+    );
+    assert_eq!(
+        pos.header.molecule_mass,
+        Some(300.25),
+        "positive MOLECULEMASS must be accepted"
+    );
+    Ok(())
+}

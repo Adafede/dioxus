@@ -115,9 +115,8 @@ fn classify_from_counts(counts: &ElementCounts) -> Option<LipidFamily> {
     let sulfur = u64::from(counts.sulfur);
     let halogens = u64::from(counts.halogens);
     let db = counts.double_bond_equivalent();
-    let heavy = carbon + nitrogen + oxygen + phosphorus + sulfur + halogens;
 
-    if counts.other_elements > 0 || carbon == 0 || heavy < 4 {
+    if counts.other_elements > 0 {
         return None;
     }
     let h_within_bounds = hydrogen > carbon

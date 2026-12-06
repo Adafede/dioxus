@@ -477,4 +477,23 @@ fn verdict_classifier_covers_model_less_lotus_scaffold_pubchem_and_unbacked_edge
         None,
         "malformed second block must be rejected"
     );
+
+    // Exact boundary `ERTL_AMBIGUOUS == 0.0` with LOTUS must not trigger `< 0.0` caution.
+    let boundary_lotus = classify_np_evidence(&ev(0.0, true, false, 0, counts(0, 0, 0, 0, 0, 0)));
+    assert_eq!(
+        boundary_lotus.category,
+        VerdictCategory::Likely,
+        "exact 0.0 Ertl with LOTUS must remain Likely: {}",
+        boundary_lotus.message
+    );
+    // Connectivity-only mismatch requires BOTH strong Ertl AND structural support to pass.
+    let stereo_strong_unsupported = EvidenceSignals {
+        lotus_stereo_mismatch: true,
+        ..ev(2.5, true, false, 0, counts(0, 0, 0, 0, 0, 0))
+    };
+    assert_eq!(
+        classify_np_evidence(&stereo_strong_unsupported).category,
+        VerdictCategory::Caution,
+        "connectivity-only LOTUS match without structural support must remain Caution"
+    );
 }

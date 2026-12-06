@@ -194,3 +194,39 @@ fn compute_recalibration_diagnostics_pins_none_and_tof_improvement()
     );
     Ok(())
 }
+
+#[test]
+fn push_error_and_measurement_reject_any_single_non_finite_field() {
+    let mut bad_da_after = RecalibrationStats::new();
+    bad_da_after.push_error(1.0, 1.0, 1.0, f64::NAN, Some("Protonated"), 16);
+    assert_eq!(
+        bad_da_after.total_count, 0,
+        "NaN error_da_after must reject push_error sample"
+    );
+
+    let cases = [
+        ("error_ppm_ms1", [f64::NAN, 1.0, 1.0, 1.0, 1.0, 1.0]),
+        ("error_ppm_before", [1.0, f64::NAN, 1.0, 1.0, 1.0, 1.0]),
+        ("error_ppm_after", [1.0, 1.0, f64::NAN, 1.0, 1.0, 1.0]),
+        ("error_da_ms1", [1.0, 1.0, 1.0, f64::NAN, 1.0, 1.0]),
+        ("error_da_before", [1.0, 1.0, 1.0, 1.0, f64::NAN, 1.0]),
+        ("error_da_after", [1.0, 1.0, 1.0, 1.0, 1.0, f64::NAN]),
+    ];
+    for (field, vals) in cases {
+        let mut stats = RecalibrationStats::new();
+        stats.push_measurement(RecalibrationMeasurement {
+            error_ppm_ms1: vals[0],
+            error_ppm_before: vals[1],
+            error_ppm_after: vals[2],
+            error_da_ms1: vals[3],
+            error_da_before: vals[4],
+            error_da_after: vals[5],
+            adduct_family: Some("Protonated"),
+            max_samples: 16,
+        });
+        assert_eq!(
+            stats.total_count, 0,
+            "NaN {field} must reject push_measurement sample"
+        );
+    }
+}

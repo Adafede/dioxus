@@ -246,3 +246,44 @@ END IONS
         "parsed ASTs must be dropped after gallery projection"
     );
 }
+
+#[test]
+fn parser_rejects_non_finite_non_positive_precursors_empty_titles_and_keeps_valid_smiles_named_smiles()
+ {
+    let mgf = "\
+BEGIN IONS
+SCANS=1
+TITLE=
+PEPMASS=0.0
+PEPMASS=-5.0
+PEPMASS=NaN
+PEPMASS=inf
+END IONS
+";
+    let mut ext = BlockExtractor::default();
+    for line in mgf.lines() {
+        ext.push_line(line);
+    }
+    let mgf_blocks = ext.finish();
+    assert_eq!(mgf_blocks.len(), 1, "one MGF block");
+    assert_eq!(
+        mgf_blocks[0].title.as_deref(),
+        Some("1"),
+        "empty TITLE= must not overwrite existing SCANS title"
+    );
+    assert_eq!(
+        mgf_blocks[0].precursor_mz, None,
+        "zero, negative, NaN, and Inf PEPMASS must be ignored"
+    );
+
+    let mut smi_ext = BlockExtractor::default();
+    smi_ext.push_line("CCO\tsmiles");
+    let smi_blocks = smi_ext.finish();
+    assert_eq!(
+        smi_blocks.len(),
+        1,
+        "valid SMILES row with title 'smiles' must not be skipped as a TSV header"
+    );
+    assert_eq!(smi_blocks[0].psm_smiles.as_deref(), Some("CCO"));
+    assert_eq!(smi_blocks[0].title.as_deref(), Some("smiles"));
+}

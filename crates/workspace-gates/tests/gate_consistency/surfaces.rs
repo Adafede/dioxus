@@ -315,8 +315,8 @@ fn ratchet_config_and_allow_count_are_consistent() -> Result<()> {
         .ok_or("COVERAGE_FAIL_UNDER_LINES not found in mk.local")?
         .parse()?;
     assert!(
-        coverage_floor >= 82,
-        "COVERAGE_FAIL_UNDER_LINES regressed below 82: {coverage_floor}"
+        coverage_floor >= 84,
+        "COVERAGE_FAIL_UNDER_LINES regressed below 84: {coverage_floor}"
     );
 
     let cargo_toml = read("Cargo.toml")?;

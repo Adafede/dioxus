@@ -3,7 +3,9 @@
 
 use super::{chain_mol, mol};
 use crate::error::CxError;
+use crate::parse::{MAX_INPUT_BYTES, parse_list};
 use crate::roundtrip::{MAX_ARRANGEMENTS, MAX_MOLECULE_ATOMS, enumerate, enumerate_repeating};
+
 use crate::types::{AttachmentTarget, RepeatUnit};
 
 fn targets_of(widths: &[usize]) -> Vec<AttachmentTarget> {
@@ -192,4 +194,44 @@ fn positional_and_atom_ceilings_stand_on_exact_boundaries() {
     let err_repeat = enumerate_repeating(&past_repeat_scaffold, &unit_over)
         .expect_err("one atom past the repeat ceiling");
     assert!(err_repeat.to_string().contains("largest expansion"));
+}
+
+#[test]
+fn parse_list_enforces_exact_byte_and_atom_boundaries() {
+    // 400 lines * 2500 bytes ("CCCCC..."? Use 500-atom CH2 unit = 2500 bytes, <= 512 atoms)
+    let big_unit = "[CH2]".repeat(500);
+    assert_eq!(big_unit.len(), 2_500, "each unit is 2500 bytes");
+    let exact_bytes = vec![big_unit; MAX_INPUT_BYTES / 2_500];
+    assert_eq!(
+        parse_list(&exact_bytes)
+            .expect("exact MAX_INPUT_BYTES input must succeed")
+            .len(),
+        400,
+        "all 400 lines parsed"
+    );
+
+    let mut over_bytes = exact_bytes;
+    over_bytes.push("C".to_string());
+    assert!(
+        matches!(parse_list(&over_bytes), Err(CxError::InputTooLarge { .. })),
+        "MAX_INPUT_BYTES + 1 must fail with InputTooLarge"
+    );
+
+    let on_atom_limit = vec!["C".repeat(MAX_MOLECULE_ATOMS)];
+    assert_eq!(
+        parse_list(&on_atom_limit)
+            .expect("exact MAX_MOLECULE_ATOMS input must succeed")
+            .len(),
+        1,
+        "single molecule on atom limit parsed"
+    );
+
+    let over_atom_limit = vec!["C".repeat(MAX_MOLECULE_ATOMS + 1)];
+    assert!(
+        matches!(
+            parse_list(&over_atom_limit),
+            Err(CxError::ScaffoldTooLarge { .. })
+        ),
+        "MAX_MOLECULE_ATOMS + 1 must fail with ScaffoldTooLarge"
+    );
 }

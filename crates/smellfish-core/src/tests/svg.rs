@@ -89,3 +89,57 @@ fn accepts_plain_and_xml_prefixed_svg_and_rejects_active_payloads() {
         "control-char obfuscated event handlers must be rejected"
     );
 }
+
+#[test]
+fn svg_parser_and_attribute_edge_cases_enforce_allowlist() {
+    assert!(
+        !is_safe_svg("<svg>   "),
+        "unclosed <svg> with trailing whitespace must be rejected"
+    );
+    assert!(
+        !is_safe_svg("<svg></svg>trailing"),
+        "trailing non-whitespace text after closing </svg> must be rejected"
+    );
+    assert!(
+        !is_safe_svg("<svg><g <rect/></svg>"),
+        "stray `<` inside tag attributes must be rejected"
+    );
+    assert!(
+        is_safe_svg(r#"<svg>  <path d="M0 0"/>  </svg>"#),
+        "inter-tag whitespace inside <svg> must pass"
+    );
+    assert!(
+        is_safe_svg(r#"<svg><title id="a>b" lang='c>d'>ok</title></svg>"#),
+        "quoted `>` inside double- and single-quoted attributes must pass"
+    );
+    assert!(
+        is_safe_svg(r#"<svg width = "100" height = '50' data-x = "safe onclick=1" />"#),
+        "spaced `=`, single/double quotes, and safe text containing `onclick=` must pass"
+    );
+    assert!(
+        is_safe_svg(r#"<svg width=100 data-a="1=" data-b="&#65;" />"#),
+        "unquoted attributes, trailing `=` in quotes, and benign entities must pass"
+    );
+    assert!(
+        !is_safe_svg(r#"<svg data-a="1"onload="alert(1)"/>"#),
+        "attribute handler immediately after closing quote must be rejected"
+    );
+    assert!(
+        !is_safe_svg(r#"<svg href="https://example.com"/>"#),
+        "blocked attribute name with benign value must be rejected"
+    );
+    for unsafe_val in [
+        r#"<svg data-url="javascript:alert(1)"/>"#,
+        "<svg data-url=javascript:alert(1)/>",
+        "<svg data-url=\"java\0script:alert(1)\"/>",
+        r#"<svg data-url="java script:alert(1)"/>"#,
+        r#"<svg data-url="&#106;avascript:alert(1)"/>"#,
+        r#"<svg data-url="&#x6a;avascript:alert(1)"/>"#,
+        r#"<svg data-url="data:text/html,hi"/>"#,
+    ] {
+        assert!(
+            !is_safe_svg(unsafe_val),
+            "unsafe attribute value on allowed tag/attribute must be rejected: {unsafe_val}"
+        );
+    }
+}
