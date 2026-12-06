@@ -37,8 +37,9 @@ pub fn is_ions_marker(line: &str, marker: &str) -> bool {
 #[must_use]
 pub fn extract_pepmass_from_line(line: &str) -> Option<f64> {
     let (key, value) = line.trim().split_once('=')?;
+    let key = key.trim();
     if key.eq_ignore_ascii_case("PRECURSOR_MZ") || key.eq_ignore_ascii_case("PEPMASS") {
-        parse_leading_float(value)
+        parse_leading_float(value).filter(|&v| v > 0.0)
     } else {
         None
     }
@@ -48,7 +49,7 @@ pub fn extract_pepmass_from_line(line: &str) -> Option<f64> {
 fn parse_peak_line_trimmed(trimmed: &str) -> Option<MgfPeak> {
     let mut fields = trimmed.split_whitespace();
     let mz = parse_finite_f64(fields.next()?).filter(|&v| v > 0.0)?;
-    let intensity = parse_finite_f64(fields.next()?);
+    let intensity = Some(parse_finite_f64(fields.next()?).filter(|&v| v >= 0.0)?);
     Some(MgfPeak { mz, intensity })
 }
 
@@ -64,25 +65,26 @@ pub(crate) fn parse_peak_line(line: &str) -> Option<MgfPeak> {
 }
 
 fn assign_header_field(header: &mut MgfHeader, key: &str, value: &str) {
+    let key = key.trim();
     let trimmed = value.trim();
     if key.eq_ignore_ascii_case("PEPMASS") || key.eq_ignore_ascii_case("PRECURSOR_MZ") {
-        if let Some(parsed) = parse_leading_float(value) {
+        if let Some(parsed) = parse_leading_float(trimmed).filter(|&v| v > 0.0) {
             header.latest_precursor_mz = Some(parsed);
         }
     } else if key.eq_ignore_ascii_case("EXACTMASS") {
-        if let Some(parsed) = parse_finite_f64(trimmed) {
+        if let Some(parsed) = parse_finite_f64(trimmed).filter(|&v| v > 0.0) {
             header.exact_mass = Some(parsed);
         }
     } else if key.eq_ignore_ascii_case("MOLECULEMASS") {
-        if let Some(parsed) = parse_finite_f64(trimmed) {
+        if let Some(parsed) = parse_finite_f64(trimmed).filter(|&v| v > 0.0) {
             header.molecule_mass = Some(parsed);
         }
     } else if key.eq_ignore_ascii_case("CHARGE") {
-        header.charge = Some(value.to_string());
+        header.charge = Some(trimmed.to_string());
     } else if key.eq_ignore_ascii_case("ADDUCT") {
-        header.adduct = Some(value.to_string());
+        header.adduct = Some(trimmed.to_string());
     } else if key.eq_ignore_ascii_case("IONMODE") {
-        header.ion_mode = Some(value.to_string());
+        header.ion_mode = Some(trimmed.to_string());
     } else if key.eq_ignore_ascii_case("SMILES") {
         header.smiles = Some(trimmed.to_string());
     } else if key.eq_ignore_ascii_case("FORMULA") {

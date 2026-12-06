@@ -45,10 +45,17 @@ pub fn generate_recalibrated_mgf(original_content: &str, model: CalibrationModel
 
     let mut result = String::with_capacity(original_content.len());
     let mut spectrum_frags: Vec<(&str, f64, f64)> = Vec::new();
-    let mut lines = original_content.lines();
+    let mut lines = original_content.lines().peekable();
+    let mut first_line = true;
 
     while let Some(line) = lines.next() {
-        if !is_ions_marker(line, "BEGIN IONS") {
+        let begin_check = if first_line {
+            first_line = false;
+            line.trim_start_matches('\u{feff}')
+        } else {
+            line
+        };
+        if !is_ions_marker(begin_check, "BEGIN IONS") {
             result.push_str(line);
             result.push('\n');
             continue;
@@ -60,7 +67,13 @@ pub fn generate_recalibrated_mgf(original_content: &str, model: CalibrationModel
         result.push_str(line);
         result.push('\n');
 
-        for spec_line in lines.by_ref() {
+        while lines
+            .peek()
+            .is_some_and(|next| !is_ions_marker(next, "BEGIN IONS"))
+        {
+            let Some(spec_line) = lines.next() else {
+                break;
+            };
             if is_ions_marker(spec_line, "END IONS") {
                 end_line = Some(spec_line);
                 break;

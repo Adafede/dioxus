@@ -49,10 +49,17 @@ fn peak_validation_enforces_positive_mz_and_ignores_headers() {
         parse_peak_line("0.0 20.0").is_none(),
         "non-positive mz should be rejected"
     );
-    assert_eq!(
-        parse_peak_line("100.0 bad").and_then(|p| p.intensity),
-        None,
-        "non-numeric second field yields None intensity"
+    assert!(
+        parse_peak_line("100.0 0.0").is_some(),
+        "zero intensity should parse"
+    );
+    assert!(
+        parse_peak_line("100.0 bad").is_none(),
+        "non-numeric second field must be rejected"
+    );
+    assert!(
+        parse_peak_line("100.0 -5.0").is_none(),
+        "negative intensity must be rejected"
     );
     assert!(
         parse_peak_line("NaN 20.0").is_none(),
@@ -62,15 +69,57 @@ fn peak_validation_enforces_positive_mz_and_ignores_headers() {
         parse_peak_line("inf 20.0").is_none(),
         "infinite mz must be rejected"
     );
-    assert_eq!(
-        parse_peak_line("100.0 NaN").and_then(|p| p.intensity),
-        None,
-        "non-finite intensity must yield None"
+    assert!(
+        parse_peak_line("100.0 NaN").is_none(),
+        "non-finite intensity must be rejected"
     );
     assert!(
         parse_peak_line("PEPMASS=100.0").is_none(),
         "header lines must not parse as peaks"
     );
+}
+
+#[test]
+fn trims_keys_values_and_rejects_non_positive_masses() -> Result<(), &'static str> {
+    let mgf = "\
+BEGIN IONS
+  PEPMASS = 400.5 100.0
+  CHARGE = 2+ 
+  ADDUCT = [M+2H]2+ 
+  IONMODE = POS 
+  EXACTMASS = 0.0
+END IONS
+BEGIN IONS
+  PEPMASS = 0.0
+  PRECURSOR_MZ = -10.0
+  MOLECULEMASS = -5.0
+END IONS
+";
+    let blocks = parse_mgf_lines(mgf.lines());
+    let [first, second] = blocks.as_slice() else {
+        return Err("expected two blocks");
+    };
+    assert_eq!(first.header.effective_precursor_mz(), Some(400.5));
+    assert_eq!(first.header.charge.as_deref(), Some("2+"));
+    assert_eq!(first.header.adduct.as_deref(), Some("[M+2H]2+"));
+    assert_eq!(first.header.ion_mode.as_deref(), Some("POS"));
+    assert_eq!(first.header.reference_mass(), None, "EXACTMASS=0 rejected");
+    assert_eq!(
+        second.header.effective_precursor_mz(),
+        None,
+        "non-positive PEPMASS/PRECURSOR_MZ rejected"
+    );
+    assert_eq!(
+        second.header.reference_mass(),
+        None,
+        "MOLECULEMASS<0 rejected"
+    );
+    assert_eq!(extract_pepmass_from_line(" PEPMASS = 0.0 "), None);
+    assert_eq!(
+        extract_pepmass_from_line(" PRECURSOR_MZ = 301.25 "),
+        Some(301.25)
+    );
+    Ok(())
 }
 
 #[test]

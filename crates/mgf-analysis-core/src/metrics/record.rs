@@ -119,11 +119,9 @@ impl PrecursorStats {
         }
         if let Some(entry) = self.high_error_smiles.get_mut(smiles) {
             entry.count = entry.count.saturating_add(1);
-            let is_new_max = entry
-                .max_abs_error_da
-                .is_none_or(|existing| update.abs_error_da > existing);
+            let is_new_max = update.abs_error_da > entry.max_abs_error_da;
             if is_new_max {
-                entry.max_abs_error_da = Some(update.abs_error_da);
+                entry.max_abs_error_da = update.abs_error_da;
                 entry.max_abs_error_ppm = Some(update.abs_ppm);
                 entry.observed_precursor_mz = Some(update.pepmass_header);
                 if update.calculated_mass.is_some() {
@@ -158,7 +156,7 @@ impl PrecursorStats {
                 calculated_mass: update.calculated_mass,
                 expected_mass: update.expected_mass,
                 formula: update.formula.map(str::to_string),
-                max_abs_error_da: Some(update.abs_error_da),
+                max_abs_error_da: update.abs_error_da,
                 max_abs_error_ppm: Some(update.abs_ppm),
                 observed_precursor_mz: Some(update.pepmass_header),
             },

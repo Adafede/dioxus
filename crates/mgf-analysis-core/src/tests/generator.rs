@@ -103,3 +103,34 @@ END IONS";
         "valid fragment recalibrated: {out}"
     );
 }
+
+#[test]
+fn generate_recalibrated_mgf_handles_bom_and_nested_unclosed_begin_ions() {
+    let bom = "\u{feff}BEGIN IONS\nTITLE=bom\nPEPMASS=500.0\n500.01 100\n200.0 50\nEND IONS";
+    let bom_out = generate_recalibrated_mgf(bom, CalibrationModel::tof(1.0));
+    assert!(
+        bom_out.contains("199.99 50\n"),
+        "BOM-prefixed first block must recalibrate: {bom_out:?}"
+    );
+
+    let nested = "\
+BEGIN IONS
+TITLE=unclosed_first
+PEPMASS=300.0
+110.0 10
+BEGIN IONS
+TITLE=second
+PEPMASS=500.0
+500.01 200
+200.0 50
+END IONS";
+    let nested_out = generate_recalibrated_mgf(nested, CalibrationModel::tof(1.0));
+    assert!(
+        nested_out.contains("TITLE=unclosed_first\nPEPMASS=300.0\n110.0 10\nBEGIN IONS\n"),
+        "unclosed first block fragments must remain at original PEPMASS=300: {nested_out:?}"
+    );
+    assert!(
+        nested_out.contains("199.99 50\nEND IONS"),
+        "second block must recalibrate independently: {nested_out:?}"
+    );
+}

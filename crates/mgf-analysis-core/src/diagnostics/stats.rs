@@ -86,6 +86,13 @@ impl RecalibrationStats {
         adduct_family: Option<&str>,
         max_samples: usize,
     ) {
+        if !error_ppm_before.is_finite()
+            || !error_ppm_after.is_finite()
+            || !error_da_before.is_finite()
+            || !error_da_after.is_finite()
+        {
+            return;
+        }
         self.total_count += 1;
         self.stream_ppm_before.push(error_ppm_before);
         self.stream_ppm_after.push(error_ppm_after);
@@ -105,6 +112,15 @@ impl RecalibrationStats {
 
     /// Pushes a complete measurement paired with its MS1 reference baseline.
     pub(crate) fn push_measurement(&mut self, measurement: RecalibrationMeasurement<'_>) {
+        if !measurement.error_ppm_ms1.is_finite()
+            || !measurement.error_ppm_before.is_finite()
+            || !measurement.error_ppm_after.is_finite()
+            || !measurement.error_da_ms1.is_finite()
+            || !measurement.error_da_before.is_finite()
+            || !measurement.error_da_after.is_finite()
+        {
+            return;
+        }
         self.total_count += 1;
         self.stream_ppm_before.push(measurement.error_ppm_before);
         self.stream_ppm_after.push(measurement.error_ppm_after);

@@ -52,10 +52,17 @@ const AMMONIA_MASS: f64 = NITROGEN_MASS + 3.0 * HYDROGEN_MASS;
 const CO_MASS: f64 = CARBON_MASS + OXYGEN_MASS;
 const CO2_MASS: f64 = CARBON_MASS + 2.0 * OXYGEN_MASS;
 
+pub(crate) fn compact_ascii_upper(text: &str) -> String {
+    text.chars()
+        .filter(|ch| !ch.is_whitespace())
+        .map(|ch| ch.to_ascii_uppercase())
+        .collect()
+}
+
 /// Infers polarity for unbracketed adduct forms like `"M+H"` or `"M-H"`.
 #[must_use]
 pub(crate) fn parse_unbracketed_polarity(adduct: &str) -> Option<Polarity> {
-    let compact = adduct.replace(' ', "").to_ascii_uppercase();
+    let compact = compact_ascii_upper(adduct);
     if compact.contains('[') || compact.contains(']') || compact.is_empty() {
         return None;
     }
@@ -124,9 +131,12 @@ pub(crate) fn parse_polarity_tokens(
         return Some(Polarity::Positive);
     }
     let mode = ion_mode.unwrap_or("").trim();
-    if mode.eq_ignore_ascii_case("negative") {
+    if mode.eq_ignore_ascii_case("negative") || mode.eq_ignore_ascii_case("neg") || mode == "-" {
         Some(Polarity::Negative)
-    } else if mode.eq_ignore_ascii_case("positive") {
+    } else if mode.eq_ignore_ascii_case("positive")
+        || mode.eq_ignore_ascii_case("pos")
+        || mode == "+"
+    {
         Some(Polarity::Positive)
     } else {
         None
@@ -244,21 +254,28 @@ fn strip_adduct_brackets(normalized: &str) -> Option<&str> {
     Some(body)
 }
 
+#[cfg(test)]
 pub(crate) fn parse_adduct_mass_components(adduct: &str) -> Option<(f64, f64)> {
+    parse_adduct_mass_components_with_polarity(adduct, None)
+}
+
+pub(crate) fn parse_adduct_mass_components_with_polarity(
+    adduct: &str,
+    ion_polarity: Option<Polarity>,
+) -> Option<(f64, f64)> {
     let trimmed = adduct.trim();
     if trimmed.is_empty() {
         return None;
     }
-    let normalized = if trimmed.contains(' ') {
-        trimmed.replace(' ', "").to_ascii_uppercase()
-    } else {
-        trimmed.to_ascii_uppercase()
-    };
+    let normalized = compact_ascii_upper(trimmed);
     let body = strip_adduct_brackets(&normalized)?;
     if body.is_empty() {
         return None;
     }
-    if parse_adduct_polarity(Some(adduct)) == Some(Polarity::Negative) {
+    let bracket_polarity = parse_adduct_polarity(Some(trimmed));
+    let is_negative = bracket_polarity == Some(Polarity::Negative)
+        || (bracket_polarity.is_none() && ion_polarity == Some(Polarity::Negative));
+    if is_negative {
         if body == "M+FA" {
             return Some((1.0, FORMATE_MASS));
         }

@@ -47,7 +47,17 @@ fn pepmass_with_intensity_and_missing_are_handled_properly() {
     assert_eq!(scored.observed_precursor_mean, 400.0);
 
     let non_numeric = ingest_lines("BEGIN IONS\nPEPMASS=unknown\nEND IONS".lines(), |_| {});
-    assert_eq!(non_numeric.total_spectra, 0);
+    assert_eq!(non_numeric.total_spectra, 1);
+    assert_eq!(non_numeric.skipped_spectra, 1);
+    assert_eq!(non_numeric.spectra, 0);
+
+    let non_positive_pepmass = ingest_lines(
+        "BEGIN IONS\nPEPMASS=0.0\nEXACTMASS=100.0\nEND IONS".lines(),
+        |_| {},
+    );
+    assert_eq!(non_positive_pepmass.total_spectra, 1);
+    assert_eq!(non_positive_pepmass.skipped_spectra, 1);
+    assert_eq!(non_positive_pepmass.spectra, 0);
 }
 
 #[test]
@@ -174,4 +184,57 @@ END IONS";
     assert_eq!(stats.spectra, 0);
     assert_eq!(stats.unparsed_smiles, 0);
     assert!(stats.abs_error_ppm_mean.is_finite());
+
+    let zero_with_adduct = ingest_lines(
+        "BEGIN IONS\nPEPMASS=100.0\nEXACTMASS=0.0\nADDUCT=[M+H]+\nEND IONS".lines(),
+        |_| {},
+    );
+    assert_eq!(zero_with_adduct.total_spectra, 1);
+    assert_eq!(zero_with_adduct.skipped_spectra, 1);
+    assert_eq!(zero_with_adduct.spectra, 0);
+}
+
+#[test]
+fn doubly_charged_adducts_and_ionmode_fa_compute_exact_mz() {
+    for (adduct, expected_mz) in [
+        (
+            "M+2H",
+            (400.0 + 2.0 * 1.007_825_032 - 2.0 * 0.000_548_58) / 2.0,
+        ),
+        (
+            "[M+2H]",
+            (400.0 + 2.0 * 1.007_825_032 - 2.0 * 0.000_548_58) / 2.0,
+        ),
+        (
+            "M+2Na",
+            (400.0 + 2.0 * 22.989_769_282 - 2.0 * 0.000_548_58) / 2.0,
+        ),
+        (
+            "M-2H",
+            f64::midpoint(400.0 - 2.0 * 1.007_825_032, 2.0 * 0.000_548_58),
+        ),
+    ] {
+        let input = format!(
+            "BEGIN IONS\nPEPMASS={expected_mz:.8}\nEXACTMASS=400.0\nADDUCT={adduct}\nEND IONS"
+        );
+        let stats = ingest_lines(input.lines(), |_| {});
+        assert_eq!(stats.spectra, 1, "adduct={adduct}");
+        assert!(
+            stats.abs_error_da_mean < 1e-6,
+            "adduct={adduct}, error={}",
+            stats.abs_error_da_mean
+        );
+    }
+
+    let fa_neg = ingest_lines(
+        "BEGIN IONS\nPEPMASS=444.9982029\nEXACTMASS=400.0\nADDUCT=[M+FA]\nIONMODE=Negative\nEND IONS"
+            .lines(),
+        |_| {},
+    );
+    assert_eq!(fa_neg.spectra, 1);
+    assert!(
+        fa_neg.abs_error_da_mean < 1e-5,
+        "formate error={}",
+        fa_neg.abs_error_da_mean
+    );
 }

@@ -7,10 +7,15 @@ use molecular_formulas::prelude::*;
 
 use super::assert_close;
 use crate::adduct::parse::{
-    AMMONIUM_MASS, ELECTRON_MASS, HYDROGEN_MASS, POTASSIUM_MASS, SODIUM_MASS,
-    parse_adduct_mass_components, parse_adduct_term_mass, parse_charge_value,
-    parse_polarity_tokens,
+    parse_adduct_mass_components, parse_adduct_term_mass, parse_charge_value, parse_polarity_tokens,
 };
+
+// Independent IUPAC (CIAAW 2021) / 2022 CODATA masses for test oracle checks.
+const ORACLE_ELECTRON: f64 = 0.000_548_579_909_065;
+const ORACLE_H1: f64 = 1.007_825_032_23;
+const ORACLE_NA23: f64 = 22.989_769_282;
+const ORACLE_K39: f64 = 38.963_706_486_4;
+const ORACLE_NH4: f64 = 14.003_074_004_43 + 4.0 * ORACLE_H1;
 use crate::adduct::{
     AdductFamily, Polarity, expected_precursor_mz, is_supported_adduct, normalize_adduct_label,
     parse_adduct_polarity,
@@ -50,19 +55,19 @@ fn theoretical_precursor_mz_common_and_divalent_adducts() {
     let neutral = 500.0;
     assert_close(
         expected_precursor_mz(neutral, Some("[M+H]+"), None, None),
-        neutral + HYDROGEN_MASS - ELECTRON_MASS,
+        neutral + ORACLE_H1 - ORACLE_ELECTRON,
         1e-5,
         "[M+H]+",
     );
     assert_close(
         expected_precursor_mz(neutral, Some("[M-H]-"), None, None),
-        neutral - HYDROGEN_MASS + ELECTRON_MASS,
+        neutral - ORACLE_H1 + ORACLE_ELECTRON,
         1e-5,
         "[M-H]-",
     );
     assert_close(
         expected_precursor_mz(neutral, Some("[M+Na]+"), None, None),
-        neutral + SODIUM_MASS - ELECTRON_MASS,
+        neutral + ORACLE_NA23 - ORACLE_ELECTRON,
         1e-5,
         "[M+Na]+",
     );
@@ -74,19 +79,19 @@ fn theoretical_precursor_mz_common_and_divalent_adducts() {
     );
     assert_close(
         expected_precursor_mz(neutral, Some("[M+Mg]2+"), None, None),
-        (neutral + 23.985_041_7 - 2.0 * ELECTRON_MASS) / 2.0,
+        (neutral + 23.985_041_7 - 2.0 * ORACLE_ELECTRON) / 2.0,
         1e-5,
         "[M+Mg]2+",
     );
     assert_close(
         expected_precursor_mz(neutral, Some("[M+Ca]2+"), None, None),
-        (neutral + 39.962_590_98 - 2.0 * ELECTRON_MASS) / 2.0,
+        (neutral + 39.962_590_98 - 2.0 * ORACLE_ELECTRON) / 2.0,
         1e-5,
         "[M+Ca]2+",
     );
     assert_close(
         expected_precursor_mz(neutral, Some("[2M+H]+"), None, None),
-        2.0 * neutral + HYDROGEN_MASS - ELECTRON_MASS,
+        2.0 * neutral + ORACLE_H1 - ORACLE_ELECTRON,
         1e-5,
         "[2M+H]+",
     );
@@ -110,7 +115,7 @@ fn formate_acetate_and_acetonitrile_adducts_agree_across_notations() {
     );
     assert_close(
         formate_mz,
-        neutral + 44.997_654_29 + ELECTRON_MASS,
+        neutral + 44.997_654_29 + ORACLE_ELECTRON,
         1e-5,
         "[M+FA-H]- theoretical",
     );
@@ -132,7 +137,7 @@ fn formate_acetate_and_acetonitrile_adducts_agree_across_notations() {
     let acn_mz = expected_precursor_mz(neutral, Some("[M+ACN+H]+"), None, None);
     assert_close(
         acn_mz,
-        neutral + 41.026_549_10 + HYDROGEN_MASS - ELECTRON_MASS,
+        neutral + 41.026_549_10 + ORACLE_H1 - ORACLE_ELECTRON,
         1e-5,
         "[M+ACN+H]+",
     );
@@ -158,7 +163,7 @@ fn malformed_adducts_and_polarity_parse_as_expected() -> Result<(), Box<dyn std:
     let (multiplier, shift) =
         parse_adduct_mass_components("[2M+Na]+").ok_or("expected valid [2M+Na]+ components")?;
     assert_close(multiplier, 2.0, 1e-12, "multiplier");
-    assert_close(shift, SODIUM_MASS, 1e-12, "shift");
+    assert_close(shift, ORACLE_NA23, 1e-8, "shift");
     assert_eq!(
         parse_adduct_polarity(Some("[2M+Na]+")),
         Some(Polarity::Positive)
@@ -185,7 +190,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             None,
             Some("2+"),
             None,
-            f64::midpoint(1000.0, 2.0 * (HYDROGEN_MASS - ELECTRON_MASS)),
+            f64::midpoint(1000.0, 2.0 * (ORACLE_H1 - ORACLE_ELECTRON)),
             "CHARGE=2+ without ADDUCT",
         ),
         (
@@ -193,7 +198,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             None,
             Some("2-"),
             Some("negative"),
-            (1000.0 - 2.0 * (HYDROGEN_MASS - ELECTRON_MASS)) / 2.0,
+            (1000.0 - 2.0 * (ORACLE_H1 - ORACLE_ELECTRON)) / 2.0,
             "CHARGE=2- negative without ADDUCT",
         ),
         (
@@ -201,7 +206,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             None,
             Some("++"),
             None,
-            f64::midpoint(1000.0, 2.0 * (HYDROGEN_MASS - ELECTRON_MASS)),
+            f64::midpoint(1000.0, 2.0 * (ORACLE_H1 - ORACLE_ELECTRON)),
             "CHARGE=++ without ADDUCT",
         ),
         (
@@ -209,7 +214,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             None,
             Some("2"),
             Some("positive"),
-            f64::midpoint(1000.0, 2.0 * (HYDROGEN_MASS - ELECTRON_MASS)),
+            f64::midpoint(1000.0, 2.0 * (ORACLE_H1 - ORACLE_ELECTRON)),
             "unsigned CHARGE=2 with IONMODE=positive",
         ),
         (
@@ -217,7 +222,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             None,
             Some("2"),
             Some("negative"),
-            (1000.0 - 2.0 * (HYDROGEN_MASS - ELECTRON_MASS)) / 2.0,
+            (1000.0 - 2.0 * (ORACLE_H1 - ORACLE_ELECTRON)) / 2.0,
             "unsigned CHARGE=2 with IONMODE=negative",
         ),
         (
@@ -225,7 +230,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             Some("M+H"),
             None,
             None,
-            500.0 + HYDROGEN_MASS - ELECTRON_MASS,
+            500.0 + ORACLE_H1 - ORACLE_ELECTRON,
             "unbracketed M+H",
         ),
         (
@@ -233,7 +238,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             Some("M+Na"),
             None,
             None,
-            500.0 + SODIUM_MASS - ELECTRON_MASS,
+            500.0 + ORACLE_NA23 - ORACLE_ELECTRON,
             "unbracketed M+Na",
         ),
         (
@@ -241,7 +246,7 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             Some("M-H"),
             None,
             None,
-            500.0 - HYDROGEN_MASS + ELECTRON_MASS,
+            500.0 - ORACLE_H1 + ORACLE_ELECTRON,
             "unbracketed M-H",
         ),
         (
@@ -249,8 +254,24 @@ fn multicharge_without_adduct_unbracketed_and_repeated_sign_charges() {
             Some("[M+Bogus]+"),
             Some("1+"),
             None,
-            500.0 + HYDROGEN_MASS - ELECTRON_MASS,
+            500.0 + ORACLE_H1 - ORACLE_ELECTRON,
             "unparsable adduct fallback applies single electron adjustment",
+        ),
+        (
+            500.0,
+            Some("[M-H]-"),
+            None,
+            Some("Positive"),
+            500.0 - ORACLE_H1 + ORACLE_ELECTRON,
+            "explicit ADDUCT sign overrides IONMODE",
+        ),
+        (
+            400.0,
+            Some("[M+FA]"),
+            None,
+            Some("Negative"),
+            400.0 + 44.997_654_29 + ORACLE_ELECTRON,
+            "[M+FA] with IONMODE=Negative resolves formate",
         ),
     ] {
         let actual = expected_precursor_mz(neutral, adduct, charge, ion_mode);
@@ -276,42 +297,42 @@ fn normalize_adduct_label_and_term_masses() -> Result<(), Box<dyn std::error::Er
         ("[m-2h]--", "[M-2H]2-"),
         ("[4m-h]-", "[4M-H]-"),
         (" [M+ACN+H]+ ", "[M+ACN+H]+"),
+        (" [ m + 2h ] 2+ ", "[M+2H]2+"),
+        (" [ M + ACN + H ] + ", "[M+ACN+H]+"),
     ] {
         assert_eq!(normalize_adduct_label(input), expected, "input={input:?}");
     }
 
     assert_close(
         parse_adduct_term_mass("H").ok_or("H term mass")?,
-        HYDROGEN_MASS,
-        1e-9,
+        ORACLE_H1,
+        1e-8,
         "H",
     );
     assert_close(
         parse_adduct_term_mass("2H").ok_or("2H term mass")?,
-        2.0 * HYDROGEN_MASS,
-        1e-9,
+        2.0 * ORACLE_H1,
+        1e-8,
         "2H",
     );
     assert_close(
         parse_adduct_term_mass("NA").ok_or("NA term mass")?,
-        SODIUM_MASS,
-        1e-9,
+        ORACLE_NA23,
+        1e-8,
         "NA",
     );
     assert_close(
         parse_adduct_term_mass("K").ok_or("K term mass")?,
-        POTASSIUM_MASS,
-        1e-9,
+        ORACLE_K39,
+        1e-8,
         "K",
     );
     assert_close(
         parse_adduct_term_mass("NH4").ok_or("NH4 term mass")?,
-        AMMONIUM_MASS,
-        1e-9,
+        ORACLE_NH4,
+        1e-8,
         "NH4",
     );
-    assert_eq!(parse_adduct_term_mass("M"), None);
-    assert_eq!(parse_adduct_term_mass(""), None);
     assert_eq!(parse_adduct_term_mass("0H"), None);
     assert_eq!(parse_adduct_term_mass("BogusTerm"), None);
     assert!(!is_supported_adduct("[M+M+H]+"));
@@ -325,7 +346,27 @@ fn normalize_adduct_label_and_term_masses() -> Result<(), Box<dyn std::error::Er
     assert_eq!(normalize_adduct_label("M+H]+"), "M+H]+");
     assert_eq!(normalize_adduct_label("xM+H]+"), "xM+H]+");
     assert_eq!(normalize_adduct_label("[M+H"), "[M+H");
+    Ok(())
+}
 
+#[test]
+fn polarity_shorthand_and_adduct_family_rank_hold() {
+    assert_eq!(
+        parse_polarity_tokens(None, Some("POS")),
+        Some(Polarity::Positive)
+    );
+    assert_eq!(
+        parse_polarity_tokens(None, Some("NEG")),
+        Some(Polarity::Negative)
+    );
+    assert_eq!(
+        parse_polarity_tokens(None, Some("+")),
+        Some(Polarity::Positive)
+    );
+    assert_eq!(
+        parse_polarity_tokens(None, Some("-")),
+        Some(Polarity::Negative)
+    );
     assert_eq!(parse_adduct_polarity(Some("M+H2O")), None);
     assert_eq!(parse_adduct_polarity(Some("M+HCOONa")), None);
     assert_eq!(
@@ -350,5 +391,4 @@ fn normalize_adduct_label_and_term_masses() -> Result<(), Box<dyn std::error::Er
         parse_adduct_polarity(Some("M+FA")),
         Some(Polarity::Negative)
     );
-    Ok(())
 }

@@ -245,7 +245,7 @@ pub struct HighErrorSmilesDetail {
     /// Optional formula string.
     pub formula: Option<String>,
     /// Worst absolute error (Da).
-    pub max_abs_error_da: Option<f64>,
+    pub max_abs_error_da: f64,
     /// Associated absolute error (ppm).
     pub max_abs_error_ppm: Option<f64>,
     /// Observed precursor `m/z` for the worst occurrence.
