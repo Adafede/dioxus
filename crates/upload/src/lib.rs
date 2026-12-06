@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-//! # upload — browser file I/O, extraction, and download adapters
+//! Browser file I/O, extraction, and download adapters.
 //!
 //! Browser-facing adapter over [`stream_io`] providing:
 //!
@@ -11,6 +11,9 @@
 //!   extraction over `&[FileData]`.
 //! - [`download_text`] / [`download_svg`] — browser download helpers returning
 //!   [`UploadError`].
+//!
+//! Streaming primitives (`BlobCursor`, `BlobLines`, `ChunkSource`,
+//! `SliceSource`, `StreamError`) live directly in [`stream_io`].
 
 #![cfg_attr(
     target_arch = "wasm32",
@@ -24,7 +27,7 @@
 /// Browser `Blob` chunk source (`wasm32`).
 #[cfg(target_arch = "wasm32")]
 mod bytes;
-/// Download helpers (browser-triggered and native stubs).
+/// Download helpers (browser-triggered and native checks).
 mod download;
 /// Unified error type for all upload, extraction, and download operations.
 mod error;

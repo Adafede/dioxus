@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `tests` tests, extracted from `download.rs`.
-//
-// They were inline, and together they were several times the size of the
-// code they cover. `super` is still the `download` module, so
-// `use super::*` below reaches exactly what it did before the move.
 use super::{sanitize_filename, sanitize_filename_with_fallback};
 
 #[test]
@@ -122,6 +117,27 @@ fn sanitize_trims_dots_whitespace_and_trimmed_reserved_stems() {
     assert_eq!(sanitize_filename("CON .txt"), "_CON .txt");
     assert_eq!(
         sanitize_filename_with_fallback("...", "download.svg"),
+        "download.svg"
+    );
+    assert_eq!(
+        sanitize_filename_with_fallback("bad\u{202E}gpj.exe", "download.svg"),
+        "badgpj.exe"
+    );
+    let truncated_dots = format!("CON{}.txt", " .".repeat(150));
+    let sanitized = sanitize_filename_with_fallback(&truncated_dots, "download.svg");
+    assert!(
+        !sanitized
+            .trim_end_matches(['.', ' '])
+            .eq_ignore_ascii_case("CON"),
+        "truncated reserved stem must remain safe: {sanitized:?}"
+    );
+    assert!(
+        !sanitized.ends_with(['.', ' ']),
+        "trailing dots/spaces trimmed after truncation: {sanitized:?}"
+    );
+    let emoji_over = format!("{}a", "😀".repeat(70));
+    assert_eq!(
+        super::truncate_utf8_filename(emoji_over, 2, "download.svg"),
         "download.svg"
     );
 }

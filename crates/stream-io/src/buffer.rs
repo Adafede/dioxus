@@ -61,6 +61,9 @@ impl<S: ChunkSource> ChunkBuffer<S> {
                 "unexpected EOF: source returned empty chunk",
             ));
         }
+        if read_len > end - start {
+            return Err(StreamError::io("source returned more bytes than requested"));
+        }
         if self.buf.is_empty() {
             self.buf = chunk;
         } else {
@@ -102,5 +105,38 @@ mod tests {
         );
         block_on(buf.report_and_yield(&mut throttler, 2, 4));
         assert_eq!(seen, vec![(2, 4)], "report_and_yield must invoke callback");
+    }
+
+    #[derive(Debug)]
+    struct OversizedChunkSource;
+
+    impl ChunkSource for OversizedChunkSource {
+        fn total_bytes(&self) -> u64 {
+            4
+        }
+
+        fn read_chunk(
+            &self,
+            _start: u64,
+            _end: u64,
+        ) -> impl std::future::Future<Output = Result<Vec<u8>, crate::StreamError>> {
+            std::future::ready(Ok(vec![b'x'; 8]))
+        }
+
+        async fn yield_now(&self) {}
+
+        fn clock() -> fn() -> f64 {
+            SliceSource::clock()
+        }
+    }
+
+    #[test]
+    fn pull_chunk_rejects_oversized_chunk() {
+        let mut buf = ChunkBuffer::new(OversizedChunkSource);
+        let outcome = block_on(buf.pull_chunk(4, 4));
+        assert!(
+            matches!(outcome, Err(crate::StreamError::Io(_))),
+            "oversized chunk from source must error, got {outcome:?}"
+        );
     }
 }

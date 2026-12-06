@@ -7,7 +7,6 @@ use crate::JsonCountError;
 #[test]
 fn top_level_scalars_and_containers_match_expected_counts() {
     for (input, expected) in [
-        ("", 0),
         ("{}", 0),
         ("[]", 0),
         ("42", 1),
@@ -32,6 +31,15 @@ fn top_level_scalars_and_containers_match_expected_counts() {
     ] {
         assert_eq!(count_str(input), Ok(expected), "count failed for {input}");
     }
+    assert_eq!(
+        columns("", 64),
+        Ok(Vec::new()),
+        "empty top-level document returns empty columns"
+    );
+    assert!(
+        matches!(count_str(""), Err(JsonCountError::UnexpectedEof(_))),
+        "empty value stream returns UnexpectedEof"
+    );
     assert!(
         matches!(
             count_str(r#"{"a":1"#),
@@ -239,11 +247,61 @@ fn malformed_json_and_limits_are_rejected() {
 }
 
 #[test]
+fn truncated_eof_and_rfc8259_number_edge_cases() {
+    for input in [r#"{"a":"#, r#"{"a""#, r#"{"a":1,"#, r#"[{"a":1},"#] {
+        assert!(
+            matches!(columns(input, 4), Err(JsonCountError::UnexpectedEof(_))),
+            "expected UnexpectedEof for {input}"
+        );
+    }
+
+    for num_input in [
+        r#"{"a":-01}"#,
+        r#"{"a":00}"#,
+        r#"{"a":0.e1}"#,
+        r#"{"a":1e++1}"#,
+    ] {
+        assert_eq!(
+            columns(num_input, 4),
+            Err(JsonCountError::InvalidBareScalar),
+            "invalid RFC 8259 number rejected: {num_input}"
+        );
+    }
+    for bad_ws in ["{\"a\"\x0B:1}", "{\"a\":\x0C1}"] {
+        assert!(
+            columns(bad_ws, 4).is_err(),
+            "non-JSON whitespace rejected: {bad_ws:?}"
+        );
+    }
+}
+
+#[test]
 fn deep_nesting_and_scalar_length_limits() {
     assert_eq!(
         columns(r#"{"a":{"b":{"c":[1,{"k":"v"},null,false]}}}"#, 2),
         Ok(vec![("a".to_string(), 3)]),
-        "deep nested objects/arrays count only non-null leaves (1, \"v\", and false)"
+        "deep nested objects/arrays count only non-empty leaves (1, \"v\", and false)"
+    );
+
+    let depth_ok = format!(
+        "{}1{}",
+        "[".repeat(crate::container::MAX_NESTING_DEPTH),
+        "]".repeat(crate::container::MAX_NESTING_DEPTH)
+    );
+    assert_eq!(
+        count_str(&depth_ok),
+        Ok(1),
+        "nesting at exact MAX_NESTING_DEPTH succeeds"
+    );
+    let depth_over = format!(
+        "{}1{}",
+        "[".repeat(crate::container::MAX_NESTING_DEPTH + 1),
+        "]".repeat(crate::container::MAX_NESTING_DEPTH + 1)
+    );
+    assert_eq!(
+        count_str(&depth_over),
+        Err(JsonCountError::MaxDepthExceeded),
+        "nesting over MAX_NESTING_DEPTH returns MaxDepthExceeded"
     );
 
     let max_scalar = "1".repeat(65_536);
@@ -275,14 +333,15 @@ fn valid_and_invalid_utf8_in_streams() {
         b"{\"k\":\"\xe0\x80\x80\"}".as_slice(),
         b"{\"k\":\"\xed\xa0\x80\"}".as_slice(),
         b"{\"k\":\"\xf4\x90\x80\x80\"}".as_slice(),
+        b"{\"\xff\":1}".as_slice(),
+        b"{\"\xc3 \":1}".as_slice(),
+        b"{\"a\":{\"b\":\"\xf4\x90\x80\x80\"}}".as_slice(),
     ] {
+        let mut cur = super::cursor(bad_utf8, 1);
         assert_eq!(
-            futures_executor::block_on(crate::scan_source_with_progress(
-                stream_io::SliceSource::new(bad_utf8),
-                |_, _| {}
-            )),
+            futures_executor::block_on(crate::scanner::scan_columns(&mut cur)),
             Err(JsonCountError::InvalidUtf8),
-            "invalid UTF-8 inside string value rejected: {bad_utf8:?}"
+            "invalid UTF-8 rejected at chunk_size=1: {bad_utf8:?}"
         );
     }
 }

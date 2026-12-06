@@ -52,8 +52,10 @@ pub(crate) async fn read_json_key_into<F: FnMut(u64, u64), S: ChunkSource>(
     raw: &mut Vec<u8>,
     out: &mut String,
 ) -> Result<(), JsonCountError> {
-    if cursor.next_byte().await? != Some(b'"') {
-        return Err(JsonCountError::ExpectedOpeningQuote);
+    match cursor.next_byte().await? {
+        Some(b'"') => {}
+        Some(_) => return Err(JsonCountError::ExpectedOpeningQuote),
+        None => return Err(JsonCountError::UnexpectedEof("expected opening quote")),
     }
 
     raw.clear();
@@ -68,21 +70,6 @@ pub(crate) async fn read_json_key_into<F: FnMut(u64, u64), S: ChunkSource>(
     })
     .await?
     .ok_or(JsonCountError::UnexpectedEof("while reading string"))
-}
-
-/// Reads a JSON string key from `cursor`.
-///
-/// # Errors
-///
-/// Returns [`JsonCountError`] on malformed string syntax, oversized keys, or I/O errors.
-#[cfg(test)]
-pub(crate) async fn read_json_key<F: FnMut(u64, u64), S: ChunkSource>(
-    cursor: &mut BlobCursor<F, S>,
-) -> Result<String, JsonCountError> {
-    let mut raw = Vec::new();
-    let mut out = String::new();
-    read_json_key_into(cursor, &mut raw, &mut out).await?;
-    Ok(out)
 }
 
 fn scan_skip_chunk(
@@ -116,8 +103,10 @@ fn scan_skip_chunk(
 pub(crate) async fn skip_string_nonempty<F: FnMut(u64, u64), S: ChunkSource>(
     cursor: &mut BlobCursor<F, S>,
 ) -> Result<bool, JsonCountError> {
-    if cursor.next_byte().await? != Some(b'"') {
-        return Err(JsonCountError::ExpectedOpeningQuote);
+    match cursor.next_byte().await? {
+        Some(b'"') => {}
+        Some(_) => return Err(JsonCountError::ExpectedOpeningQuote),
+        None => return Err(JsonCountError::UnexpectedEof("expected opening quote")),
     }
 
     let mut validator = StringValidator::default();

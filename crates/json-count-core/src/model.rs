@@ -3,12 +3,12 @@
 
 //! Column result model, sorting primitives, and progress formatting.
 
-/// Count of non-null values for one top-level JSON column/key.
+/// Count of non-empty values for one top-level JSON column/key.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ColumnResult {
     /// Column / top-level JSON key name.
     pub key: String,
-    /// Non-null leaf or row count.
+    /// Non-empty leaf or row count.
     pub count: u64,
 }
 
@@ -17,7 +17,7 @@ pub struct ColumnResult {
 pub enum SortColumn {
     /// Lexicographic sort by column name.
     Key,
-    /// Numeric sort by non-null count (with key tie-break).
+    /// Numeric sort by non-empty count (with key tie-break).
     Count,
 }
 

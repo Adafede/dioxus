@@ -70,7 +70,7 @@ pub struct ExtractedFile {
 #[cfg(target_arch = "wasm32")]
 pub type Blob = web_sys::Blob;
 
-/// Unit stub on non-WASM targets so cross-platform enums can carry an `upload::Blob` variant.
+/// Unit stand-in on non-WASM targets so cross-platform types can reference `upload::Blob`.
 #[cfg(not(target_arch = "wasm32"))]
 pub type Blob = ();
 
@@ -78,13 +78,6 @@ pub type Blob = ();
 ///
 /// # Errors
 /// Returns [`UploadError::FileExtraction`] if the file cannot be downcast to a `Blob`.
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    expect(
-        clippy::missing_const_for_fn,
-        reason = "wasm32 branch uses non-const File/JsCast calls"
-    )
-)]
 pub fn extract_blob_from_file_data(
     files: &[FileData],
 ) -> Result<Option<ExtractedFile>, UploadError> {
@@ -114,8 +107,9 @@ pub fn extract_blob_from_file_data(
 
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = files;
-        Ok(None)
+        Ok(files
+            .first()
+            .map(|file| ExtractedFile { name: file.name() }))
     }
 }
 

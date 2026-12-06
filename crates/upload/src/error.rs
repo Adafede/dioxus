@@ -15,7 +15,7 @@ pub enum UploadError {
     Stream(#[from] StreamError),
 
     /// The operation is only available inside a browser environment.
-    #[error("download is only available in the browser")]
+    #[error("this operation is only available in the browser")]
     BrowserOnly,
 
     /// Triggering a browser download failed.
@@ -55,7 +55,7 @@ mod tests {
     fn error_messages_are_clear() {
         assert_eq!(
             UploadError::BrowserOnly.to_string(),
-            "download is only available in the browser"
+            "this operation is only available in the browser"
         );
         assert_eq!(
             UploadError::DownloadFailed("no body".to_string()).to_string(),

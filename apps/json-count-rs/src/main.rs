@@ -43,7 +43,7 @@ fn main() {
 const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     app_id: "json-count-rs",
     title: "JSON Count-rs",
-    description: "Web app for counting non-null JSON fields from uploaded files",
+    description: "Web app for counting non-empty JSON fields from uploaded files",
     inputs: &["json_file"],
     outputs: &["field_stats"],
     edam: EdamAnnotations {
@@ -98,6 +98,8 @@ fn app() -> Element {
     let generation = upload::use_upload_gen();
     #[cfg(not(target_arch = "wasm32"))]
     let _ = generation;
+    #[cfg(target_arch = "wasm32")]
+    let scan_task = use_signal(|| None::<dioxus::core::Task>);
 
     let ctx = JsonCountCtx {
         file_name,
@@ -110,6 +112,8 @@ fn app() -> Element {
         drag_active,
         #[cfg(target_arch = "wasm32")]
         generation,
+        #[cfg(target_arch = "wasm32")]
+        scan_task,
     };
 
     let on_file_change = move |evt: Event<FormData>| {
@@ -121,7 +125,7 @@ fn app() -> Element {
 
     rsx! {
         DocumentHead {
-            title: "JSON Non-Null Field Counter".to_string(),
+            title: "JSON Non-Empty Field Counter".to_string(),
             webmcp: Some(WEBMCP_CONFIG),
             lang: "en".to_string(),
             theme_colors: Some((ColorScheme::LIGHT.bg, ColorScheme::DARK.bg)),
@@ -157,7 +161,7 @@ fn app() -> Element {
                         .font_weight("600")
                         .color(ColorScheme::LIGHT.text)
                         .build(),
-                    "JSON Non-Null Field Counter"
+                    "JSON Non-Empty Field Counter"
                 }
 
                 p {
@@ -171,7 +175,6 @@ fn app() -> Element {
                 }
 
                 p {
-                    id: "json-upload-help",
                     style: StyleBuilder::new()
                         .margin("0 0 1rem 0")
                         .color(ColorScheme::LIGHT.text3)
@@ -196,10 +199,11 @@ fn app() -> Element {
 
                 ResultsTable { results, sort_spec }
             }
-        }
-        SimpleAnalyticsBadge {
-            domain: "adafede.github.io".to_string(),
-            path: "/dioxus/json-count-rs/".to_string(),
+
+            SimpleAnalyticsBadge {
+                domain: "adafede.github.io".to_string(),
+                path: "/dioxus/json-count-rs/".to_string(),
+            }
         }
     }
 }
