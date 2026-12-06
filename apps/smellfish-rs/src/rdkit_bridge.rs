@@ -11,14 +11,18 @@ mod tests {
     use super::RDKIT_BRIDGE_JS;
 
     #[test]
-    fn compute_np_likeness_tests_fingerprint_bits_with_bitwise_and() {
+    fn bridge_delegates_np_scoring_to_rust_and_exposes_diagnostics() {
         assert!(
-            RDKIT_BRIDGE_JS.contains("(byte & (1 << b)) !== 0"),
-            "fingerprint bit extraction must use bitwise `&`, not logical `&&`"
+            RDKIT_BRIDGE_JS.contains("getNpModelBytes()"),
+            "RDKIT_BRIDGE_JS must expose getNpModelBytes for Rust NpModel"
         );
         assert!(
-            !RDKIT_BRIDGE_JS.contains("byte && (1 << b)"),
-            "logical `&&` treats all 8 bits of any non-zero byte as set"
+            RDKIT_BRIDGE_JS.contains("diagnostics()"),
+            "RDKIT_BRIDGE_JS must expose diagnostics for asset load checks"
+        );
+        assert!(
+            !RDKIT_BRIDGE_JS.contains("computeNpLikeness"),
+            "RDKIT_BRIDGE_JS must not compute duplicate JS binary NP scores"
         );
     }
 

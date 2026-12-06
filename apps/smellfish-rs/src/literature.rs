@@ -13,12 +13,12 @@ pub(crate) const LITERATURE: &[PaperEntry] = &[
     PaperEntry {
         title: "Natural product-likeness score revisited: an open-source, open-data implementation",
         doi: "10.1186/1471-2105-13-106",
-        note: "Jayaseelan, Moreno, Truszkowski, Ertl & Steinbeck (2012, BMC Bioinformatics 13, 106). Open-source, open-data re-implementation of the Ertl NP-likeness model. Provides the np_model.bin fragment-contribution lookup loaded by the inspect bridge.",
+        note: "Jayaseelan, Moreno, Truszkowski, Ertl & Steinbeck (2012, BMC Bioinformatics 13, 106). Open-source, open-data re-implementation of the Ertl NP-likeness model using CDK atom signatures.",
     },
     PaperEntry {
         title: "Natural Product-likeness Score and Its Application for Prioritization of Compound Libraries",
         doi: "10.1021/ci700286x",
-        note: "Ertl, Roggo & Schuffenhauer (2008, J. Chem. Inf. Model. 48, 68-74). Original NP-likeness score model — concept and training data (~50K NPs vs ~1M ZINC). Fragment contributions from Morgan fingerprints (radius 2), normalised by heavy-atom count, log-compressed beyond ±4.",
+        note: "Ertl, Roggo & Schuffenhauer (2008, J. Chem. Inf. Model. 48, 68-74). Original NP-likeness score model; the runtime np_model.bin lookup derives from Ertl's RDKit Contrib/NP_Score table (publicnp.model.gz, Morgan radius 2 over ~50K NPs vs ~1M ZINC, heavy-atom normalized, log-compressed beyond ±4).",
     },
     PaperEntry {
         title: "Cheminformatic Analysis of Natural Products and their Chemical Space",
@@ -39,5 +39,10 @@ pub(crate) const LITERATURE: &[PaperEntry] = &[
         title: "Substituents of life: The most common substituent patterns present in natural products",
         doi: "10.1016/j.bmc.2021.116562",
         note: "Ertl (2022, Bioorganic & Medicinal Chemistry 54, 116562). Most common substituent patterns in natural products. Provides the 2,003 NP substituents (ertl_npsubstituents.txt), matched via RDKit substructure search in the inspect bridge.",
+    },
+    PaperEntry {
+        title: "MORTAR: a rich client application for in silico molecule fragmentation",
+        doi: "10.1186/s13321-022-00674-9",
+        note: "Bänsch, Schaub, Zielesny & Steinbeck (2023, J. Cheminform. 15, 1). Defines the MORTAR fragmentation framework behind the LOTUS 1%-prevalence scaffold reference list.",
     },
 ];

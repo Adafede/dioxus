@@ -3,7 +3,7 @@
 
 use crate::model::{
     EndpointStatus, Enrichment, EnrichmentOutcome, MotifContext, RawRow, SourceSummary,
-    VerdictCategory, parse_rdkit_inspect_json,
+    VerdictCategory, parse_bridge_diagnostics_json, parse_rdkit_inspect_json,
 };
 use crate::pipeline::{RowInspection, finalize_pass2, prepare_pass1};
 use std::collections::{BTreeSet, HashMap};
@@ -205,4 +205,32 @@ fn prepare_pass1_filters_invalid_inchikeys_and_non_finite_scores() {
         outcome: Ok(parsed),
     }]);
     assert_eq!(batch.unique_inchikeys, Vec::<String>::new());
+}
+
+#[test]
+fn bridge_diagnostics_parses_and_reports_all_load_failures() {
+    let clean = parse_bridge_diagnostics_json(r#"{"skippedMotifs":0}"#)
+        .unwrap_or_else(|err| unreachable!("valid JSON: {err}"));
+    assert!(
+        clean.into_warnings().is_empty(),
+        "zero errors and skips must emit no warnings"
+    );
+
+    let broken = parse_bridge_diagnostics_json(
+        r#"{
+            "skippedMotifs": 2,
+            "skippedSubstituents": 3,
+            "skippedLotusScaffolds": 1,
+            "motifLibraryError": "HTTP 404",
+            "lotusLoadError": "network",
+            "modelLoadError": "corrupt"
+        }"#,
+    )
+    .unwrap_or_else(|err| unreachable!("valid JSON: {err}"));
+    let warnings = broken.into_warnings();
+    assert_eq!(warnings.len(), 6, "expected all 6 diagnostic warnings");
+    assert!(warnings.iter().any(|w| w.contains("HTTP 404")));
+    assert!(warnings.iter().any(|w| w.contains("2 Ertl motif")));
+    assert!(warnings.iter().any(|w| w.contains("3 Ertl substituent")));
+    assert!(warnings.iter().any(|w| w.contains("1 LOTUS scaffold")));
 }

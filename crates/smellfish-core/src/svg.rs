@@ -1,53 +1,77 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-//! SVG validation for molecule depictions injected into the DOM.
+//! SVG allowlist validation for molecule depictions injected into the DOM.
 
 use std::borrow::Cow;
 
-const FORBIDDEN_MARKERS: [&str; 11] = [
-    "<script",
-    "<foreignobject",
-    "<iframe",
-    "<object",
-    "<embed",
-    "<animate",
-    "<set",
-    "<handler",
+const ALLOWED_ELEMENTS: [&str; 14] = [
+    "svg", "g", "path", "rect", "circle", "ellipse", "line", "polygon", "polyline", "text",
+    "tspan", "defs", "clippath", "title",
+];
+
+const BLOCKED_ATTRS: [&str; 5] = ["href", "xlink:href", "src", "action", "formaction"];
+
+const BLOCKED_VALUE_SCHEMES: [&str; 4] = [
     "javascript:",
     "vbscript:",
     "data:text/html",
+    "data:image/svg+xml",
 ];
 
-/// Returns `true` when `svg` is a plain `<svg>` document free of active scripts or inline handlers.
+/// Returns `true` when `svg` is a plain `<svg>` document free of active scripts,
+/// external references, inline styles, or inline event handlers.
 #[must_use]
 pub(crate) fn is_safe_svg(svg: &str) -> bool {
-    let lower = svg.to_ascii_lowercase();
-    let trimmed = lower.trim();
-    let body = trimmed
-        .strip_prefix("<?xml")
-        .and_then(|rest| rest.split_once("?>").map(|(_, after)| after.trim_start()))
-        .unwrap_or(trimmed);
-    let Some(after_svg) = body.strip_prefix("<svg") else {
+    let trimmed = svg.trim();
+    let Some(body) = strip_optional_xml_decl(trimmed) else {
         return false;
     };
-    if !after_svg.starts_with(|c: char| c.is_ascii_whitespace() || c == '>')
-        || !trimmed.ends_with("</svg>")
+    if !body
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("<svg"))
     {
         return false;
     }
-    let normalized: Cow<'_, str> = if trimmed.chars().any(char::is_control) {
-        Cow::Owned(trimmed.chars().filter(|c| !c.is_control()).collect())
-    } else {
-        Cow::Borrowed(trimmed)
-    };
-    if FORBIDDEN_MARKERS
-        .iter()
-        .any(|needle| normalized.contains(needle))
-    {
-        return false;
+
+    let bytes = body.as_bytes();
+    let mut pos = 0usize;
+    let mut stack: Vec<String> = Vec::new();
+    let mut root_closed = false;
+
+    while pos < bytes.len() {
+        let Some(rel_lt) = body.get(pos..).and_then(|s| s.find('<')) else {
+            // Trailing text after root `</svg>` must be whitespace only.
+            return root_closed && body.get(pos..).is_some_and(|s| s.trim().is_empty());
+        };
+        if root_closed {
+            // Any tag after root `</svg>` is rejected.
+            return false;
+        }
+        if stack.is_empty()
+            && !body
+                .get(pos..pos + rel_lt)
+                .is_some_and(|s| s.trim().is_empty())
+        {
+            return false;
+        }
+        let tag_start = pos + rel_lt + 1;
+        let Some(tag_end) = find_tag_end(bytes, tag_start) else {
+            return false;
+        };
+        let Some(tag_inner) = body.get(tag_start..tag_end) else {
+            return false;
+        };
+        if !validate_tag(tag_inner, &mut stack) {
+            return false;
+        }
+        pos = tag_end + 1;
+        if stack.is_empty() {
+            root_closed = true;
+        }
     }
-    !has_inline_event_handler(body)
+
+    root_closed && stack.is_empty()
 }
 
 /// Filters an optional raw SVG string, dropping unsafe or malformed markup.
@@ -56,27 +80,199 @@ pub(crate) fn sanitize_svg(svg: Option<String>) -> Option<String> {
     svg.filter(|markup| is_safe_svg(markup))
 }
 
-fn has_inline_event_handler(svg_lower: &str) -> bool {
-    for segment in svg_lower.split('<').skip(1) {
-        let Some((tag, _)) = segment.split_once('>') else {
-            return true;
-        };
-        for (eq_idx, _) in tag.match_indices('=') {
-            let Some(before_eq) = tag.get(..eq_idx) else {
-                continue;
-            };
-            let attr = before_eq
-                .trim_end()
-                .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-                .next()
-                .unwrap_or("");
-            if let Some(rest) = attr.strip_prefix("on")
-                && !rest.is_empty()
-                && rest.bytes().all(|b| b.is_ascii_alphabetic())
-            {
-                return true;
+fn strip_optional_xml_decl(trimmed: &str) -> Option<&str> {
+    if trimmed
+        .get(..5)
+        .is_some_and(|p| p.eq_ignore_ascii_case("<?xml"))
+    {
+        let (_, after) = trimmed.split_once("?>")?;
+        Some(after.trim_start())
+    } else {
+        Some(trimmed)
+    }
+}
+
+fn find_tag_end(bytes: &[u8], mut idx: usize) -> Option<usize> {
+    let mut quote: Option<u8> = None;
+    while let Some(&b) = bytes.get(idx) {
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+        } else {
+            match b {
+                b'\'' | b'"' => quote = Some(b),
+                b'<' => return None,
+                b'>' => return Some(idx),
+                _ => {}
             }
         }
+        idx += 1;
     }
-    false
+    None
+}
+
+fn validate_tag(tag_inner: &str, stack: &mut Vec<String>) -> bool {
+    let inner = tag_inner.trim();
+    if inner.is_empty() || inner.starts_with('!') || inner.starts_with('?') {
+        return false;
+    }
+
+    if let Some(close_name) = inner.strip_prefix('/') {
+        let name = close_name.trim().to_ascii_lowercase();
+        if !ALLOWED_ELEMENTS.contains(&name.as_str()) {
+            return false;
+        }
+        return stack.pop().is_some_and(|open| open == name);
+    }
+
+    let (attr_region, self_closing) = inner
+        .strip_suffix('/')
+        .map_or((inner, false), |prefix| (prefix.trim_end(), true));
+
+    let name_end = attr_region
+        .find(|c: char| c.is_ascii_whitespace())
+        .unwrap_or(attr_region.len());
+    let Some(raw_name) = attr_region.get(..name_end) else {
+        return false;
+    };
+    let elem = raw_name.to_ascii_lowercase();
+    if stack.is_empty() && elem != "svg" {
+        return false;
+    }
+    if !ALLOWED_ELEMENTS.contains(&elem.as_str()) {
+        return false;
+    }
+
+    let attrs_str = attr_region.get(name_end..).unwrap_or("");
+    if !validate_attributes(attrs_str) {
+        return false;
+    }
+
+    if !self_closing {
+        stack.push(elem);
+    }
+    true
+}
+
+fn validate_attributes(attrs_str: &str) -> bool {
+    let bytes = attrs_str.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+
+        let name_start = i;
+        while bytes
+            .get(i)
+            .is_some_and(|&b| !b.is_ascii_whitespace() && b != b'=')
+        {
+            i += 1;
+        }
+        let Some(raw_attr) = attrs_str.get(name_start..i) else {
+            return false;
+        };
+        if !is_safe_attr_name(raw_attr) {
+            return false;
+        }
+
+        while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        if bytes.get(i) != Some(&b'=') {
+            continue;
+        }
+        i += 1;
+        while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+
+        let Some(&quote_or_val) = bytes.get(i) else {
+            return false;
+        };
+        let val = if quote_or_val == b'\'' || quote_or_val == b'"' {
+            i += 1;
+            let val_start = i;
+            while bytes.get(i).is_some_and(|&b| b != quote_or_val) {
+                i += 1;
+            }
+            if bytes.get(i) != Some(&quote_or_val) {
+                return false;
+            }
+            let slice = attrs_str.get(val_start..i).unwrap_or("");
+            i += 1;
+            slice
+        } else {
+            let val_start = i;
+            while bytes.get(i).is_some_and(|&b| !b.is_ascii_whitespace()) {
+                i += 1;
+            }
+            attrs_str.get(val_start..i).unwrap_or("")
+        };
+
+        if !is_safe_attr_value(val) {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_safe_attr_name(raw_attr: &str) -> bool {
+    let cleaned: String = raw_attr
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    if cleaned.is_empty() || BLOCKED_ATTRS.contains(&cleaned.as_str()) {
+        return false;
+    }
+    if let Some(rest) = cleaned.strip_prefix("on")
+        && !rest.is_empty()
+        && rest.bytes().all(|b| b.is_ascii_alphabetic())
+    {
+        return false;
+    }
+    true
+}
+
+fn is_safe_attr_value(raw_val: &str) -> bool {
+    let decoded = decode_numeric_entities(raw_val);
+    let compact: String = decoded
+        .chars()
+        .filter(|c| !c.is_control() && !c.is_ascii_whitespace())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    !BLOCKED_VALUE_SCHEMES
+        .iter()
+        .any(|scheme| compact.contains(scheme))
+}
+
+fn decode_numeric_entities(input: &str) -> Cow<'_, str> {
+    if !input.contains("&#") {
+        return Cow::Borrowed(input);
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some((before, after)) = rest.split_once("&#") {
+        out.push_str(before);
+        if let Some((digits, tail)) = after.split_once(';') {
+            let parsed = digits.strip_prefix(['x', 'X']).map_or_else(
+                || digits.parse::<u32>().ok(),
+                |hex| u32::from_str_radix(hex, 16).ok(),
+            );
+            if let Some(ch) = parsed.and_then(char::from_u32) {
+                out.push(ch);
+                rest = tail;
+                continue;
+            }
+        }
+        out.push_str("&#");
+        rest = after;
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
 }

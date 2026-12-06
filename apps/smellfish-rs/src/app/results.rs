@@ -53,15 +53,17 @@ pub(super) fn MotifPanel(motifs: Signal<Vec<MotifSummary>>) -> Element {
             h2 { "Motifs" }
             div { class: "motif-groups",
                 for (heading, title, matches_group) in MOTIF_GROUPS {
-                    div { key: "{heading}", class: "motif-group",
-                        h3 { class: "small", "{heading}" }
-                        div { class: "chip-list",
-                            for motif in motifs_ref.iter().filter(|m| matches_group(m.source_class)).take(12) {
-                                span {
-                                    key: "{motif.label}",
-                                    class: "{chip_class_for(motif.source_class)}",
-                                    title: "{title}",
-                                    "{display_label(motif.source_class, &motif.label, &motif.kingdom, &motif.kingdoms)} ({motif.count})"
+                    if motifs_ref.iter().any(|m| matches_group(m.source_class)) {
+                        div { key: "{heading}", class: "motif-group",
+                            h3 { class: "small", "{heading}" }
+                            div { class: "chip-list",
+                                for motif in motifs_ref.iter().filter(|m| matches_group(m.source_class)).take(12) {
+                                    span {
+                                        key: "{motif.label}",
+                                        class: "{chip_class_for(motif.source_class)}",
+                                        title: "{title}",
+                                        "{display_label(motif.source_class, &motif.label, &motif.kingdom, &motif.kingdoms)} ({motif.count})"
+                                    }
                                 }
                             }
                         }
@@ -74,7 +76,7 @@ pub(super) fn MotifPanel(motifs: Signal<Vec<MotifSummary>>) -> Element {
 
 /// Header + card grid rendered once `rows` is non-empty.
 #[component]
-pub(super) fn ResultsView(rows: Signal<Vec<MoleculeRow>>) -> Element {
+pub(super) fn ResultsView(rows: Signal<Vec<MoleculeRow>>, mut status: Signal<String>) -> Element {
     let rows_ref = rows.read();
     rsx! {
         section { class: "panel",
@@ -86,7 +88,9 @@ pub(super) fn ResultsView(rows: Signal<Vec<MoleculeRow>>) -> Element {
                     onclick: move |evt| {
                         evt.prevent_default();
                         let csv = format_csv_rows(&rows.read());
-                        drop(upload::download_text(&csv, "smellfish-results.csv"));
+                        if let Err(err) = upload::download_text(&csv, "smellfish-results.csv") {
+                            status.set(format!("Error exporting CSV: {err}"));
+                        }
                     },
                     "Download CSV"
                 }

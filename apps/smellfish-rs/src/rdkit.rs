@@ -9,7 +9,9 @@
 use std::cell::RefCell;
 
 use js_sys::{JSON, Promise, Reflect, Uint8Array};
-use smellfish_core::model::{NpScore, RdkitInspectResponse, parse_rdkit_inspect_json};
+use smellfish_core::model::{
+    NpScore, RdkitInspectResponse, parse_bridge_diagnostics_json, parse_rdkit_inspect_json,
+};
 use smellfish_core::np_score::NpModel;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -19,31 +21,57 @@ thread_local! {
 }
 
 /// Ensures the pure-Rust Ertl [`NpModel`] is parsed from the preloaded `np_model.bin` buffer.
-pub(crate) async fn ensure_np_model() {
+///
+/// # Errors
+///
+/// Returns a diagnostic message if the bridge bytes cannot be fetched or fail validation.
+pub(crate) async fn ensure_np_model() -> Result<(), String> {
     if NP_MODEL.with(|cell| cell.borrow().is_some()) {
-        return;
+        return Ok(());
     }
-    let Ok(val) = bridge_call_arg("getNpModelBytes", None).await else {
-        return;
-    };
+    let val = bridge_call_arg("getNpModelBytes", None).await?;
     if val.is_null() || val.is_undefined() {
-        return;
+        return Err("np_model.bin bytes unavailable from JS bridge".to_string());
     }
-    if let Ok(arr) = val.dyn_into::<Uint8Array>()
-        && let Ok(model) = NpModel::from_bytes(&arr.to_vec())
-    {
-        NP_MODEL.with(|cell| {
-            *cell.borrow_mut() = Some(model);
-        });
+    let arr = val
+        .dyn_into::<Uint8Array>()
+        .map_err(|_| "getNpModelBytes did not return a Uint8Array".to_string())?;
+    let model = NpModel::from_bytes(&arr.to_vec()).map_err(|err| err.to_string())?;
+    NP_MODEL.with(|cell| {
+        *cell.borrow_mut() = Some(model);
+    });
+    Ok(())
+}
+
+/// Collects asset-loading warnings reported by the `RDKit.js` and motif-library bridge.
+pub(crate) async fn bridge_warnings() -> Vec<String> {
+    let value = match bridge_call_arg("diagnostics", None).await {
+        Ok(val) => val,
+        Err(err) => {
+            return vec![format!("RDKit bridge diagnostics unavailable: {err}")];
+        }
+    };
+    let Some(text) = JSON::stringify(&value).ok().and_then(|val| val.as_string()) else {
+        return vec!["RDKit bridge diagnostics could not be serialized".to_string()];
+    };
+    match parse_bridge_diagnostics_json(&text) {
+        Ok(diag) => diag.into_warnings(),
+        Err(err) => vec![format!("RDKit bridge diagnostics invalid JSON: {err}")],
     }
 }
 
 /// Scores a SMILES string using the pure-Rust unfolded count-weighted Morgan model.
-pub(crate) fn score_smiles_rust(smiles: &str) -> Option<NpScore> {
+///
+/// # Errors
+///
+/// Returns a human-readable error when the NP model is unloaded or Rust scoring fails.
+pub(crate) fn score_smiles_rust(smiles: &str) -> Result<NpScore, String> {
     NP_MODEL.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .and_then(|model| model.score_smiles(smiles).ok())
+        let borrow = cell.borrow();
+        let Some(model) = borrow.as_ref() else {
+            return Err("Ertl NP model is not loaded".to_string());
+        };
+        model.score_smiles(smiles).map_err(|err| err.to_string())
     })
 }
 

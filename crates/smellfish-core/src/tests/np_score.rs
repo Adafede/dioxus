@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
 use crate::error::SmellfishError;
-use crate::np_score::{N_MODEL_BITS, NpModel};
+use crate::np_score::{N_MODEL_BITS, NpModel, NpScoringMode};
 use std::path::Path;
 
 fn load_checked_in_model() -> NpModel {
@@ -108,6 +108,23 @@ fn count_weighting_and_log_compression_match_ertl_2008() {
         model.score_counts([(1, 1)], 0),
         None,
         "zero heavy atoms yields None"
+    );
+
+    // Explicit DistinctBits mode collapses multiplicity >= 1 to 1.
+    let Some(distinct) =
+        model.score_counts_with_mode([(1, 3), (99, 1)], 2, NpScoringMode::DistinctBits)
+    else {
+        unreachable!("distinct bits score");
+    };
+    assert!(
+        (distinct.score - 1.5).abs() < 1e-6,
+        "distinct-bit score 3.0 / 2 = 1.5, got {}",
+        distinct.score
+    );
+    assert!(
+        (distinct.confidence - 0.5).abs() < 1e-6,
+        "1 of 2 unique bits matched = 0.5, got {}",
+        distinct.confidence
     );
 }
 
