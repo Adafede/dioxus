@@ -40,6 +40,13 @@ fn empty_batches_produce_syntactically_valid_empty_queries() {
             "{wdqs}"
         );
         assert!(!wdqs.contains("VALUES ?inchikey {"), "{wdqs}");
+
+        let qlever = build_lotus_query(&batch, LotusDialect::Qlever);
+        assert!(
+            qlever.contains("WHERE {}") && qlever.contains("# empty"),
+            "{qlever}"
+        );
+        assert!(!qlever.contains("VALUES ?inchikey {"), "{qlever}");
     }
 }
 
@@ -50,30 +57,77 @@ fn formats_values_clause_escapes_quotes_and_selects_expected_columns() {
         wdqs.contains(r#"VALUES ?inchikey { "K1" "K2" "a\"b" }"#),
         "{wdqs}"
     );
-    assert_eq!(wdqs.matches("VALUES ?inchikey").count(), 1);
-    assert!(wdqs.contains("wdt:P3364") && wdqs.contains("wdt:P6185") && wdqs.contains("wdt:P279"));
-
-    let qlever = build_lotus_query(&keys(&["K1"]), LotusDialect::Qlever);
+    assert_eq!(
+        wdqs.matches("VALUES ?inchikey").count(),
+        1,
+        "WDQS query must have one VALUES clause: {wdqs}"
+    );
     assert!(
-        qlever.contains("UNION") && qlever.contains("?prefix_inchikey"),
-        "{qlever}"
+        wdqs.contains("wdt:P3364") && wdqs.contains("wdt:P6185") && wdqs.contains("wdt:P279"),
+        "WDQS query must include structure relation paths: {wdqs}"
+    );
+    assert!(
+        !wdqs.contains("?prefix_inchikey") && !wdqs.contains("UNION"),
+        "WDQS query must omit QLever prefix UNION branches: {wdqs}"
+    );
+
+    let qlever = build_lotus_query(
+        &keys(&[
+            "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
+            "RYYVLZVUVIJVGH-XXXXXXXXXX-N",
+            "BSYNRYMUTXBXSQ-UHFFFAOYSA-N",
+        ]),
+        LotusDialect::Qlever,
+    );
+    assert_eq!(
+        qlever.matches("UNION").count(),
+        2,
+        "QLever query must deduplicate stereoisomers sharing a 14-char prefix into 2 UNION branches:\n{qlever}"
+    );
+    assert!(
+        !qlever.contains("STRSTARTS(?prefix_inchikey, ?connectivity)"),
+        "QLever prefix lookup must use constant literal prefixes, never ?connectivity:\n{qlever}"
     );
     let union_pos = qlever.find("UNION").unwrap_or(0);
-    let p235_pos = qlever.find("?item wdt:P235 ?inchikey").unwrap_or(0);
+    let values_pos = qlever.find("VALUES ?inchikey").unwrap_or(usize::MAX);
+    let p235_pos = qlever
+        .find("?item wdt:P235 ?inchikey")
+        .unwrap_or(usize::MAX);
     let first_branch_open = qlever
-        .find("BIND(SUBSTR(?inchikey, 1, 14) AS ?connectivity)")
-        .and_then(|start| qlever[start..].find('{').map(|rel| start + rel))
+        .find("SELECT DISTINCT ?inchikey ?related_item ?matched_inchikey WHERE {")
+        .and_then(|start| qlever[start..].find("{\n").map(|rel| start + rel))
         .unwrap_or(usize::MAX);
     assert!(
-        first_branch_open < p235_pos && p235_pos < union_pos,
-        "exact P235 triple must stay inside first UNION branch:\n{qlever}"
+        first_branch_open < values_pos && values_pos < p235_pos && p235_pos < union_pos,
+        "VALUES and exact P235 triple must stay inside first UNION branch:\n{qlever}"
     );
-    assert!(!wdqs.contains("?prefix_inchikey"), "{wdqs}");
+    for expected in [
+        r#"FILTER(STRSTARTS(?prefix_inchikey, "RYYVLZVUVIJVGH"))"#,
+        r#"BIND("RYYVLZVUVIJVGH-UHFFFAOYSA-N" AS ?inchikey)"#,
+        r#"FILTER(STRSTARTS(?prefix_inchikey, "BSYNRYMUTXBXSQ"))"#,
+        r#"BIND("BSYNRYMUTXBXSQ-UHFFFAOYSA-N" AS ?inchikey)"#,
+    ] {
+        let pos = qlever.find(expected).unwrap_or(0);
+        assert!(
+            pos > union_pos,
+            "missing literal prefix clause {expected} after UNION:\n{qlever}"
+        );
+    }
+
+    let escaped = build_lotus_query(
+        &keys(&[r#"ABCD"EFGH\IJKL-MNOPQRSTUV-N"#]),
+        LotusDialect::Qlever,
+    );
+    assert!(
+        escaped.contains(r#"FILTER(STRSTARTS(?prefix_inchikey, "ABCD\"EFGH\\IJKL"))"#)
+            && escaped.contains(r#"BIND("ABCD\"EFGH\\IJKL-MNOPQRSTUV-N" AS ?inchikey)"#),
+        "QLever prefix and BIND literals must escape quotes and backslashes:\n{escaped}"
+    );
 
     for (name, query) in [("wdqs", wdqs), ("qlever", qlever)] {
         assert!(
             query.contains("OPTIONAL") && query.contains("wdt:P703"),
-            "{name}"
+            "{name} missing OPTIONAL wdt:P703"
         );
         for col in [
             "?inchikey",
