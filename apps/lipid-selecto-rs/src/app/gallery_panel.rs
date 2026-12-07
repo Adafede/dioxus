@@ -5,7 +5,7 @@
 
 use dioxus::prelude::*;
 use lipid_core::{Analysis, GalleryItem, build_filtered_gallery};
-use ui::{ColorScheme, StyleBuilder};
+use ui::{ColorScheme, SVG_CONTAIN_CLASS, StyleBuilder};
 
 use super::types::{MAX_GALLERY_ITEMS, SummaryFilters, section_subheading};
 
@@ -53,15 +53,16 @@ fn gallery_card(item: &GalleryItem) -> Element {
         .border_radius("14px")
         .property_fmt("border", format_args!("1px solid {bg_color}40"))
         .box_shadow("0 6px 16px rgba(15, 23, 42, 0.05)")
+        .property("min-width", "0")
         .property("overflow", "hidden")
         .build();
     let svg_box_style = StyleBuilder::new()
         .flex("0 0 auto")
         .width("160px")
         .height("120px")
-        .display("grid")
-        .property("place-items", "center")
-        .property_fmt("background", format_args!("{bg_color}10"))
+        .padding("4px")
+        .property("box-sizing", "border-box")
+        .background_color(ColorScheme::LIGHT.surface)
         .property_fmt("border", format_args!("1px solid {bg_color}30"))
         .border_radius("10px")
         .property("overflow", "hidden")
@@ -71,8 +72,9 @@ fn gallery_card(item: &GalleryItem) -> Element {
         div { key: "{item.block_index}", style: card_style,
             div { style: StyleBuilder::new().display("flex").gap("0.55rem").align_items("flex-start").build(),
                 div { style: svg_box_style,
-                    div { style: StyleBuilder::new().width("100%").height("100%").display("flex").align_items("center").justify_content("center").build(),
-                        div { dangerous_inner_html: item.svg.as_str() }
+                    div {
+                        class: SVG_CONTAIN_CLASS,
+                        dangerous_inner_html: item.svg.as_str(),
                     }
                 }
                 div { style: StyleBuilder::new().flex("1 1 auto").property("min-width", "0").build(),
@@ -131,12 +133,45 @@ pub(super) fn GalleryPanel(analysis: Signal<Option<Analysis>>, filters: SummaryF
                     "Select one or more chemical families or adjust filters to see matching structures."
                 }
             } else {
-                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fill, minmax(320px, 1fr))").gap("0.75rem").build(),
+                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fill, minmax(min(320px, 100%), 1fr))").gap("0.75rem").build(),
                     for item in filtered_items.iter() {
                         { gallery_card(item) }
                     }
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lipid_core::ClassMatchSet;
+
+    #[test]
+    fn gallery_card_wraps_svg_in_contain_class_and_bounds_card() {
+        let item = GalleryItem {
+            block_index: 1,
+            title: Some("Palmitic acid".to_string()),
+            smiles: Some("CCCCCCCCCCCCCCCC(=O)O".to_string()),
+            exact_mass: 256.24,
+            precursor_mz: Some(255.23),
+            adduct: Some("[M-H]-".to_string()),
+            svg: r#"<svg xmlns="http://www.w3.org/2000/svg" width="800" height="200" viewBox="0 0 800 200"></svg>"#.to_string(),
+            class_matches: ClassMatchSet::empty(),
+            primary_class_color: "#336699",
+            primary_class_name: Some("Fatty Acids".to_string()),
+            classification: None,
+        };
+        let mut dom = VirtualDom::new_with_props(|item: GalleryItem| gallery_card(&item), item);
+        let edits = format!("{:?}", dom.rebuild_to_vec());
+        assert!(
+            edits.contains("min-width: 0") && edits.contains("overflow: hidden"),
+            "gallery_card must constrain card and SVG box width/overflow: {edits}"
+        );
+        assert!(
+            edits.contains(SVG_CONTAIN_CLASS),
+            "gallery_card must wrap depiction with SVG_CONTAIN_CLASS: {edits}"
+        );
     }
 }
