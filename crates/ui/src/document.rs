@@ -14,6 +14,14 @@ use crate::webmcp::{WebMcpConfig, bioschemas_json_ld, capabilities_script, json_
 use dioxus::document::{Document, document};
 use dioxus::prelude::*;
 
+/// CSS class for fixed-size containers that uniformly scale an inline `<svg>` to fit within both width and height.
+pub const SVG_CONTAIN_CLASS: &str = "ui-svg-contain";
+
+/// CSS class for fluid-height cards that cap an inline `<svg>` to the container width and a bounded height.
+pub const SVG_FLUID_CLASS: &str = "ui-svg-fluid";
+
+const SVG_FIT_CSS: &str = ".ui-svg-contain { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }\n.ui-svg-contain > svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; }\n.ui-svg-fluid { width: 100%; min-width: 0; overflow: hidden; }\n.ui-svg-fluid > svg { display: block; margin-inline: auto; max-width: 100%; max-height: 260px; height: auto; }";
+
 fn sync_document_lang(doc: &dyn Document, lang: &str) {
     if !lang.is_empty() {
         let escaped = json_string(lang);
@@ -199,7 +207,9 @@ fn inject_theme_meta(doc: &dyn Document, theme_colors: Option<(&'static str, &'s
     doc.create_head_element(
         "style",
         &[],
-        Some(format!("{SKIP_LINK_FOCUS_CSS}\n{ANALYTICS_PIXEL_CSS}")),
+        Some(format!(
+            "{SKIP_LINK_FOCUS_CSS}\n{ANALYTICS_PIXEL_CSS}\n{SVG_FIT_CSS}"
+        )),
     );
 }
 
@@ -384,6 +394,18 @@ mod tests {
                     .as_deref()
                     .is_some_and(|s| s.contains("unit_app"))
         }));
+        assert!(
+            elements.iter().any(|el| {
+                el.tag == "style"
+                    && el.contents.as_deref().is_some_and(|css| {
+                        css.contains(&format!(".{SVG_CONTAIN_CLASS}"))
+                            && css.contains(&format!(".{SVG_FLUID_CLASS}"))
+                            && css.contains("max-width: 100%")
+                            && css.contains("max-height: 260px")
+                    })
+            }),
+            "injected <style> must include SVG fitting rules"
+        );
     }
 
     #[test]

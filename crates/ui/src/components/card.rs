@@ -78,7 +78,9 @@ pub fn Card(props: CardProps) -> Element {
         .line_height(Typography::LINE_HEIGHT)
         .build();
 
-    let content_style = StyleBuilder::body_text_style(colors.text2).build();
+    let content_style = StyleBuilder::body_text_style(colors.text2)
+        .property("min-width", "0")
+        .build();
     let safe_href = props.href.filter(|h| is_safe_href(h));
     let heading = render_card_heading(props.heading_level, title_style, &props.title, safe_href);
 

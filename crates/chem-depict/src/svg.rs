@@ -16,13 +16,13 @@ pub(crate) const MAX_DEPICT_ATOMS: usize = 512;
 /// Standard fallback SVG rendered when depiction fails (`220x60`).
 #[must_use]
 pub(crate) fn empty_svg() -> String {
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60"><text x="50%" y="34" text-anchor="middle" fill="#94a3b8" font-size="13" font-family="ui-system,system-ui,sans-serif">could not render</text></svg>"##.to_string()
+    r##"<svg xmlns="http://www.w3.org/2000/svg" width="220" height="60" viewBox="0 0 220 60"><text x="50%" y="34" text-anchor="middle" fill="#94a3b8" font-size="13" font-family="ui-system,system-ui,sans-serif">could not render</text></svg>"##.to_string()
 }
 
 /// Compact fallback SVG rendered for small gallery cards (`80x24`).
 #[must_use]
 pub fn empty_compact_svg() -> String {
-    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 24"><text x="40" y="15" fill="#94a3b8" text-anchor="middle" font-family="system-ui" font-size="10">no structure</text></svg>"##.to_string()
+    r##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="24" viewBox="0 0 80 24"><text x="40" y="15" fill="#94a3b8" text-anchor="middle" font-family="system-ui" font-size="10">no structure</text></svg>"##.to_string()
 }
 
 pub(crate) fn validate_svg_or(

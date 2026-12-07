@@ -8,7 +8,10 @@ use std::sync::Arc;
 use chem_depict::{render_smiles_svg, render_smiles_svg_highlighted};
 use cxsmiles_core::{ConstructKind, CxResult};
 use dioxus::prelude::*;
-use ui::{Card, ColorScheme, NoticeBar, NoticeTone, Radius, StyleBuilder, Typography};
+use ui::{
+    Card, ColorScheme, NoticeBar, NoticeTone, Radius, SVG_CONTAIN_CLASS, SVG_FLUID_CLASS,
+    StyleBuilder, Typography,
+};
 
 use super::clipboard::CopyCell;
 
@@ -31,7 +34,10 @@ fn card_surface(flex: bool) -> String {
         .property_fmt("border", format_args!("1px solid {}", light.border))
         .border_radius(Radius::MD)
         .padding("0.5rem")
-        .min_height("120px");
+        .min_height("120px")
+        .property("min-width", "0")
+        .property("box-sizing", "border-box")
+        .property("overflow", "hidden");
     if flex {
         b.display("flex")
             .flex_direction("column")
@@ -141,9 +147,10 @@ fn candidates_section(
     let cell_style = StyleBuilder::new()
         .width("100%")
         .height("90px")
-        .display("grid")
-        .property("place-items", "center")
-        .background_color(light.bg)
+        .padding("4px")
+        .property("box-sizing", "border-box")
+        .property("min-width", "0")
+        .background_color(light.surface)
         .property_fmt("border", format_args!("1px solid {}", light.border))
         .border_radius(Radius::MD)
         .property("overflow", "hidden")
@@ -161,7 +168,10 @@ fn candidates_section(
                         title: "{smi}",
                         aria_label: "{smi}",
                         style: "{cell_style}",
-                        div { dangerous_inner_html: "{svg}" }
+                        div {
+                            class: SVG_CONTAIN_CLASS,
+                            dangerous_inner_html: "{svg}",
+                        }
                     }
                 }
             }
@@ -251,11 +261,12 @@ pub(super) fn ResultsPanel(
                     label: recall_text,
                     tone,
                 }
-                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fit, minmax(280px, 1fr))").gap("0.75rem").build(),
+                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fit, minmax(min(280px, 100%), 1fr))").gap("0.75rem").build(),
                     div { style: card_surface(false),
                         div { style: field_label(true), "Shared scaffold" }
-                        div { style: StyleBuilder::new().width("100%").display("flex").justify_content("center").align_items("center").build(),
-                            div { dangerous_inner_html: "{scaffold}" }
+                        div {
+                            class: SVG_FLUID_CLASS,
+                            dangerous_inner_html: "{scaffold}",
                         }
                         { floating_badges(res) }
                     }
@@ -263,5 +274,47 @@ pub(super) fn ResultsPanel(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cxsmiles_core::generate;
+
+    #[test]
+    fn card_surface_and_results_panel_constrain_depictions()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let surface_css = card_surface(false);
+        assert!(
+            surface_css.contains("min-width: 0") && surface_css.contains("overflow: hidden"),
+            "card_surface must constrain grid/flex width and overflow: {surface_css}"
+        );
+
+        let inputs = vec![
+            "Clc1ccccc1-c2ccccc2".to_string(),
+            "Clc1cccc(-c2ccccc2)c1".to_string(),
+        ];
+        let cx_res = generate(&inputs)?;
+        let mut dom = VirtualDom::new_with_props(
+            |cx_res: CxResult| {
+                let result = use_signal(|| Some(cx_res));
+                let visible_count = use_signal(|| CANDIDATE_PAGE_SIZE);
+                rsx! {
+                    ResultsPanel { result, visible_count }
+                }
+            },
+            cx_res,
+        );
+        let edits = format!("{:?}", dom.rebuild_to_vec());
+        assert!(
+            edits.contains(SVG_FLUID_CLASS),
+            "ResultsPanel must wrap scaffold SVG with SVG_FLUID_CLASS: {edits}"
+        );
+        assert!(
+            edits.contains(SVG_CONTAIN_CLASS),
+            "ResultsPanel must wrap candidate SVGs with SVG_CONTAIN_CLASS: {edits}"
+        );
+        Ok(())
     }
 }

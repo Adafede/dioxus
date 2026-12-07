@@ -94,7 +94,14 @@ fn invalid_smiles_and_highlighted_atoms_behave_safely() {
 fn guards_reject_oversized_and_empty_inputs_and_check_svg_closing_tag() {
     let empty_mol = chematic::core::MoleculeBuilder::new().build();
     assert_eq!(render_molecule_svg_compact(&empty_mol), empty_compact_svg());
-    assert!(empty_compact_svg().contains("viewBox=\"0 0 80 24\""));
+    assert!(
+        empty_compact_svg().contains("width=\"80\" height=\"24\""),
+        "empty_compact_svg must specify intrinsic width and height"
+    );
+    assert!(
+        empty_compact_svg().contains("viewBox=\"0 0 80 24\""),
+        "empty_compact_svg must specify viewBox"
+    );
 
     let huge_smiles = "C".repeat(MAX_SMILES_LEN + 1);
     assert!(matches!(
@@ -140,8 +147,9 @@ fn mutation_boundaries_and_fallback_helpers_hold() -> Result<(), Box<dyn std::er
     assert!(
         fallback.trim_start().starts_with("<svg")
             && fallback.trim_end().ends_with("</svg>")
+            && fallback.contains("width=\"220\" height=\"60\"")
             && fallback.contains("could not render"),
-        "empty_svg must carry expected fallback text: {fallback}"
+        "empty_svg must carry expected dimensions and fallback text: {fallback}"
     );
     assert_eq!(
         validate_svg_or(Ok("<svg>unclosed".to_string()), empty_compact_svg),
