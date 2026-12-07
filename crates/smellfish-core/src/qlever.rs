@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-//! Batched LOTUS (WDQS with `QLever` fallback) and `PubChem` SPARQL enrichment.
+//! Batched LOTUS (`QLever` with `WDQS` fallback) and `PubChem` SPARQL enrichment.
 
 use crate::error::SmellfishError;
 use crate::model::{EndpointStatus, Enrichment, EnrichmentOutcome, InChIKey14, SourceSummary};
@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 const QUERY_CHUNK_SIZE: usize = 50;
 
-/// Queries LOTUS (`WDQS` with `QLever` fallback) and `PubChem` for the given `InChIKey`s.
+/// Queries LOTUS (`QLever` with `WDQS` fallback) and `PubChem` for the given `InChIKey`s.
 pub async fn enrich_sources(
     http: &impl Http,
     inchikeys: &[String],
@@ -30,8 +30,14 @@ pub async fn enrich_sources(
     )
     .await;
 
-    set_status("Querying data sources…");
-    let (lotus, lotus_probe) = fetch_lotus_with_fallback(http, inchikeys, &mut warnings).await;
+    let (lotus, lotus_probe) = fetch_lotus_with_fallback(
+        http,
+        &qlever_probe,
+        inchikeys,
+        &mut warnings,
+        &mut set_status,
+    )
+    .await;
 
     let pubchem = if pubchem_probe.reachable {
         set_status("Querying PubChem (InChIKey lookup)…");
@@ -80,45 +86,81 @@ fn lotus_status(endpoint: &str, reachable: bool, detail: impl Into<String>) -> E
     }
 }
 
-async fn fetch_lotus_with_fallback(
+async fn fetch_lotus_wdqs_fallback(
     http: &impl Http,
     inchikeys: &[String],
+    qlever_reason: &str,
     warnings: &mut Vec<String>,
+    set_status: &mut impl FnMut(&str),
 ) -> (HashMap<String, SourceSummary>, EndpointStatus) {
+    set_status("Querying LOTUS (WDQS fallback)…");
     match fetch_lotus_hits(http, WDQS_WIKIDATA, LotusDialect::Wdqs, inchikeys).await {
+        Ok(data) => {
+            let detail = if data.is_empty() {
+                "online via WDQS fallback (0 matches)"
+            } else {
+                "online (WDQS fallback)"
+            };
+            (data, lotus_status(WDQS_WIKIDATA, true, detail))
+        }
+        Err(wdqs_err) => {
+            warnings.push(format!("LOTUS WDQS also failed: {wdqs_err}"));
+            (
+                HashMap::new(),
+                lotus_status(
+                    QLEVER_WIKIDATA,
+                    false,
+                    format!("QLever: {qlever_reason}; WDQS: {wdqs_err}"),
+                ),
+            )
+        }
+    }
+}
+
+async fn fetch_lotus_with_fallback(
+    http: &impl Http,
+    qlever_probe: &EndpointStatus,
+    inchikeys: &[String],
+    warnings: &mut Vec<String>,
+    set_status: &mut impl FnMut(&str),
+) -> (HashMap<String, SourceSummary>, EndpointStatus) {
+    if !qlever_probe.reachable {
+        warnings.push(format!(
+            "QLever Wikidata unavailable, switched to WDQS fallback: {}",
+            qlever_probe.detail
+        ));
+        return fetch_lotus_wdqs_fallback(
+            http,
+            inchikeys,
+            &qlever_probe.detail,
+            warnings,
+            set_status,
+        )
+        .await;
+    }
+
+    set_status("Querying LOTUS (QLever)…");
+    match fetch_lotus_hits(http, QLEVER_WIKIDATA, LotusDialect::Qlever, inchikeys).await {
         Ok(data) => {
             let detail = if data.is_empty() {
                 "online (0 matches)"
             } else {
                 "online"
             };
-            (data, lotus_status(WDQS_WIKIDATA, true, detail))
+            (data, lotus_status(QLEVER_WIKIDATA, true, detail))
         }
-        Err(wdqs_err) => {
+        Err(qlever_err) => {
             warnings.push(format!(
-                "LOTUS WDQS failed, switched to Qlever fallback: {wdqs_err}"
+                "LOTUS QLever failed, switched to WDQS fallback: {qlever_err}"
             ));
-            match fetch_lotus_hits(http, QLEVER_WIKIDATA, LotusDialect::Qlever, inchikeys).await {
-                Ok(data) => {
-                    let detail = if data.is_empty() {
-                        "online via QLever fallback (0 matches)"
-                    } else {
-                        "online (QLever fallback)"
-                    };
-                    (data, lotus_status(QLEVER_WIKIDATA, true, detail))
-                }
-                Err(qlever_err) => {
-                    warnings.push(format!("LOTUS qlever also failed: {qlever_err}"));
-                    (
-                        HashMap::new(),
-                        lotus_status(
-                            WDQS_WIKIDATA,
-                            false,
-                            format!("WDQS: {wdqs_err}; QLever: {qlever_err}"),
-                        ),
-                    )
-                }
-            }
+            fetch_lotus_wdqs_fallback(
+                http,
+                inchikeys,
+                &qlever_err.to_string(),
+                warnings,
+                set_status,
+            )
+            .await
         }
     }
 }

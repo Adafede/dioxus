@@ -3,6 +3,8 @@
 
 //! SPARQL query builders for `WDQS` and `QLever` endpoints over `InChIKey` batches.
 
+use std::collections::HashSet;
+
 /// SPARQL dialect target for LOTUS compound queries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LotusDialect {
@@ -10,6 +12,18 @@ pub(crate) enum LotusDialect {
     Wdqs,
     /// Compressed-dictionary `QLever` Wikidata endpoint.
     Qlever,
+}
+
+fn unique_connectivity_prefixes(inchikeys: &[String]) -> Vec<(String, &str)> {
+    let mut seen = HashSet::new();
+    let mut prefixes = Vec::new();
+    for ik in inchikeys.iter().filter(|s| !s.is_empty()) {
+        let prefix: String = ik.chars().take(14).collect();
+        if seen.insert(prefix.clone()) {
+            prefixes.push((prefix, ik.as_str()));
+        }
+    }
+    prefixes
 }
 
 /// Builds the Wikidata LOTUS query for the selected SPARQL endpoint dialect.
@@ -20,46 +34,56 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
         return "SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {} # empty"
             .to_string();
     }
-    let prefix_union = match dialect {
-        LotusDialect::Wdqs => "",
-        LotusDialect::Qlever => {
-            "\n      UNION\n      {\n        # Native QLever compressed dictionary prefix lookup\n        ?related_item wdt:P235 ?prefix_inchikey .\n        FILTER(STRSTARTS(?prefix_inchikey, ?connectivity))\n      }"
-        }
-    };
-    let (branch_open, branch_close, matched_bind) = match dialect {
-        LotusDialect::Wdqs => (
-            "",
-            "",
-            "        BIND(?related_inchikey AS ?matched_inchikey)",
-        ),
-        LotusDialect::Qlever => (
-            "      {\n",
-            "\n      }",
-            "      BIND(COALESCE(?related_inchikey, ?prefix_inchikey) AS ?matched_inchikey)",
-        ),
-    };
-    format!(
-        r#"PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {{
-  {{
-    SELECT DISTINCT ?inchikey ?connectivity ?related_item ?matched_inchikey WHERE {{
-      VALUES ?inchikey {{ {values} }}
-      BIND(SUBSTR(?inchikey, 1, 14) AS ?connectivity)
-{branch_open}        ?item wdt:P235 ?inchikey .
+    let exact_branch = format!(
+        r#"        VALUES ?inchikey {{ {values} }}
+        BIND(SUBSTR(?inchikey, 1, 14) AS ?connectivity)
+        ?item wdt:P235 ?inchikey .
         ?item (wdt:P3364|wdt:P6185|(wdt:P279*)|^(wdt:P279+)) ?related_item .
         OPTIONAL {{ ?related_item wdt:P235 ?related_inchikey . }}
         OPTIONAL {{
           ?item wdt:P6185 ?related_item .
           BIND("true"^^xsd:boolean AS ?is_tautomer)
         }}
-        FILTER(((?item = ?related_item) || (BOUND(?is_tautomer))) || (STRSTARTS(?related_inchikey, ?connectivity)))
-{branch_close}{prefix_union}
+        FILTER(((?item = ?related_item) || (BOUND(?is_tautomer))) || (STRSTARTS(?related_inchikey, ?connectivity)))"#
+    );
+    let (inner_vars, inner_body, matched_bind) = match dialect {
+        LotusDialect::Wdqs => (
+            "?inchikey ?connectivity ?related_item ?matched_inchikey",
+            exact_branch,
+            "        BIND(?related_inchikey AS ?matched_inchikey)",
+        ),
+        LotusDialect::Qlever => {
+            let mut body = String::from("      {\n");
+            body.push_str(&exact_branch);
+            body.push_str("\n      }");
+            for (prefix, rep) in unique_connectivity_prefixes(inchikeys) {
+                body.push_str(
+                    "\n      UNION\n      {\n        # Native QLever compressed dictionary literal prefix lookup\n        ?related_item wdt:P235 ?prefix_inchikey .\n        FILTER(STRSTARTS(?prefix_inchikey, \"",
+                );
+                write_escaped_sparql_literal(&mut body, &prefix);
+                body.push_str("\"))\n        BIND(\"");
+                write_escaped_sparql_literal(&mut body, rep);
+                body.push_str("\" AS ?inchikey)\n      }");
+            }
+            (
+                "?inchikey ?related_item ?matched_inchikey",
+                body,
+                "      BIND(COALESCE(?related_inchikey, ?prefix_inchikey) AS ?matched_inchikey)",
+            )
+        }
+    };
+    format!(
+        r"PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {{
+  {{
+    SELECT DISTINCT {inner_vars} WHERE {{
+{inner_body}
 {matched_bind}
     }}
   }}
   OPTIONAL {{ ?related_item (wdt:P703/wdt:P225) ?source_taxon . }}
-}}"#
+}}"
     )
 }
 

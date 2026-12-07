@@ -14,13 +14,46 @@ pub(crate) const QLEVER_WIKIDATA: &str = Service::Qlever.url();
 pub(crate) const WDQS_WIKIDATA: &str = Service::Wdqs.url();
 
 pub(crate) const MAX_MESSAGE_CHARS: usize = 200;
+const CLIENT_ID: &str = concat!(
+    "smellfish-rs/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/Adafede/dioxus)"
+);
+const QLEVER_TIMEOUT: &str = "30s";
 
-const fn is_retryable_error(err: &FetchError) -> bool {
-    err.is_retryable() || matches!(err, FetchError::Http { status: 429, .. })
+fn is_qlever_endpoint(url: &str) -> bool {
+    url == QLEVER_WIKIDATA || url == QLEVER_PUBCHEM
 }
 
-/// POSTs `query` to `url`, retrying once on retryable failures (including HTTP 429)
-/// and returning the first error.
+fn is_rate_limit_message(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("too many") || lower.contains("rate limit")
+}
+
+fn is_qlever_query_timeout(url: &str, status: u16, message: &str) -> bool {
+    status == 429 && is_qlever_endpoint(url) && !is_rate_limit_message(message)
+}
+
+fn has_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+fn is_wdqs_query_timeout(url: &str, status: u16, body: &[u8]) -> bool {
+    !is_qlever_endpoint(url)
+        && ((status >= 500 && has_bytes(body, b"java.util.concurrent.TimeoutException"))
+            || (status == 504
+                && (has_bytes(body, b"gateway_timeout") || has_bytes(body, b"backend_timeout"))))
+}
+
+fn is_retryable_error(url: &str, err: &FetchError) -> bool {
+    err.is_retryable()
+        || (!is_qlever_endpoint(url) && matches!(err, FetchError::Http { status: 429, .. }))
+}
+
+/// POSTs `query` to `url`, retrying once on transient failures (and `WDQS` HTTP 429
+/// rate limits) without retrying `QLever` 429 query timeouts, and returning the first error.
 ///
 /// # Errors
 ///
@@ -33,7 +66,7 @@ pub(crate) async fn run_query(
 ) -> Result<String, FetchError> {
     match post(http, url, query, format).await {
         Ok(body) => Ok(body),
-        Err(cause) if !is_retryable_error(&cause) => Err(cause),
+        Err(cause) if !is_retryable_error(url, &cause) => Err(cause),
         Err(cause) => post(http, url, query, format).await.or(Err(cause)),
     }
 }
@@ -44,21 +77,33 @@ async fn post(
     query: &str,
     format: ResponseFormat,
 ) -> Result<String, FetchError> {
+    let headers = [("api-user-agent", CLIENT_ID.to_string())];
     let response = http
-        .post(
+        .post_form(
             url,
             format.accept(),
             form_body_for_endpoint(url, query, format),
+            &headers,
         )
         .await?;
     let status = response.status();
     let body = response.bytes().await?;
 
     if !(200..300).contains(&status) {
-        return Err(FetchError::Http {
-            status,
-            message: summarise(&body),
-        });
+        let message = summarise(&body);
+        if is_qlever_query_timeout(url, status, &message) {
+            return Err(FetchError::TimedOut {
+                budget: Some(QLEVER_TIMEOUT.to_string()),
+                message,
+            });
+        }
+        if is_wdqs_query_timeout(url, status, &body) {
+            return Err(FetchError::TimedOut {
+                budget: None,
+                message,
+            });
+        }
+        return Err(FetchError::Http { status, message });
     }
     if body.is_empty() {
         return Err(FetchError::Empty);
@@ -69,7 +114,7 @@ async fn post(
 }
 
 pub(crate) fn form_body_for_endpoint(url: &str, query: &str, format: ResponseFormat) -> String {
-    let mut body = String::with_capacity(query.len() + 32);
+    let mut body = String::with_capacity(query.len() + 48);
     body.push_str("query=");
     for &byte in query.as_bytes() {
         match byte {
@@ -81,11 +126,13 @@ pub(crate) fn form_body_for_endpoint(url: &str, query: &str, format: ResponseFor
             }
         }
     }
-    if url != WDQS_WIKIDATA
-        && let Some(action) = format.qlever_action()
-    {
-        body.push_str("&action=");
-        body.push_str(action);
+    if is_qlever_endpoint(url) {
+        body.push_str("&timeout=");
+        body.push_str(QLEVER_TIMEOUT);
+        if let Some(action) = format.qlever_action() {
+            body.push_str("&action=");
+            body.push_str(action);
+        }
     }
     body
 }
@@ -93,6 +140,18 @@ pub(crate) fn form_body_for_endpoint(url: &str, query: &str, format: ResponseFor
 #[cfg(test)]
 pub(crate) fn form_body(query: &str, format: ResponseFormat) -> String {
     form_body_for_endpoint(QLEVER_WIKIDATA, query, format)
+}
+
+fn json_error_message(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let obj = value.as_object()?;
+    ["exception", "message"].iter().find_map(|key| {
+        obj.get(*key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    })
 }
 
 fn html_title(text: &str) -> Option<&str> {
@@ -104,8 +163,15 @@ fn html_title(text: &str) -> Option<&str> {
 
 pub(crate) fn summarise(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
-    let line = html_title(&text)
-        .or_else(|| text.lines().map(str::trim).find(|l| !l.is_empty()))
+    let extracted = json_error_message(body);
+    let line = extracted
+        .as_deref()
+        .or_else(|| html_title(&text))
+        .or_else(|| {
+            text.lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty() && !matches!(*l, "{" | "}"))
+        })
         .unwrap_or("the endpoint gave no reason");
 
     match line.char_indices().nth(MAX_MESSAGE_CHARS) {
