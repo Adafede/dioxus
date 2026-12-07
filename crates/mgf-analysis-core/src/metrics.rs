@@ -220,6 +220,8 @@ pub(crate) struct ErrorMeasurement<'a> {
     pub(crate) calculated_mass: Option<f64>,
     /// Expected ionized precursor `m/z`.
     pub(crate) expected_mass: Option<f64>,
+    /// Optional normalized adduct annotation.
+    pub(crate) adduct: Option<&'a str>,
     /// Optional molecular formula annotation.
     pub(crate) formula: Option<&'a str>,
 }
@@ -242,6 +244,8 @@ pub struct HighErrorSmilesDetail {
     pub calculated_mass: Option<f64>,
     /// Derived expected precursor `m/z`.
     pub expected_mass: Option<f64>,
+    /// Adduct label for the worst occurrence.
+    pub adduct: Option<String>,
     /// Optional formula string.
     pub formula: Option<String>,
     /// Worst absolute error (Da).

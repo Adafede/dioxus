@@ -95,10 +95,11 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
                             let obs = fmt_opt(detail.observed_precursor_mz);
                             let err_da = format_value(detail.max_abs_error_da);
                             let err_ppm = fmt_opt(detail.max_abs_error_ppm);
+                            let adduct = detail.adduct.as_deref().filter(|v| !v.trim().is_empty()).map_or_else(String::new, |a| format!("; adduct {a}"));
                             let formula = detail.formula.as_deref().filter(|v| !v.trim().is_empty()).map_or_else(String::new, |f| format!("; formula {f}"));
                             rsx! {
                                 li {
-                                    "{smiles}{suffix} — worst error {err_da} Da / {err_ppm} ppm (derived expected precursor {exp}; observed precursor {obs}; reference mass {calc}){formula}"
+                                    "{smiles}{suffix} — worst error {err_da} Da / {err_ppm} ppm (derived expected precursor {exp}; observed precursor {obs}; reference mass {calc}){adduct}{formula}"
                                 }
                             }
                         }

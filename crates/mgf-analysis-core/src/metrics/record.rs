@@ -130,6 +130,9 @@ impl PrecursorStats {
                 if update.expected_mass.is_some() {
                     entry.expected_mass = update.expected_mass;
                 }
+                if update.adduct.is_some() {
+                    entry.adduct = update.adduct.map(str::to_string);
+                }
                 if update.formula.is_some() {
                     entry.formula = update.formula.map(str::to_string);
                 }
@@ -139,6 +142,9 @@ impl PrecursorStats {
                 }
                 if entry.expected_mass.is_none() {
                     entry.expected_mass = update.expected_mass;
+                }
+                if entry.adduct.is_none() {
+                    entry.adduct = update.adduct.map(str::to_string);
                 }
                 if entry.formula.is_none() {
                     entry.formula = update.formula.map(str::to_string);
@@ -155,6 +161,7 @@ impl PrecursorStats {
                 count: 1,
                 calculated_mass: update.calculated_mass,
                 expected_mass: update.expected_mass,
+                adduct: update.adduct.map(str::to_string),
                 formula: update.formula.map(str::to_string),
                 max_abs_error_da: update.abs_error_da,
                 max_abs_error_ppm: Some(update.abs_ppm),

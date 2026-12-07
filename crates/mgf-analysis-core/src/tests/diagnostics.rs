@@ -91,6 +91,7 @@ fn sample_measurement(
         smiles: None,
         calculated_mass,
         expected_mass,
+        adduct: None,
         formula: None,
     }
 }

@@ -226,7 +226,9 @@ pub(crate) fn expected_precursor_mz(
     let adduct_spec = adduct
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .and_then(|value| parse::parse_adduct_mass_components_with_polarity(value, polarity));
+        .and_then(|value| {
+            parse::parse_adduct_mass_components_with_context(value, polarity, charge)
+        });
     expected_precursor_mz_with_spec(neutral_mass, adduct_spec, adduct, charge, ion_mode)
 }
 
@@ -256,6 +258,7 @@ pub(crate) fn parse_adduct_polarity(adduct: Option<&str>) -> Option<Polarity> {
 pub(crate) fn resolve_adduct_mass_spec_cached(
     adduct: &str,
     ion_polarity: Option<Polarity>,
+    charge: Option<&str>,
     cache: &mut HashMap<String, Option<(f64, f64)>, impl BuildHasher>,
 ) -> Option<(f64, f64)> {
     let trimmed = adduct.trim();
@@ -268,11 +271,13 @@ pub(crate) fn resolve_adduct_mass_spec_cached(
         Some(Polarity::Positive) => "|P",
         None => "|_",
     };
-    let key = format!("{compact}{suffix}");
+    let charge_mag = parse::parse_charge_value_u32(charge, Some(&compact)).unwrap_or(1);
+    let key = format!("{compact}{suffix}|{charge_mag}");
     if let Some(&mass_spec) = cache.get(&key) {
         return mass_spec;
     }
-    let mass_spec = parse::parse_adduct_mass_components_with_polarity(&compact, ion_polarity);
+    let mass_spec =
+        parse::parse_adduct_mass_components_with_context(&compact, ion_polarity, charge);
     cache.insert(key, mass_spec);
     mass_spec
 }

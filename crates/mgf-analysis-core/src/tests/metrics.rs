@@ -135,6 +135,7 @@ fn record_error_updates_buckets_moments_median_and_sorting_helpers() {
             smiles,
             calculated_mass: Some(pepmass - 1.0),
             expected_mass: Some(pepmass - abs_da),
+            adduct: None,
             formula,
         });
     }
@@ -242,6 +243,7 @@ fn rms_accumulation_preserves_precision_over_long_streams() {
             smiles: None,
             calculated_mass: Some(500.0),
             expected_mass: Some(500.0),
+            adduct: None,
             formula: None,
         });
     }
@@ -271,6 +273,7 @@ fn rms_accumulation_preserves_precision_over_long_streams() {
             smiles: None,
             calculated_mass: Some(500.0),
             expected_mass: Some(500.0),
+            adduct: None,
             formula: None,
         });
     }
@@ -302,6 +305,7 @@ fn high_error_smiles_tracks_strict_max_and_preserves_ties() -> Result<(), Box<dy
         smiles: Some("CCO"),
         calculated_mass: Some(46.041_865),
         expected_mass: Some(47.049_141),
+        adduct: Some("[M+H]+"),
         formula: Some("C2H6O"),
     };
 
@@ -324,9 +328,16 @@ fn high_error_smiles_tracks_strict_max_and_preserves_ties() -> Result<(), Box<dy
         Some(500.5),
         "tie must not overwrite observed_precursor_mz"
     );
+    assert_eq!(
+        tie_entry.adduct.as_deref(),
+        Some("[M+H]+"),
+        "adduct should be tracked on high-error SMILES"
+    );
 
     // Strictly greater error updates max fields; smaller error leaves max unchanged.
-    stats.record_error(make_err(0.80, 200.0, 600.8));
+    let mut larger_err = make_err(0.80, 200.0, 600.8);
+    larger_err.adduct = Some("[M+Na]+");
+    stats.record_error(larger_err);
     stats.record_error(make_err(0.20, 50.0, 300.2));
     let final_entry = stats
         .high_error_smiles
@@ -346,6 +357,11 @@ fn high_error_smiles_tracks_strict_max_and_preserves_ties() -> Result<(), Box<dy
         final_entry.observed_precursor_mz,
         Some(600.8),
         "observed precursor updated with new max"
+    );
+    assert_eq!(
+        final_entry.adduct.as_deref(),
+        Some("[M+Na]+"),
+        "adduct updated with new max"
     );
     Ok(())
 }
