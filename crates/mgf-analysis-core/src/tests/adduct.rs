@@ -390,8 +390,231 @@ fn polarity_shorthand_and_adduct_family_rank_hold() {
     );
     assert_eq!(
         parse_adduct_polarity(Some("M+FA")),
-        Some(Polarity::Negative)
+        Some(Polarity::Negative),
+        "M+FA should infer negative polarity"
     );
+    for (adduct, expected_polarity) in [
+        ("2M+FA", Some(Polarity::Negative)),
+        ("M+FA-CO", Some(Polarity::Negative)),
+        ("M+2FA", Some(Polarity::Negative)),
+        ("M+TFA", Some(Polarity::Negative)),
+        ("M-H-H2O", Some(Polarity::Negative)),
+        ("M+Na-2H", Some(Polarity::Negative)),
+        ("M+Mg-H", Some(Polarity::Positive)),
+    ] {
+        assert_eq!(
+            parse_adduct_polarity(Some(adduct)),
+            expected_polarity,
+            "unbracketed polarity for {adduct}"
+        );
+    }
+}
+
+#[test]
+fn composite_negative_acid_shorthand_adducts_deprotonate_by_charge_balance()
+-> Result<(), Box<dyn std::error::Error>> {
+    let formula_mass = |f: &str| -> Result<f64, Box<dyn std::error::Error>> {
+        Ok(ChemicalFormula::<u32, i32>::from_str(f)?.isotopologue_mass())
+    };
+    let fa_mass = formula_mass("CH2O2")?;
+    let hcoo_mass = formula_mass("CHO2")?;
+    let acetate_mass = formula_mass("C2H3O2")?;
+    let tfa_anion_mass = formula_mass("C2F3O2")?;
+    let monoxide_mass = formula_mass("CO")?;
+    let dioxide_mass = formula_mass("CO2")?;
+    let water_mass = formula_mass("H2O")?;
+    let ethylene_mass = formula_mass("C2H4")?;
+    let ammonia_mass = formula_mass("NH3")?;
+    let methanol_mass = formula_mass("CH4O")?;
+    let oxygen_mass = formula_mass("O")?;
+    let neutral = 300.0;
+    let e = ORACLE_ELECTRON;
+
+    for (adduct, expected_mz) in [
+        ("[2M+FA]-", 2.0 * neutral + hcoo_mass + e),
+        ("[M+FA-CO]-", neutral + hcoo_mass - monoxide_mass + e),
+        ("[M+FA-CO2]-", neutral + hcoo_mass - dioxide_mass + e),
+        ("[M+FA+O]-", neutral + hcoo_mass + oxygen_mass + e),
+        ("[2M+FA+O]-", 2.0 * neutral + hcoo_mass + oxygen_mass + e),
+        ("[M+FA-H2O]-", neutral + hcoo_mass - water_mass + e),
+        (
+            "[2M+FA-2H2O]-",
+            2.0 * neutral + hcoo_mass - 2.0 * water_mass + e,
+        ),
+        ("[M+FA-3H2O]-", neutral + hcoo_mass - 3.0 * water_mass + e),
+        ("[M+FA-4H2O]-", neutral + hcoo_mass - 4.0 * water_mass + e),
+        ("[M+FA-C2H4]-", neutral + hcoo_mass - ethylene_mass + e),
+        ("[M+FA-NH3]-", neutral + hcoo_mass - ammonia_mass + e),
+        ("[M+FA+MeOH]-", neutral + hcoo_mass + methanol_mass + e),
+        (
+            "[2M+FA+MeOH]-",
+            2.0 * neutral + hcoo_mass + methanol_mass + e,
+        ),
+        ("[2M+FA-CO]-", 2.0 * neutral + hcoo_mass - monoxide_mass + e),
+        ("[2M+FA-CO2]-", 2.0 * neutral + hcoo_mass - dioxide_mass + e),
+        ("[M+2FA]-", neutral + fa_mass + hcoo_mass + e),
+        (
+            "[M+2FA]2-",
+            f64::midpoint(neutral + 2.0 * hcoo_mass, 2.0 * e),
+        ),
+        ("[M+Hac-H2O]-", neutral + acetate_mass - water_mass + e),
+        ("[2M+Hac]-", 2.0 * neutral + acetate_mass + e),
+        (
+            "[M+2Hac]-",
+            neutral + formula_mass("C2H4O2")? + acetate_mass + e,
+        ),
+        ("[M+TFA]-", neutral + tfa_anion_mass + e),
+        ("[2M+TFA]-", 2.0 * neutral + tfa_anion_mass + e),
+        ("[M+HCOOH-CO]-", neutral + hcoo_mass - monoxide_mass + e),
+        ("[M+CH3COOH-H2O]-", neutral + acetate_mass - water_mass + e),
+    ] {
+        let actual = expected_precursor_mz(neutral, Some(adduct), None, None);
+        assert_close(actual, expected_mz, 1e-5, adduct);
+    }
+    Ok(())
+}
+
+#[test]
+fn acid_shorthand_charge_context_and_guardrails() -> Result<(), Box<dyn std::error::Error>> {
+    let formula_mass = |f: &str| -> Result<f64, Box<dyn std::error::Error>> {
+        Ok(ChemicalFormula::<u32, i32>::from_str(f)?.isotopologue_mass())
+    };
+    let fa_mass = formula_mass("CH2O2")?;
+    let hcoo_mass = formula_mass("CHO2")?;
+    let tfa_anion_mass = formula_mass("C2F3O2")?;
+    let sodium_mass = formula_mass("Na")?;
+    let chloride_mass = formula_mass("Cl")?;
+    let neutral = 300.0;
+    let e = ORACLE_ELECTRON;
+
+    for (adduct, charge, ion_mode, expected_mz) in [
+        (
+            "[M+2FA]",
+            Some("1-"),
+            Some("Negative"),
+            neutral + fa_mass + hcoo_mass + e,
+        ),
+        (
+            "[M+2FA]",
+            Some("2-"),
+            Some("Negative"),
+            f64::midpoint(neutral + 2.0 * hcoo_mass, 2.0 * e),
+        ),
+        ("[M+FA-H]-", None, None, neutral + hcoo_mass + e),
+        ("[2M+FA-H]-", None, None, 2.0 * neutral + hcoo_mass + e),
+        ("[M+2FA-H]-", None, None, neutral + fa_mass + hcoo_mass + e),
+        (
+            "[M+FA+Cl]-",
+            None,
+            None,
+            neutral + fa_mass + chloride_mass + e,
+        ),
+        (
+            "[M+FA+HCOO]-",
+            None,
+            None,
+            neutral + fa_mass + hcoo_mass + e,
+        ),
+        (
+            "[M+FA+Na-2H]-",
+            None,
+            None,
+            neutral + fa_mass + sodium_mass - 2.0 * ORACLE_H1 + e,
+        ),
+        (
+            "[M+FA-2H]2-",
+            None,
+            None,
+            f64::midpoint(neutral + fa_mass - 2.0 * ORACLE_H1, 2.0 * e),
+        ),
+        ("[M+TFA-H]-", None, None, neutral + tfa_anion_mass + e),
+        ("[M+FA]+", None, Some("Negative"), neutral + fa_mass - e),
+        ("[M+FA]", None, None, neutral + fa_mass),
+    ] {
+        let actual = expected_precursor_mz(neutral, Some(adduct), charge, ion_mode);
+        assert_close(actual, expected_mz, 1e-5, adduct);
+    }
+    Ok(())
+}
+
+#[test]
+fn single_magnesium_adducts_match_exact_iupac_mz() -> Result<(), Box<dyn std::error::Error>> {
+    let mg_mass = 23.985_041_7_f64;
+    let fa_mass = ChemicalFormula::<u32, i32>::from_str("CH2O2")?.isotopologue_mass();
+    let meoh_mass = ChemicalFormula::<u32, i32>::from_str("CH4O")?.isotopologue_mass();
+    let c2h4_mass = ChemicalFormula::<u32, i32>::from_str("C2H4")?.isotopologue_mass();
+    let h2o_mass = ChemicalFormula::<u32, i32>::from_str("H2O")?.isotopologue_mass();
+    let co_mass = ChemicalFormula::<u32, i32>::from_str("CO")?.isotopologue_mass();
+    let o_mass = ChemicalFormula::<u32, i32>::from_str("O")?.isotopologue_mass();
+
+    for (formula, adduct, expected_mz) in [
+        (
+            "C8H12N4O4",
+            "[2M+Mg+MeOH-H]+",
+            2.0 * ChemicalFormula::<u32, i32>::from_str("C8H12N4O4")?.isotopologue_mass()
+                + mg_mass
+                + meoh_mass
+                - ORACLE_H1
+                - ORACLE_ELECTRON,
+        ),
+        (
+            "C18H20N2O3S",
+            "[M+Mg+FA-H]+",
+            ChemicalFormula::<u32, i32>::from_str("C18H20N2O3S")?.isotopologue_mass()
+                + mg_mass
+                + fa_mass
+                - ORACLE_H1
+                - ORACLE_ELECTRON,
+        ),
+        (
+            "C19H21NO5",
+            "[M-C2H4+Mg-H]+",
+            ChemicalFormula::<u32, i32>::from_str("C19H21NO5")?.isotopologue_mass() - c2h4_mass
+                + mg_mass
+                - ORACLE_H1
+                - ORACLE_ELECTRON,
+        ),
+        (
+            "C26H31N3O5",
+            "[M-2H2O+Mg-H]+",
+            ChemicalFormula::<u32, i32>::from_str("C26H31N3O5")?.isotopologue_mass()
+                - 2.0 * h2o_mass
+                + mg_mass
+                - ORACLE_H1
+                - ORACLE_ELECTRON,
+        ),
+        (
+            "C23H25ClN2O",
+            "[M-CO+Mg-H]+",
+            ChemicalFormula::<u32, i32>::from_str("C23H25ClN2O")?.isotopologue_mass() - co_mass
+                + mg_mass
+                - ORACLE_H1
+                - ORACLE_ELECTRON,
+        ),
+        (
+            "C18H16N2S",
+            "[2M+Mg+O]2+",
+            (2.0 * ChemicalFormula::<u32, i32>::from_str("C18H16N2S")?.isotopologue_mass()
+                + mg_mass
+                + o_mass
+                - 2.0 * ORACLE_ELECTRON)
+                / 2.0,
+        ),
+        (
+            "C15H8BrClO2",
+            "[M+Mg+O]2+",
+            (ChemicalFormula::<u32, i32>::from_str("C15H8BrClO2")?.isotopologue_mass()
+                + mg_mass
+                + o_mass
+                - 2.0 * ORACLE_ELECTRON)
+                / 2.0,
+        ),
+    ] {
+        let neutral = ChemicalFormula::<u32, i32>::from_str(formula)?.isotopologue_mass();
+        let actual = expected_precursor_mz(neutral, Some(adduct), None, None);
+        assert_close(actual, expected_mz, 1e-5, adduct);
+    }
+    Ok(())
 }
 
 #[test]

@@ -296,3 +296,81 @@ fn record_block_skips_non_positive_and_non_finite_masses() {
         );
     }
 }
+
+#[test]
+fn composite_negative_acid_adducts_ingest_with_zero_error_and_cache_respects_charge() {
+    let input = "\
+BEGIN IONS
+PEPMASS=337.0612
+SMILES=O=C1C[C@H](n2nnn(-c3cccc(O)c3)c2=S)[C@H]2CO[C@@H]1O2
+FORMULA=C13H12N4O4S
+ADDUCT=[M+FA-CO]-
+END IONS
+BEGIN IONS
+PEPMASS=177.0405
+SMILES=O=C(O)CC(CC(=O)O)C(=O)O
+FORMULA=C6H8O6
+ADDUCT=[M+FA-CO2]-
+END IONS
+BEGIN IONS
+PEPMASS=269.0528
+SMILES=O=c1cc[nH]c(=O)[nH]1
+FORMULA=C4H4N2O2
+ADDUCT=[2M+FA]-
+END IONS
+BEGIN IONS
+PEPMASS=195.0510
+SMILES=CC(O)CC(=O)O
+FORMULA=C4H8O3
+ADDUCT=[M+2FA]-
+END IONS
+BEGIN IONS
+PEPMASS=195.0510
+FORMULA=C4H8O3
+ADDUCT=[M+2FA]
+CHARGE=1-
+IONMODE=Negative
+END IONS
+BEGIN IONS
+PEPMASS=97.02186
+FORMULA=C4H8O3
+ADDUCT=[M+2FA]
+CHARGE=2-
+IONMODE=Negative
+END IONS";
+    let stats = ingest_lines(input.lines(), |_| {});
+    assert_eq!(stats.spectra, 6, "all 6 composite acid spectra must score");
+    assert!(
+        stats.abs_error_da_mean < 1e-4,
+        "composite negative acid adducts should match within 0.1 mDa, got {}",
+        stats.abs_error_da_mean
+    );
+    assert!(
+        stats.high_error_smiles.is_empty(),
+        "none of the composite acid spectra should exceed 0.01 Da"
+    );
+
+    let high_err_mg = ingest_lines(
+        "\
+BEGIN IONS
+PEPMASS=535.1602
+SMILES=Nc1ncn([C@H]2C[C@H](O)[C@@H](CO)O2)c(=O)n1
+FORMULA=C8H12N4O4
+ADDUCT=[2M+Mg+MeOH-H]+
+END IONS"
+            .lines(),
+        |_| {},
+    );
+    let detail = high_err_mg
+        .high_error_smiles
+        .get("Nc1ncn([C@H]2C[C@H](O)[C@@H](CO)O2)c(=O)n1");
+    assert!(
+        detail.is_some(),
+        "high-error Mg spectrum should be recorded"
+    );
+    assert_eq!(
+        detail.and_then(|d| d.adduct.as_deref()),
+        Some("[2M+Mg+MeOH-H]+"),
+        "high-error detail must retain adduct label"
+    );
+}

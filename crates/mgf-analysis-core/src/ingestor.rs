@@ -135,7 +135,12 @@ pub(crate) fn record_block<S: BuildHasher>(
     let adduct_spec = if adduct_text.is_empty() {
         None
     } else {
-        let resolved = resolve_adduct_mass_spec_cached(adduct_text, polarity, adduct_cache);
+        let resolved = resolve_adduct_mass_spec_cached(
+            adduct_text,
+            polarity,
+            block.header.charge.as_deref(),
+            adduct_cache,
+        );
         if resolved.is_none() {
             metrics.record_skipped();
             *metrics
@@ -233,6 +238,13 @@ fn record_observed_metrics(
     let ms2_precursor_peak =
         closest_ms2_precursor_mz(block.peaks.iter().map(|peak| peak.mz), observed_precursor);
 
+    let adduct = block
+        .header
+        .adduct
+        .as_deref()
+        .is_some_and(|raw| !raw.trim().is_empty())
+        .then_some(adduct_label);
+
     metrics.record_error(ErrorMeasurement {
         abs_error_da,
         abs_ppm: ppm.abs(),
@@ -244,6 +256,7 @@ fn record_observed_metrics(
         smiles: block.header.smiles.as_deref(),
         calculated_mass: Some(reference_mass),
         expected_mass: Some(expected_mz),
+        adduct,
         formula: block.header.formula.as_deref(),
     });
 }

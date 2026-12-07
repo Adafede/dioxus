@@ -59,6 +59,31 @@ pub(crate) fn compact_ascii_upper(text: &str) -> String {
         .collect()
 }
 
+fn is_shorthand_acid_symbol(symbol: &str) -> bool {
+    matches!(
+        symbol,
+        "FA" | "HCOOH"
+            | "FORMICACID"
+            | "HFA"
+            | "HAC"
+            | "HACETIC"
+            | "ACETICACID"
+            | "CH3COOH"
+            | "TFA"
+            | "CF3COOH"
+    )
+}
+
+fn explicit_ionic_charge_per_unit(symbol: &str) -> i32 {
+    match symbol {
+        "H" | "NA" | "K" | "NH4" => 1,
+        "MG" | "CA" | "FE" => 2,
+        "CL" | "BR" | "HCOO" | "FORMAT" | "FORMATE" | "CH3COO" | "ACETATE" | "OAC" | "CF3COO"
+        | "OH" => -1,
+        _ => 0,
+    }
+}
+
 /// Infers polarity for unbracketed adduct forms like `"M+H"` or `"M-H"`.
 #[must_use]
 pub(crate) fn parse_unbracketed_polarity(adduct: &str) -> Option<Polarity> {
@@ -66,27 +91,30 @@ pub(crate) fn parse_unbracketed_polarity(adduct: &str) -> Option<Polarity> {
     if compact.contains('[') || compact.contains(']') || compact.is_empty() {
         return None;
     }
-    if compact.ends_with("-H")
-        || compact.ends_with("-2H")
-        || compact.ends_with("+CL")
-        || compact.ends_with("+BR")
-        || compact.ends_with("+HCOO")
-        || compact.ends_with("+CH3COO")
-        || compact == "M+FA"
-        || compact == "M+HAC"
-    {
-        return Some(Polarity::Negative);
-    }
-    let mut polarity = None;
+    let mut explicit_charge = 0i32;
+    let mut positive_acid_count = 0u32;
+    let mut is_first = true;
     for_each_signed_token(&compact, false, |token, is_plus| {
-        if is_plus && is_positive_adduct_term(token) {
-            polarity = Some(Polarity::Positive);
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
+        if is_first && !is_plus {
+            is_first = false;
+            return ControlFlow::Continue(());
         }
+        is_first = false;
+        accumulate_charge_and_acid(
+            token,
+            is_plus,
+            &mut explicit_charge,
+            &mut positive_acid_count,
+        );
+        ControlFlow::Continue(())
     });
-    polarity
+    if explicit_charge > 0 {
+        Some(Polarity::Positive)
+    } else if explicit_charge < 0 || positive_acid_count > 0 {
+        Some(Polarity::Negative)
+    } else {
+        None
+    }
 }
 
 fn for_each_signed_token(
@@ -108,11 +136,29 @@ fn for_each_signed_token(
     let _ = visit(body.get(start..).unwrap_or(""), is_plus);
 }
 
-fn is_positive_adduct_term(token: &str) -> bool {
-    let Some((_, symbol)) = split_leading_count(token) else {
-        return false;
+fn accumulate_charge_and_acid(
+    token: &str,
+    is_plus: bool,
+    explicit_charge: &mut i32,
+    positive_acid_count: &mut u32,
+) {
+    let Some((count_opt, symbol)) = split_leading_u32(token.trim()) else {
+        return;
     };
-    matches!(symbol, "H" | "NA" | "K" | "NH4" | "MG" | "CA" | "FE")
+    let count = count_opt.unwrap_or(1);
+    let unit_charge = explicit_ionic_charge_per_unit(symbol);
+    if unit_charge != 0 {
+        let count_i32 = i32::try_from(count).unwrap_or(i32::MAX);
+        let signed_charge = if is_plus {
+            unit_charge.saturating_mul(count_i32)
+        } else {
+            (-unit_charge).saturating_mul(count_i32)
+        };
+        *explicit_charge = explicit_charge.saturating_add(signed_charge);
+    }
+    if is_plus && is_shorthand_acid_symbol(symbol) {
+        *positive_acid_count = positive_acid_count.saturating_add(count);
+    }
 }
 
 /// Resolves ion [`Polarity`] from `CHARGE=` signs or fallback `IONMODE=`.
@@ -143,7 +189,7 @@ pub(crate) fn parse_polarity_tokens(
     }
 }
 
-pub(super) fn split_leading_count(trimmed: &str) -> Option<(Option<f64>, &str)> {
+fn split_leading_u32(trimmed: &str) -> Option<(Option<u32>, &str)> {
     let digits_end = trimmed
         .bytes()
         .position(|b| !b.is_ascii_digit())
@@ -156,7 +202,11 @@ pub(super) fn split_leading_count(trimmed: &str) -> Option<(Option<f64>, &str)> 
         return None;
     }
     let rem = trimmed.get(digits_end..).unwrap_or("").trim();
-    Some((Some(f64::from(count)), rem))
+    Some((Some(count), rem))
+}
+
+pub(super) fn split_leading_count(trimmed: &str) -> Option<(Option<f64>, &str)> {
+    split_leading_u32(trimmed).map(|(count, rem)| (count.map(f64::from), rem))
 }
 
 /// Computes the exact neutral/ionic mass contribution of an adduct token (e.g. `"2H"`, `"ACN"`).
@@ -206,6 +256,8 @@ struct AdductAccumulator {
     shift: f64,
     saw_molecule_term: bool,
     saw_unsupported_token: bool,
+    positive_acid_count: u32,
+    explicit_charge: i32,
 }
 
 impl AdductAccumulator {
@@ -215,18 +267,27 @@ impl AdductAccumulator {
             shift: 0.0,
             saw_molecule_term: false,
             saw_unsupported_token: false,
+            positive_acid_count: 0,
+            explicit_charge: 0,
         }
     }
 
-    fn apply_token(&mut self, token: &str, sign: f64) {
+    fn apply_token(&mut self, token: &str, is_plus: bool) {
         if token.is_empty() {
             self.saw_unsupported_token = true;
             return;
         }
         if let Some(token_mass) = parse_adduct_term_mass(token) {
+            let sign: f64 = if is_plus { 1.0 } else { -1.0 };
             self.shift = sign.mul_add(token_mass, self.shift);
+            accumulate_charge_and_acid(
+                token,
+                is_plus,
+                &mut self.explicit_charge,
+                &mut self.positive_acid_count,
+            );
         } else if let Some(token_multiplier) = parse_multiplicity_token(token)
-            && sign > 0.0
+            && is_plus
             && !self.saw_molecule_term
         {
             self.multiplier = token_multiplier;
@@ -259,9 +320,18 @@ pub(crate) fn parse_adduct_mass_components(adduct: &str) -> Option<(f64, f64)> {
     parse_adduct_mass_components_with_polarity(adduct, None)
 }
 
+#[cfg(test)]
 pub(crate) fn parse_adduct_mass_components_with_polarity(
     adduct: &str,
     ion_polarity: Option<Polarity>,
+) -> Option<(f64, f64)> {
+    parse_adduct_mass_components_with_context(adduct, ion_polarity, None)
+}
+
+pub(crate) fn parse_adduct_mass_components_with_context(
+    adduct: &str,
+    ion_polarity: Option<Polarity>,
+    charge: Option<&str>,
 ) -> Option<(f64, f64)> {
     let trimmed = adduct.trim();
     if trimmed.is_empty() {
@@ -275,22 +345,29 @@ pub(crate) fn parse_adduct_mass_components_with_polarity(
     let bracket_polarity = parse_adduct_polarity(Some(trimmed));
     let is_negative = bracket_polarity == Some(Polarity::Negative)
         || (bracket_polarity.is_none() && ion_polarity == Some(Polarity::Negative));
-    if is_negative {
-        if body == "M+FA" {
-            return Some((1.0, FORMATE_MASS));
-        }
-        if body == "M+HAC" {
-            return Some((1.0, ACETATE_MASS));
-        }
-    }
 
     let mut acc = AdductAccumulator::new();
     for_each_signed_token(body, true, |token, is_plus| {
-        acc.apply_token(token, if is_plus { 1.0 } else { -1.0 });
+        acc.apply_token(token, is_plus);
         ControlFlow::Continue(())
     });
 
-    (!acc.saw_unsupported_token && acc.saw_molecule_term).then_some((acc.multiplier, acc.shift))
+    if acc.saw_unsupported_token || !acc.saw_molecule_term {
+        return None;
+    }
+
+    if is_negative && acc.positive_acid_count > 0 {
+        let charge_mag = parse_charge_value_u32(charge, Some(trimmed)).unwrap_or(1);
+        let target_charge = -i32::try_from(charge_mag).unwrap_or(i32::MAX);
+        if acc.explicit_charge > target_charge {
+            let deficit =
+                u32::try_from(acc.explicit_charge.saturating_sub(target_charge)).unwrap_or(0);
+            let deprotonated = deficit.min(acc.positive_acid_count);
+            acc.shift -= f64::from(deprotonated) * HYDROGEN_MASS;
+        }
+    }
+
+    Some((acc.multiplier, acc.shift))
 }
 
 fn is_valid_adduct_suffix(suffix: &str) -> bool {
@@ -314,32 +391,36 @@ fn parse_multiplicity_token(token: &str) -> Option<f64> {
     rem.eq_ignore_ascii_case("M").then_some(mult)
 }
 
-pub(crate) fn parse_charge_value(charge: Option<&str>, adduct: Option<&str>) -> Option<f64> {
-    charge.and_then(parse_charge_magnitude).or_else(|| {
+pub(crate) fn parse_charge_value_u32(charge: Option<&str>, adduct: Option<&str>) -> Option<u32> {
+    charge.and_then(parse_charge_magnitude_u32).or_else(|| {
         adduct?
             .trim()
             .split_once(']')
-            .and_then(|(_, suffix)| parse_charge_magnitude(suffix))
+            .and_then(|(_, suffix)| parse_charge_magnitude_u32(suffix))
     })
 }
 
-fn parse_charge_magnitude(text: &str) -> Option<f64> {
+pub(crate) fn parse_charge_value(charge: Option<&str>, adduct: Option<&str>) -> Option<f64> {
+    parse_charge_value_u32(charge, adduct).map(f64::from)
+}
+
+fn parse_charge_magnitude_u32(text: &str) -> Option<u32> {
     let trimmed = text.trim();
-    if let Some(parsed) = parse_ascii_digits_f64(trimmed) {
+    if let Some(parsed) = parse_ascii_digits_u32(trimmed) {
         return Some(parsed);
     }
     let plus_count = trimmed.bytes().filter(|&b| b == b'+').count();
     let minus_count = trimmed.bytes().filter(|&b| b == b'-').count();
     if plus_count > 0 && minus_count == 0 {
-        return Some(f64::from(u32::try_from(plus_count).unwrap_or(u32::MAX)));
+        return Some(u32::try_from(plus_count).unwrap_or(u32::MAX));
     }
     if minus_count > 0 && plus_count == 0 {
-        return Some(f64::from(u32::try_from(minus_count).unwrap_or(u32::MAX)));
+        return Some(u32::try_from(minus_count).unwrap_or(u32::MAX));
     }
     None
 }
 
-fn parse_ascii_digits_f64(text: &str) -> Option<f64> {
+fn parse_ascii_digits_u32(text: &str) -> Option<u32> {
     let mut acc = 0u64;
     let mut saw_digit = false;
     for byte in text.bytes() {
@@ -352,5 +433,5 @@ fn parse_ascii_digits_f64(text: &str) -> Option<f64> {
             break;
         }
     }
-    (saw_digit && acc > 0).then(|| f64::from(u32::try_from(acc).unwrap_or(u32::MAX)))
+    (saw_digit && acc > 0).then(|| u32::try_from(acc).unwrap_or(u32::MAX))
 }
