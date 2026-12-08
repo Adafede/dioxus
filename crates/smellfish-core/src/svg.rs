@@ -48,6 +48,24 @@ pub(crate) fn is_safe_svg(svg: &str) -> bool {
             // Any tag after root `</svg>` is rejected.
             return false;
         }
+        if let Some(after_open) = body
+            .get(pos..)
+            .and_then(|s| s.get(rel_lt..))
+            .and_then(|s| s.strip_prefix("<!--"))
+        {
+            let Some((comment_body, after_close)) = after_open.split_once("-->") else {
+                return false;
+            };
+            if comment_body.contains('<')
+                || comment_body.contains('>')
+                || comment_body.contains("--")
+                || comment_body.ends_with('-')
+            {
+                return false;
+            }
+            pos = body.len().saturating_sub(after_close.len());
+            continue;
+        }
         let tag_start = pos + rel_lt + 1;
         let Some(tag_end) = find_tag_end(bytes, tag_start) else {
             return false;

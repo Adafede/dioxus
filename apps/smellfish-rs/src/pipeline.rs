@@ -122,7 +122,7 @@ async fn run_import(
         status,
         generation,
         expected_gen,
-        "Probing LOTUS and PubChem…",
+        "Querying LOTUS and PubChem…",
     );
 
     let enrichment = match ReqwestClient::new() {

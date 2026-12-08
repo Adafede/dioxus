@@ -63,14 +63,46 @@ fn formats_values_clause_escapes_quotes_and_selects_expected_columns() {
         "WDQS query must have one VALUES clause: {wdqs}"
     );
     assert!(
-        wdqs.contains("wdt:P3364") && wdqs.contains("wdt:P6185") && wdqs.contains("wdt:P279"),
-        "WDQS query must include structure relation paths: {wdqs}"
+        wdqs.contains("wdt:P3364")
+            && wdqs.contains("wdt:P6185")
+            && wdqs.contains("wdt:P279")
+            && wdqs.contains("xsd:boolean"),
+        "WDQS query must include structure relation paths and xsd:boolean: {wdqs}"
     );
     assert!(
         !wdqs.contains("?prefix_inchikey") && !wdqs.contains("UNION"),
         "WDQS query must omit QLever prefix UNION branches: {wdqs}"
     );
+    assert!(
+        wdqs.contains("OPTIONAL") && wdqs.contains("wdt:P703"),
+        "wdqs missing OPTIONAL wdt:P703"
+    );
+    for col in [
+        "?inchikey",
+        "?related_item",
+        "?source_taxon",
+        "?matched_inchikey",
+    ] {
+        assert!(wdqs.contains(col), "wdqs missing {col}");
+    }
 
+    let pubchem = build_pubchem_sparql(&keys(&["RYYVLZVUVIJVGH-UHFFFAOYSA-N"]));
+    assert!(
+        pubchem.contains("SELECT DISTINCT ?inchikey ?related_cid"),
+        "{pubchem}"
+    );
+    assert!(
+        pubchem.contains("CHEMINF_000461"),
+        "PubChem query must include stereoisomers (CHEMINF_000461): {pubchem}"
+    );
+    assert!(
+        !pubchem.contains("CHEMINF_000462"),
+        "PubChem query must not include isotopologue/connectivity flooding (CHEMINF_000462): {pubchem}"
+    );
+}
+
+#[test]
+fn qlever_lotus_query_uses_deduplicated_literal_prefixes_and_tautomer_lookup() {
     let qlever = build_lotus_query(
         &keys(&[
             "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
@@ -85,8 +117,15 @@ fn formats_values_clause_escapes_quotes_and_selects_expected_columns() {
         "QLever query must deduplicate stereoisomers sharing a 14-char prefix into 2 UNION branches:\n{qlever}"
     );
     assert!(
-        !qlever.contains("STRSTARTS(?prefix_inchikey, ?connectivity)"),
-        "QLever prefix lookup must use constant literal prefixes, never ?connectivity:\n{qlever}"
+        qlever.contains("?item wdt:P6185 ?related_item"),
+        "QLever query must retain direct tautomer lookup:\n{qlever}"
+    );
+    assert!(
+        !qlever.contains("wdt:P279")
+            && !qlever.contains("wdt:P3364")
+            && !qlever.contains("PREFIX xsd:")
+            && !qlever.contains("STRSTARTS(?prefix_inchikey, ?connectivity)"),
+        "QLever query must omit redundant P279/P3364 closures, xsd prefix, and ?connectivity scans:\n{qlever}"
     );
     let union_pos = qlever.find("UNION").unwrap_or(0);
     let values_pos = qlever.find("VALUES ?inchikey").unwrap_or(usize::MAX);
@@ -123,33 +162,16 @@ fn formats_values_clause_escapes_quotes_and_selects_expected_columns() {
             && escaped.contains(r#"BIND("ABCD\"EFGH\\IJKL-MNOPQRSTUV-N" AS ?inchikey)"#),
         "QLever prefix and BIND literals must escape quotes and backslashes:\n{escaped}"
     );
-
-    for (name, query) in [("wdqs", wdqs), ("qlever", qlever)] {
-        assert!(
-            query.contains("OPTIONAL") && query.contains("wdt:P703"),
-            "{name} missing OPTIONAL wdt:P703"
-        );
-        for col in [
-            "?inchikey",
-            "?related_item",
-            "?source_taxon",
-            "?matched_inchikey",
-        ] {
-            assert!(query.contains(col), "{name} missing {col}");
-        }
+    assert!(
+        qlever.contains("OPTIONAL") && qlever.contains("wdt:P703"),
+        "qlever missing OPTIONAL wdt:P703"
+    );
+    for col in [
+        "?inchikey",
+        "?related_item",
+        "?source_taxon",
+        "?matched_inchikey",
+    ] {
+        assert!(qlever.contains(col), "qlever missing {col}");
     }
-
-    let pubchem = build_pubchem_sparql(&keys(&["RYYVLZVUVIJVGH-UHFFFAOYSA-N"]));
-    assert!(
-        pubchem.contains("SELECT DISTINCT ?inchikey ?related_cid"),
-        "{pubchem}"
-    );
-    assert!(
-        pubchem.contains("CHEMINF_000461"),
-        "PubChem query must include stereoisomers (CHEMINF_000461): {pubchem}"
-    );
-    assert!(
-        !pubchem.contains("CHEMINF_000462"),
-        "PubChem query must not include isotopologue/connectivity flooding (CHEMINF_000462): {pubchem}"
-    );
 }

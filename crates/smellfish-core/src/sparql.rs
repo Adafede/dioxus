@@ -27,7 +27,10 @@ fn is_qlever_endpoint(url: &str) -> bool {
 
 fn is_rate_limit_message(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
-    lower.contains("too many") || lower.contains("rate limit")
+    lower.contains("too many")
+        || lower.contains("rate limit")
+        || lower.contains("used up their budget")
+        || lower.contains("client-query-time-")
 }
 
 fn is_qlever_query_timeout(url: &str, status: u16, message: &str) -> bool {
