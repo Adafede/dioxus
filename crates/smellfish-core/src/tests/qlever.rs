@@ -6,7 +6,6 @@ use crate::sparql::{QLEVER_PUBCHEM, QLEVER_WIKIDATA, WDQS_WIKIDATA};
 use futures_executor::block_on;
 use lotus_search::testing::Scripted;
 
-const ASK_OK: &str = r#"{"boolean":true}"#;
 const LOTUS_BINDINGS: &str = r#"{
   "results": {
     "bindings": [
@@ -36,12 +35,7 @@ const PUBCHEM_BINDINGS: &str = r#"{
 
 #[test]
 fn enrich_sources_parses_qlever_and_pubchem_hits() {
-    let http = Scripted::new(vec![
-        (200, ASK_OK),
-        (200, ASK_OK),
-        (200, LOTUS_BINDINGS),
-        (200, PUBCHEM_BINDINGS),
-    ]);
+    let http = Scripted::new(vec![(200, LOTUS_BINDINGS), (200, PUBCHEM_BINDINGS)]);
     let mut statuses = Vec::new();
     let outcome = block_on(enrich_sources(
         &http,
@@ -56,8 +50,8 @@ fn enrich_sources_parses_qlever_and_pubchem_hits() {
     );
     assert_eq!(
         outcome.endpoints.len(),
-        3,
-        "must report LOTUS, QLever Wikidata probe, and PubChem probe"
+        2,
+        "must report LOTUS and PubChem endpoints without extra ASK probes"
     );
     assert!(
         outcome.endpoints.iter().all(|ep| ep.reachable),
@@ -70,14 +64,14 @@ fn enrich_sources_parses_qlever_and_pubchem_hits() {
         "LOTUS primary endpoint must be QLever Wikidata"
     );
     assert_eq!(
+        outcome.endpoints.get(1).map(|ep| ep.endpoint.as_str()),
+        Some(QLEVER_PUBCHEM),
+        "PubChem endpoint must be QLever PubChem"
+    );
+    assert_eq!(
         http.endpoints(),
-        [
-            QLEVER_WIKIDATA,
-            QLEVER_PUBCHEM,
-            QLEVER_WIKIDATA,
-            QLEVER_PUBCHEM
-        ],
-        "happy path must query QLever Wikidata and PubChem without touching WDQS"
+        [QLEVER_WIKIDATA, QLEVER_PUBCHEM],
+        "happy path must query QLever Wikidata and PubChem sequentially without ASK probes or WDQS"
     );
 
     let lotus = outcome.enrichment.lotus.get("RYYVLZVUVIJVGH");
@@ -129,10 +123,9 @@ fn enrich_sources_parses_qlever_and_pubchem_hits() {
 #[test]
 fn enrich_sources_falls_back_to_wdqs_when_qlever_fails_and_reports_unreachable_pubchem() {
     let http = Scripted::new(vec![
-        (200, ASK_OK),
-        (404, "missing pubchem"),
         (429, "{\n  \"exception\": \"Operation timed out\"\n}"),
         (200, LOTUS_BINDINGS),
+        (404, "missing pubchem"),
     ]);
     let outcome = block_on(enrich_sources(
         &http,
@@ -154,14 +147,13 @@ fn enrich_sources_falls_back_to_wdqs_when_qlever_fails_and_reports_unreachable_p
         Some("online (WDQS fallback)"),
         "LOTUS detail should indicate WDQS fallback"
     );
+    assert!(
+        outcome.endpoints.get(1).is_some_and(|ep| !ep.reachable),
+        "PubChem must be marked unreachable when its query fails"
+    );
     assert_eq!(
         http.endpoints(),
-        [
-            QLEVER_WIKIDATA,
-            QLEVER_PUBCHEM,
-            QLEVER_WIKIDATA,
-            WDQS_WIKIDATA
-        ],
+        [QLEVER_WIKIDATA, WDQS_WIKIDATA, QLEVER_PUBCHEM],
         "QLever 429 timeout must fall back immediately to WDQS without retry"
     );
     assert!(
@@ -176,7 +168,7 @@ fn enrich_sources_falls_back_to_wdqs_when_qlever_fails_and_reports_unreachable_p
         outcome
             .warnings
             .iter()
-            .any(|w| w.contains("PubChem endpoint unavailable")),
+            .any(|w| w.contains("PubChem search failed")),
         "warnings: {:?}",
         outcome.warnings
     );
@@ -187,10 +179,12 @@ fn enrich_sources_falls_back_to_wdqs_when_qlever_fails_and_reports_unreachable_p
 }
 
 #[test]
-fn enrich_sources_skips_qlever_lotus_when_probe_fails_and_uses_wdqs_fallback() {
+fn enrich_sources_reports_qlever_client_budget_429_as_http_not_30s_timeout() {
     let http = Scripted::new(vec![
-        (400, "qlever down"),
-        (200, ASK_OK),
+        (
+            429,
+            r#"{"exception":"The query was rejected because the queries from auto-ab0a1bf4 have used up their budget of 600s of query time per 3600s"}"#,
+        ),
         (200, LOTUS_BINDINGS),
         (200, PUBCHEM_BINDINGS),
     ]);
@@ -201,35 +195,18 @@ fn enrich_sources_skips_qlever_lotus_when_probe_fails_and_uses_wdqs_fallback() {
     ));
 
     assert_eq!(
-        http.call_count(),
-        4,
-        "unreachable QLever probe must skip QLever LOTUS query and go straight to WDQS"
-    );
-    assert_eq!(
         http.endpoints(),
-        [
-            QLEVER_WIKIDATA,
-            QLEVER_PUBCHEM,
-            WDQS_WIKIDATA,
-            QLEVER_PUBCHEM
-        ],
-        "probe failure must route LOTUS directly to WDQS fallback"
-    );
-    assert_eq!(
-        outcome.endpoints.first().map(|ep| ep.endpoint.as_str()),
-        Some(WDQS_WIKIDATA),
-        "LOTUS status should record WDQS fallback endpoint"
-    );
-    assert!(
-        outcome.endpoints.first().is_some_and(|ep| ep.reachable),
-        "LOTUS should be reachable via WDQS fallback"
+        [QLEVER_WIKIDATA, WDQS_WIKIDATA, QLEVER_PUBCHEM],
+        "QLever client budget 429 must fall back immediately to WDQS without retrying QLever"
     );
     assert!(
         outcome
             .warnings
             .iter()
-            .any(|w| w.contains("QLever Wikidata unavailable, switched to WDQS fallback")),
-        "warnings: {:?}",
+            .any(|w| w.contains("switched to WDQS fallback")
+                && w.contains("HTTP 429")
+                && !w.contains("time limit (30s)")),
+        "client-budget 429 warning must report HTTP 429 rather than 30s timeout: {:?}",
         outcome.warnings
     );
     assert!(
@@ -245,8 +222,6 @@ fn enrich_sources_skips_qlever_lotus_when_probe_fails_and_uses_wdqs_fallback() {
 #[test]
 fn enrich_sources_records_warning_when_both_lotus_endpoints_fail() {
     let http = Scripted::new(vec![
-        (200, ASK_OK),
-        (200, ASK_OK),
         (429, r#"{"exception":"Operation timed out"}"#),
         (400, "wdqs bad"),
         (200, r#"{"results":{"bindings":[]}}"#),
@@ -292,8 +267,6 @@ fn enrich_sources_short_circuits_empty_inchikeys_and_validates_qids_cids() {
     );
 
     let http = Scripted::new(vec![
-        (200, ASK_OK),
-        (200, ASK_OK),
         (
             200,
             r#"{"results":{"bindings":[

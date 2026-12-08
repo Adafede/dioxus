@@ -143,3 +143,54 @@ fn svg_parser_and_attribute_edge_cases_enforce_allowlist() {
         );
     }
 }
+
+#[test]
+fn rdkit_svg_with_end_of_header_comment_is_accepted_and_malformed_comments_rejected() {
+    let rdkit_svg = concat!(
+        "<?xml version='1.0' encoding='iso-8859-1'?>\n",
+        "<svg version='1.1' baseProfile='full'\n",
+        "              xmlns='http://www.w3.org/2000/svg'\n",
+        "                      xmlns:rdkit='http://www.rdkit.org/xml'\n",
+        "                      xmlns:xlink='http://www.w3.org/1999/xlink'\n",
+        "                  xml:space='preserve'\n",
+        "width='250px' height='200px' viewBox='0 0 250 200'>\n",
+        "<!-- END OF HEADER -->\n",
+        "<rect style='opacity:1.0;fill:#FFFFFF;stroke:none' width='250' height='200' x='0' y='0'> </rect>\n",
+        "<ellipse cx='125' cy='100' rx='10' ry='10' style='fill:#179E2E;stroke:#179E2E' />\n",
+        "<path class='bond-0 atom-0 atom-1' d='M 40,100 L 125,100' style='fill:none;stroke:#000000;stroke-width:2px' />\n",
+        "</svg>"
+    );
+    assert!(
+        is_safe_svg(rdkit_svg),
+        "RDKit SVG with XML declaration and END OF HEADER comment must pass"
+    );
+    assert!(
+        sanitize_svg(Some(rdkit_svg.to_string())).is_some(),
+        "sanitize_svg must keep valid RDKit SVG"
+    );
+    assert!(
+        is_safe_svg(r#"<svg><!-- ok --><path d="M0 0"/></svg>"#),
+        "valid element immediately after XML comment must pass"
+    );
+    assert!(
+        !is_safe_svg("<svg><!-- ok --><script/></svg>"),
+        "disallowed element immediately after XML comment must be rejected"
+    );
+
+    for bad_comment in [
+        "<svg><!-- unclosed</svg>",
+        "<svg><!-- a < b --></svg>",
+        "<svg><!-- a > b --></svg>",
+        "<svg><!--><script/></svg>",
+        "<svg><!---><script/>--></svg>",
+        "<svg><!-- a -- b --></svg>",
+        "<svg><!-- a ---></svg>",
+        "<!-- before --><svg></svg>",
+        "<svg></svg><!-- after -->",
+    ] {
+        assert!(
+            !is_safe_svg(bad_comment),
+            "unsafe or misplaced XML comment must be rejected: {bad_comment}"
+        );
+    }
+}

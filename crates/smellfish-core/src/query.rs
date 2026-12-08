@@ -34,8 +34,10 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
         return "SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {} # empty"
             .to_string();
     }
-    let exact_branch = format!(
-        r#"        VALUES ?inchikey {{ {values} }}
+    let (extra_prefixes, inner_vars, inner_body, matched_bind) = match dialect {
+        LotusDialect::Wdqs => {
+            let exact_branch = format!(
+                r#"        VALUES ?inchikey {{ {values} }}
         BIND(SUBSTR(?inchikey, 1, 14) AS ?connectivity)
         ?item wdt:P235 ?inchikey .
         ?item (wdt:P3364|wdt:P6185|(wdt:P279*)|^(wdt:P279+)) ?related_item .
@@ -45,17 +47,23 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
           BIND("true"^^xsd:boolean AS ?is_tautomer)
         }}
         FILTER(((?item = ?related_item) || (BOUND(?is_tautomer))) || (STRSTARTS(?related_inchikey, ?connectivity)))"#
-    );
-    let (inner_vars, inner_body, matched_bind) = match dialect {
-        LotusDialect::Wdqs => (
-            "?inchikey ?connectivity ?related_item ?matched_inchikey",
-            exact_branch,
-            "        BIND(?related_inchikey AS ?matched_inchikey)",
-        ),
+            );
+            (
+                "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n",
+                "?inchikey ?connectivity ?related_item ?matched_inchikey",
+                exact_branch,
+                "        BIND(?related_inchikey AS ?matched_inchikey)",
+            )
+        }
         LotusDialect::Qlever => {
-            let mut body = String::from("      {\n");
-            body.push_str(&exact_branch);
-            body.push_str("\n      }");
+            let mut body = format!(
+                r"      {{
+        VALUES ?inchikey {{ {values} }}
+        ?item wdt:P235 ?inchikey .
+        ?item wdt:P6185 ?related_item .
+        OPTIONAL {{ ?related_item wdt:P235 ?related_inchikey . }}
+      }}"
+            );
             for (prefix, rep) in unique_connectivity_prefixes(inchikeys) {
                 body.push_str(
                     "\n      UNION\n      {\n        # Native QLever compressed dictionary literal prefix lookup\n        ?related_item wdt:P235 ?prefix_inchikey .\n        FILTER(STRSTARTS(?prefix_inchikey, \"",
@@ -66,6 +74,7 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
                 body.push_str("\" AS ?inchikey)\n      }");
             }
             (
+                "",
                 "?inchikey ?related_item ?matched_inchikey",
                 body,
                 "      BIND(COALESCE(?related_inchikey, ?prefix_inchikey) AS ?matched_inchikey)",
@@ -74,8 +83,7 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
     };
     format!(
         r"PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {{
+{extra_prefixes}SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {{
   {{
     SELECT DISTINCT {inner_vars} WHERE {{
 {inner_body}

@@ -7,7 +7,6 @@ use crate::error::SmellfishError;
 use crate::model::{EndpointStatus, Enrichment, EnrichmentOutcome, InChIKey14, SourceSummary};
 use crate::query::{LotusDialect, build_lotus_query, build_pubchem_sparql};
 use crate::sparql::{QLEVER_PUBCHEM, QLEVER_WIKIDATA, WDQS_WIKIDATA, run_query};
-use futures::future::join;
 use lotus_search::{Http, ResponseFormat};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -24,56 +23,45 @@ pub async fn enrich_sources(
         return EnrichmentOutcome::default();
     }
     let mut warnings = Vec::new();
-    let (qlever_probe, pubchem_probe) = join(
-        probe_endpoint(http, "QLever Wikidata", QLEVER_WIKIDATA),
-        probe_endpoint(http, "PubChem", QLEVER_PUBCHEM),
-    )
-    .await;
+    let (lotus, lotus_probe) =
+        fetch_lotus_with_fallback(http, inchikeys, &mut warnings, &mut set_status).await;
 
-    let (lotus, lotus_probe) = fetch_lotus_with_fallback(
-        http,
-        &qlever_probe,
-        inchikeys,
-        &mut warnings,
-        &mut set_status,
-    )
-    .await;
-
-    let pubchem = if pubchem_probe.reachable {
-        set_status("Querying PubChem (InChIKey lookup)…");
-        match fetch_pubchem_hits(http, inchikeys).await {
-            Ok(data) => data,
-            Err(err) => {
-                warnings.push(format!("PubChem search failed: {err}"));
-                HashMap::new()
-            }
+    set_status("Querying PubChem (InChIKey lookup)…");
+    let (pubchem, pubchem_probe) = match fetch_pubchem_hits(http, inchikeys).await {
+        Ok(data) => {
+            let detail = if data.is_empty() {
+                "online (0 matches)"
+            } else {
+                "online"
+            };
+            (
+                data,
+                EndpointStatus {
+                    name: "PubChem".to_string(),
+                    endpoint: QLEVER_PUBCHEM.to_string(),
+                    reachable: true,
+                    detail: detail.to_string(),
+                },
+            )
         }
-    } else {
-        warnings.push(format!(
-            "PubChem endpoint unavailable: {}",
-            pubchem_probe.detail
-        ));
-        HashMap::new()
+        Err(err) => {
+            warnings.push(format!("PubChem search failed: {err}"));
+            (
+                HashMap::new(),
+                EndpointStatus {
+                    name: "PubChem".to_string(),
+                    endpoint: QLEVER_PUBCHEM.to_string(),
+                    reachable: false,
+                    detail: err.to_string(),
+                },
+            )
+        }
     };
 
     EnrichmentOutcome {
         enrichment: Enrichment { lotus, pubchem },
-        endpoints: vec![lotus_probe, qlever_probe, pubchem_probe],
+        endpoints: vec![lotus_probe, pubchem_probe],
         warnings,
-    }
-}
-
-async fn probe_endpoint(http: &impl Http, name: &str, endpoint: &str) -> EndpointStatus {
-    let (reachable, detail) =
-        match run_query(http, endpoint, "ASK {}", ResponseFormat::SparqlJson).await {
-            Ok(_) => (true, "reachable".to_string()),
-            Err(err) => (false, err.to_string()),
-        };
-    EndpointStatus {
-        name: name.to_string(),
-        endpoint: endpoint.to_string(),
-        reachable,
-        detail,
     }
 }
 
@@ -119,26 +107,10 @@ async fn fetch_lotus_wdqs_fallback(
 
 async fn fetch_lotus_with_fallback(
     http: &impl Http,
-    qlever_probe: &EndpointStatus,
     inchikeys: &[String],
     warnings: &mut Vec<String>,
     set_status: &mut impl FnMut(&str),
 ) -> (HashMap<String, SourceSummary>, EndpointStatus) {
-    if !qlever_probe.reachable {
-        warnings.push(format!(
-            "QLever Wikidata unavailable, switched to WDQS fallback: {}",
-            qlever_probe.detail
-        ));
-        return fetch_lotus_wdqs_fallback(
-            http,
-            inchikeys,
-            &qlever_probe.detail,
-            warnings,
-            set_status,
-        )
-        .await;
-    }
-
     set_status("Querying LOTUS (QLever)…");
     match fetch_lotus_hits(http, QLEVER_WIKIDATA, LotusDialect::Qlever, inchikeys).await {
         Ok(data) => {
@@ -151,7 +123,7 @@ async fn fetch_lotus_with_fallback(
         }
         Err(qlever_err) => {
             warnings.push(format!(
-                "LOTUS QLever failed, switched to WDQS fallback: {qlever_err}"
+                "LOTUS QLever unavailable, switched to WDQS fallback: {qlever_err}"
             ));
             fetch_lotus_wdqs_fallback(
                 http,

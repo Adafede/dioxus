@@ -233,28 +233,6 @@ fn run_query_classifies_timeouts_and_wdqs_rate_limits() -> Result<(), FetchError
         "QLever 429 timeout must not retry"
     );
 
-    let qlever_rate_limit = Scripted::new(vec![(429, "rate limit"), (200, "ok")]);
-    let err_qlever_rate = block_on(run_query(
-        &qlever_rate_limit,
-        QLEVER_WIKIDATA,
-        ASK,
-        ResponseFormat::SparqlJson,
-    ))
-    .err();
-    assert_eq!(
-        err_qlever_rate,
-        Some(FetchError::Http {
-            status: 429,
-            message: "rate limit".into(),
-        }),
-        "QLever 429 with rate-limit message must remain FetchError::Http"
-    );
-    assert_eq!(
-        qlever_rate_limit.call_count(),
-        1,
-        "QLever 429 must never retry"
-    );
-
     // WDQS gateway/backend/Java timeouts must map to TimedOut and not retry.
     for (status, body) in [
         (504, r#"{"errorType":"gateway_timeout"}"#),
@@ -297,6 +275,50 @@ fn run_query_classifies_timeouts_and_wdqs_rate_limits() -> Result<(), FetchError
     assert_eq!(ok_429, "ok", "WDQS 429 retry must succeed on 200");
     assert_eq!(rate_limited.call_count(), 2, "WDQS 429 must retry once");
     Ok(())
+}
+
+#[test]
+fn run_query_classifies_qlever_rate_limits_and_client_budgets_without_retry() {
+    for (label, body, expected_msg) in [
+        ("rate limit text", "rate limit", "rate limit"),
+        (
+            "nginx 429 HTML",
+            "<html><head><title>429 Too Many Requests</title></head></html>",
+            "429 Too Many Requests",
+        ),
+        (
+            "QLever rolling client budget JSON",
+            r#"{"exception":"The query was rejected because the queries from auto-ab0a1bf4 have used up their budget of 600s of query time per 3600s"}"#,
+            "The query was rejected because the queries from auto-ab0a1bf4 have used up their budget of 600s of query time per 3600s",
+        ),
+        (
+            "QLever client-query-time runtime parameter JSON",
+            r#"{"exception":"rejected by client-query-time-long-budget"}"#,
+            "rejected by client-query-time-long-budget",
+        ),
+    ] {
+        let qlever_rate_limit = Scripted::new(vec![(429, body), (200, "ok")]);
+        let err_qlever_rate = block_on(run_query(
+            &qlever_rate_limit,
+            QLEVER_WIKIDATA,
+            ASK,
+            ResponseFormat::SparqlJson,
+        ))
+        .err();
+        assert_eq!(
+            err_qlever_rate,
+            Some(FetchError::Http {
+                status: 429,
+                message: expected_msg.into(),
+            }),
+            "QLever 429 ({label}) must remain FetchError::Http"
+        );
+        assert_eq!(
+            qlever_rate_limit.call_count(),
+            1,
+            "QLever 429 ({label}) must never retry"
+        );
+    }
 }
 
 #[test]

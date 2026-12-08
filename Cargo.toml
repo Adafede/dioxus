@@ -65,7 +65,6 @@ license = "AGPL-3.0-only"
 [workspace.dependencies]
 chematic = { version = "1.2", default-features = false }
 dioxus = { version = "0.7", features = ["web"] }
-futures = "0.3"
 futures-executor = "0.3"
 gloo-timers = { version = "0.4", features = ["futures"] }
 js-sys = "0.3"
@@ -281,7 +280,7 @@ unused_must_use = "deny"
 # `unused_crate_dependencies` is deliberately NOT enabled. These apps are
 # browser targets: a host `cargo check` does not compile the
 # `#[cfg(target_arch = "wasm32")]` branches where most of them are used, so the
-# lint reports `chematic`, `gloo-timers`, `futures` and `lotus-search` as
+# lint reports `chematic`, `gloo-timers` and `lotus-search` as
 # unused in exactly the builds that cannot see the use. The question it asks —
 # "is this dependency referenced by any of this crate's source?" — is the one
 # `cargo machete` already answers correctly from the source text, and

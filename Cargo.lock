@@ -3361,7 +3361,6 @@ name = "smellfish-core"
 version = "0.1.0"
 dependencies = [
  "chematic",
- "futures",
  "futures-executor",
  "lotus-search",
  "serde",
