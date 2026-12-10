@@ -681,5 +681,46 @@ fn adduct_family_and_polarity_disambiguation_reject_ambiguous_or_malformed_label
             "{label} should classify as Other"
         );
     }
+
+    // Metal/halide/hydroxide terms and negative-mode shorthand acid + anion combinations.
+    assert_eq!(
+        AdductFamily::from_label("[M+Fe]2+"),
+        AdductFamily::MetalComplex,
+        "iron adduct classifies as MetalComplex"
+    );
+    assert_eq!(
+        AdductFamily::from_label("[M+Br]-"),
+        AdductFamily::Halide,
+        "bromide adduct classifies as Halide"
+    );
+    assert_eq!(
+        AdductFamily::from_label("[M-Na]+"),
+        AdductFamily::Other,
+        "loss of Na must not classify as AlkaliAmmonium"
+    );
+    assert_eq!(
+        AdductFamily::from_label("[M+H+H2O]+"),
+        AdductFamily::Other,
+        "addition of H2O must not be ignored as a neutral loss"
+    );
+    for (adduct, pol, expected_shift) in [
+        ("[M+Fe]2+", Some(Polarity::Positive), 55.934_937_5),
+        ("[M+Br]-", Some(Polarity::Negative), 78.918_337_1),
+        ("[M+OH]-", Some(Polarity::Negative), 17.002_739_65),
+        (
+            "[M+FA+Br]-",
+            Some(Polarity::Negative),
+            fa_neutral_mass + 78.918_337_1,
+        ),
+        (
+            "[M+FA+OH]-",
+            Some(Polarity::Negative),
+            fa_neutral_mass + 17.002_739_65,
+        ),
+    ] {
+        let (_, shift) = parse_adduct_mass_components_with_polarity(adduct, pol)
+            .ok_or_else(|| format!("expected {adduct} to parse"))?;
+        assert_close(shift, expected_shift, 1e-4, adduct);
+    }
     Ok(())
 }

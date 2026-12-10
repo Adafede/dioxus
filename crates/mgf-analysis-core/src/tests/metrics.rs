@@ -365,3 +365,83 @@ fn high_error_smiles_tracks_strict_max_and_preserves_ties() -> Result<(), Box<dy
     );
     Ok(())
 }
+
+#[test]
+fn numeric_helpers_running_means_and_band_boundaries_hold() {
+    use crate::numeric::{da_to_ppm, floor_to_usize, reservoir_index, write_reservoir_slot};
+    use crate::tests::assert_close;
+
+    assert_eq!(floor_to_usize(-1.0), 0, "negative float floors to 0");
+    assert_eq!(floor_to_usize(0.0), 0, "zero floors to 0");
+    assert_eq!(floor_to_usize(f64::NAN), 0, "NaN floors to 0");
+    assert_eq!(floor_to_usize(f64::INFINITY), 0, "inf floors to 0");
+    assert_eq!(floor_to_usize(3.9), 3, "positive float floors to integer");
+    assert_eq!(da_to_ppm(0.01, 0.0), 0.0, "zero reference m/z yields 0 ppm");
+    assert_eq!(
+        da_to_ppm(0.01, -500.0),
+        0.0,
+        "negative reference m/z yields 0 ppm"
+    );
+
+    let seen = 10_000usize;
+    let idx = reservoir_index(seen);
+    assert!(idx < seen, "reservoir_index must lie within 0..seen");
+    let mut slots = [1.0, 2.0, 3.0];
+    write_reservoir_slot(&mut slots, 1, 42.0);
+    assert_eq!(slots, [1.0, 42.0, 3.0], "write_reservoir_slot updates slot");
+
+    let mut stats = PrecursorStats::default();
+    let sample = |da: f64, ppm: f64, mz: f64, smiles: Option<&'static str>| ErrorMeasurement {
+        abs_error_da: da,
+        abs_ppm: ppm,
+        adduct_family: AdductFamily::Protonated,
+        ppm_error: ppm,
+        signed_error_da: da,
+        pepmass_header: mz,
+        ms2_precursor_peak: Some(mz),
+        smiles,
+        calculated_mass: Some(mz),
+        expected_mass: Some(mz),
+        adduct: None,
+        formula: None,
+    };
+
+    // Non-finite inputs must be ignored completely.
+    stats.record_error(sample(f64::NAN, 1.0, 100.0, None));
+    stats.record_error(sample(0.001, f64::INFINITY, 100.0, None));
+    stats.record_error(sample(0.001, 1.0, f64::NAN, None));
+    assert_eq!(stats.spectra, 0, "non-finite observations must be ignored");
+
+    // Exact boundary hits: 5.0 mDa (= 0.005 Da) and 10.0 ppm stay inside within_* bands.
+    stats.record_error(sample(0.005, 10.0, 200.0, None));
+    stats.record_error(sample(0.015, 30.0, 400.0, Some("CCO")));
+    assert_eq!(stats.spectra, 2, "two finite observations recorded");
+    assert_eq!(
+        stats.within_5_mda, 1,
+        "5.0 mDa boundary stays in within_5_mda"
+    );
+    assert_eq!(stats.above_5_mda, 1, "15.0 mDa goes to above_5_mda");
+    assert_eq!(
+        stats.within_10_ppm, 1,
+        "10.0 ppm boundary stays in within_10_ppm"
+    );
+    assert_eq!(stats.above_10_ppm, 1, "30.0 ppm goes to above_10_ppm");
+    assert_close(
+        stats.observed_precursor_mean,
+        300.0,
+        1e-12,
+        "observed precursor mean across 200 and 400",
+    );
+    assert_close(
+        stats.abs_error_da_mean,
+        0.01,
+        1e-12,
+        "abs error Da mean across 0.005 and 0.015",
+    );
+    assert_close(
+        stats.abs_error_ppm_mean,
+        20.0,
+        1e-12,
+        "abs error ppm mean across 10 and 30",
+    );
+}

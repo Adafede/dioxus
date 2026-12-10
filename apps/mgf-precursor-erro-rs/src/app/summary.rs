@@ -212,3 +212,83 @@ pub(super) fn ResultsPanel(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use dioxus::prelude::*;
+    use mgf_analysis_core::{
+        AdductFamily, CalibrationModel, ErrorUnit, PlotPoint, PrecursorStats, ShrinkageLambda,
+    };
+
+    use super::ResultsPanel;
+    use crate::app::UploadSignals;
+
+    #[test]
+    fn results_panel_renders_summary_recalibration_and_svg_charts() {
+        let mut stats = PrecursorStats::default();
+        stats.spectra = 2;
+        stats.total_spectra = 2;
+        stats.observed_precursor_min = 300.0;
+        stats.observed_precursor_max = 500.0;
+        stats.observed_precursor_mean = 400.0;
+        stats.observed_precursor_median = 400.0;
+        stats.abs_error_da_mean = 0.001;
+        stats.abs_error_da_median = 0.001;
+        stats.abs_error_da_rms = 0.001;
+        stats.abs_error_ppm_mean = 2.5;
+        stats.abs_error_ppm_median = 2.5;
+        stats.abs_error_ppm_rms = 2.5;
+        stats.within_1_mda = 2;
+        stats.within_5_ppm = 2;
+        stats.absolute_error_da_values = vec![0.001, 0.001];
+        stats.absolute_error_ppm_values = vec![2.5, 2.5];
+        stats.plot_points = vec![PlotPoint {
+            adduct_family: AdductFamily::Protonated,
+            pepmass_header: 400.0,
+            ms2_precursor_peak: Some(400.001),
+            signed_error_da: 0.001,
+            signed_error_ppm: 2.5,
+            expected_mass: Some(399.999),
+        }];
+        stats.unrecognized_adducts.insert("[M+UNKNOWN]+".into(), 1);
+
+        let mut dom = VirtualDom::new_with_props(
+            |stats: PrecursorStats| {
+                let signals = UploadSignals {
+                    file_name: use_signal(|| "sample.mgf".to_owned()),
+                    status: use_signal(|| "Done".to_owned()),
+                    metrics: use_signal(|| Some(stats)),
+                    busy: use_signal(|| false),
+                    drag_active: use_signal(|| false),
+                    original_mgf_content: use_signal(|| "BEGIN IONS\nEND IONS\n".to_owned()),
+                    analysis_generation: upload::use_upload_gen(),
+                };
+                let calibration_model = use_signal(|| CalibrationModel::orbitrap(1.0));
+                let preferred_lambda = use_signal(ShrinkageLambda::default);
+                let cumulative_dist_tab = use_signal(|| ErrorUnit::Ppm);
+                rsx! {
+                    ResultsPanel {
+                        signals,
+                        calibration_model,
+                        preferred_lambda,
+                        cumulative_dist_tab,
+                    }
+                }
+            },
+            stats,
+        );
+        let rendered = format!("{:?}", dom.rebuild_to_vec());
+        assert!(
+            rendered.contains("Processed 2 spectra"),
+            "ResultsPanel should render summary counts: {rendered}"
+        );
+        assert!(
+            rendered.contains("[M+UNKNOWN]+"),
+            "ResultsPanel should surface unrecognized adduct warnings: {rendered}"
+        );
+        assert!(
+            rendered.contains("<svg"),
+            "ResultsPanel should render embedded SVG diagnostic charts: {rendered}"
+        );
+    }
+}
