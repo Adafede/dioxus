@@ -21,9 +21,9 @@
 
 pub(crate) mod app;
 pub(crate) mod errors;
-/// SVG plotting renderers consumed by [`app()`] and `examples/recalibration_demo.rs`.
+/// SVG chart renderers used by the web UI and `recalibration_demo`.
 pub mod plotting;
 
 pub use app::app;
-/// Error type surfaced in plotting renders.
+/// Error surfaced by SVG plotting routines.
 pub use errors::PlotError;

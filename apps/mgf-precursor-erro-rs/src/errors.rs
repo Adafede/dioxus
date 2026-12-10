@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Typed SVG plotting error definitions for `mgf-precursor-erro-rs`.
+//! Error types returned by SVG chart rendering routines.
 
 use plotters::drawing::DrawingAreaErrorKind;
 
-/// Errors raised while rendering diagnostic or scatter SVGs.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+/// Error returned when an SVG plotting backend operation fails.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum PlotError {
-    /// A plotters drawing back-end operation (`fill`, `draw`, or `present`) failed.
+    /// Underlying `plotters` drawing or presentation failure.
     #[error("SVG rendering failed: {0}")]
     Drawing(String),
 }
 
-impl<E> From<DrawingAreaErrorKind<E>> for PlotError
-where
-    E: std::error::Error + Send + Sync,
-{
-    fn from(error: DrawingAreaErrorKind<E>) -> Self {
-        Self::Drawing(error.to_string())
+impl<E: std::error::Error + Send + Sync> From<DrawingAreaErrorKind<E>> for PlotError {
+    fn from(err: DrawingAreaErrorKind<E>) -> Self {
+        Self::Drawing(err.to_string())
     }
 }
 
@@ -30,6 +27,10 @@ mod tests {
     #[test]
     fn display_renders_message() {
         let err = PlotError::Drawing("bad layout".to_string());
-        assert_eq!(err.to_string(), "SVG rendering failed: bad layout");
+        assert_eq!(
+            err.to_string(),
+            "SVG rendering failed: bad layout",
+            "PlotError::Display should wrap the underlying message"
+        );
     }
 }

@@ -1,126 +1,102 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Bulk fragment slice correction and full-MGF recalibrated text generation.
+//! Full-MGF recalibrated text rewriting and in-place fragment slice recalibration.
 
 use std::fmt::Write as _;
 
 use mgf::{extract_pepmass_from_line, is_ions_marker};
 
-use super::calibration::{
-    apply_orbitrap_correction, apply_tof_correction, recalibrate_fragment_mz,
-};
+use super::calibration::recalibrate_fragment_mz;
 use super::parsing::{closest_ms2_precursor_mz, parse_fragment_prefix};
 use super::types::{CalibrationModel, Peak};
+use crate::numeric::da_to_ppm;
 
-#[derive(Clone, Copy)]
-struct RecalibrationParams {
-    delta: f64,
-    pepmass: f64,
+fn emit_block_fragments(
+    frags: &[(&str, f64, f64)],
+    pepmass: Option<f64>,
     model: CalibrationModel,
-}
-
-fn write_recalibrated_fragment_line(
-    frag: &str,
-    mz: f64,
-    intensity: f64,
-    result: &mut String,
-    params: RecalibrationParams,
+    out: &mut String,
 ) {
-    let corrected_mz = recalibrate_fragment_mz(mz, params.delta, params.pepmass, params.model);
-    let _ = write!(result, "{corrected_mz} {intensity}");
-    for field in frag.split_whitespace().skip(2) {
-        result.push(' ');
-        result.push_str(field);
+    let matched = pepmass.and_then(|pm| {
+        let ms2 = closest_ms2_precursor_mz(frags.iter().map(|&(_, mz, _)| mz), pm)?;
+        Some((pm, ms2 - pm))
+    });
+    for &(raw, mz, intensity) in frags {
+        if let Some((pm, delta)) = matched {
+            let corrected = recalibrate_fragment_mz(mz, delta, pm, model);
+            let _ = write!(out, "{corrected} {intensity}");
+            for extra in raw.split_whitespace().skip(2) {
+                out.push(' ');
+                out.push_str(extra);
+            }
+        } else {
+            out.push_str(raw);
+        }
+        out.push('\n');
     }
-    result.push('\n');
 }
 
-/// Generates recalibrated MGF text for every `BEGIN IONS ... END IONS` spectrum block.
+/// Rewrites MGF text with MS2 fragment `m/z` values recalibrated per spectrum block.
 #[must_use]
 pub fn generate_recalibrated_mgf(original_content: &str, model: CalibrationModel) -> String {
     if !model.is_active() {
-        return original_content.to_string();
+        return original_content.to_owned();
     }
 
-    let mut result = String::with_capacity(original_content.len());
-    let mut spectrum_frags: Vec<(&str, f64, f64)> = Vec::new();
-    let mut lines = original_content.lines().peekable();
-    let mut first_line = true;
+    let mut out = String::with_capacity(original_content.len());
+    let mut frags: Vec<(&str, f64, f64)> = Vec::new();
+    let mut iter = original_content.lines().peekable();
+    let mut is_first = true;
 
-    while let Some(line) = lines.next() {
-        let begin_check = if first_line {
-            first_line = false;
+    while let Some(line) = iter.next() {
+        let probe = if is_first {
+            is_first = false;
             line.trim_start_matches('\u{feff}')
         } else {
             line
         };
-        if !is_ions_marker(begin_check, "BEGIN IONS") {
-            result.push_str(line);
-            result.push('\n');
+        out.push_str(line);
+        out.push('\n');
+        if !is_ions_marker(probe, "BEGIN IONS") {
             continue;
         }
 
-        let mut pepmass: Option<f64> = None;
-        let mut end_line: Option<&str> = None;
-        spectrum_frags.clear();
-        result.push_str(line);
-        result.push('\n');
+        let mut pepmass = None;
+        let mut end_marker = None;
+        frags.clear();
 
-        while lines
+        while iter
             .peek()
             .is_some_and(|next| !is_ions_marker(next, "BEGIN IONS"))
         {
-            let Some(spec_line) = lines.next() else {
+            let Some(record_line) = iter.next() else {
                 break;
             };
-            if is_ions_marker(spec_line, "END IONS") {
-                end_line = Some(spec_line);
+            if is_ions_marker(record_line, "END IONS") {
+                end_marker = Some(record_line);
                 break;
             }
-            if let Some(pm) = extract_pepmass_from_line(spec_line) {
+            if let Some(pm) = extract_pepmass_from_line(record_line) {
                 pepmass = Some(pm);
-                result.push_str(spec_line);
-                result.push('\n');
+            } else if let Some((mz, intensity)) = parse_fragment_prefix(record_line) {
+                frags.push((record_line, mz, intensity));
                 continue;
             }
-            if let Some((mz, intensity)) = parse_fragment_prefix(spec_line) {
-                spectrum_frags.push((spec_line, mz, intensity));
-            } else {
-                result.push_str(spec_line);
-                result.push('\n');
-            }
+            out.push_str(record_line);
+            out.push('\n');
         }
 
-        if let Some(pm) = pepmass
-            && let Some(ms2_peak) =
-                closest_ms2_precursor_mz(spectrum_frags.iter().map(|&(_, mz, _)| mz), pm)
-        {
-            let params = RecalibrationParams {
-                delta: ms2_peak - pm,
-                pepmass: pm,
-                model,
-            };
-            for &(frag, mz, intensity) in &spectrum_frags {
-                write_recalibrated_fragment_line(frag, mz, intensity, &mut result, params);
-            }
-        } else {
-            for &(frag, _, _) in &spectrum_frags {
-                result.push_str(frag);
-                result.push('\n');
-            }
-        }
-
-        if let Some(end_marker) = end_line {
-            result.push_str(end_marker);
-            result.push('\n');
+        emit_block_fragments(&frags, pepmass, model, &mut out);
+        if let Some(end_line) = end_marker {
+            out.push_str(end_line);
+            out.push('\n');
         }
     }
-
-    result
+    out
 }
 
-/// Applies `model` to `fragments` in place given MS1 and MS2 precursor *m/z*.
+/// Recalibrates `fragments` in place using `precursor_ms1` and `precursor_ms2`.
 pub fn recalibrate_fragments(
     fragments: &mut [Peak],
     precursor_ms1: f64,
@@ -130,14 +106,16 @@ pub fn recalibrate_fragments(
     if !precursor_ms1.is_finite() || !precursor_ms2.is_finite() || precursor_ms1 <= 0.0 {
         return;
     }
-
-    match model {
-        CalibrationModel::None => {}
-        CalibrationModel::OrbitrapPPM { lambda } => {
-            apply_orbitrap_correction(fragments, precursor_ms1, precursor_ms2, lambda);
-        }
-        CalibrationModel::TOFDa { lambda } => {
-            apply_tof_correction(fragments, precursor_ms1, precursor_ms2, lambda);
-        }
+    let delta = precursor_ms2 - precursor_ms1;
+    let negligible = match model {
+        CalibrationModel::None => true,
+        CalibrationModel::OrbitrapPPM { .. } => da_to_ppm(delta, precursor_ms1).abs() < 1e-7,
+        CalibrationModel::TOFDa { .. } => delta.abs() < 1e-14,
+    };
+    if negligible {
+        return;
+    }
+    for peak in fragments {
+        peak.mz = recalibrate_fragment_mz(peak.mz, delta, precursor_ms1, model);
     }
 }

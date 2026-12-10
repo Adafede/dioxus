@@ -61,6 +61,6 @@ pub use recalibration::types::{CalibrationModel, Peak, ShrinkageLambda};
 #[cfg(test)]
 #[expect(
     clippy::indexing_slicing,
-    reason = "tests index fixtures of asserted lengths"
+    reason = "verifier test fixtures assert lengths before indexing"
 )]
 mod tests;
