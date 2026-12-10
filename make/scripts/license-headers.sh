@@ -8,9 +8,16 @@
 set -euo pipefail
 
 missing=0
+copyright_re='^// SPDX-FileCopyrightText: Contributors to the .+$'
 while IFS= read -r f; do
-  if ! head -1 "$f" | grep -qxF '// SPDX-License-Identifier: AGPL-3.0-only' \
-     || ! head -2 "$f" | tail -1 | grep -qE '^// SPDX-FileCopyrightText: Contributors to the .+$'; then
+  line1=""
+  line2=""
+  {
+    IFS= read -r line1 || true
+    IFS= read -r line2 || true
+  } <"$f"
+  if [[ "$line1" != '// SPDX-License-Identifier: AGPL-3.0-only' ]] \
+     || [[ ! "$line2" =~ $copyright_re ]]; then
     echo "missing or misplaced SPDX header: $f" >&2
     missing=1
   fi

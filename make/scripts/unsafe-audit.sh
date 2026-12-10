@@ -144,7 +144,7 @@ while IFS= read -r root_of_crate; do
     case $root_of_crate in
         "$root"/*) kind=workspace ;;
         *)
-            if printf '%s\n' "$direct_names" | grep -qx -- "$name"; then
+            if grep -qxF -- "$name" <<<"$direct_names"; then
                 kind=direct
             else
                 kind=transitive
