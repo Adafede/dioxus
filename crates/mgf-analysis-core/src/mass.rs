@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Exact neutral monoisotopic mass derivation from SMILES and chemical formulas.
+//! Cached monoisotopic neutral mass lookups from formulas and SMILES.
 
 use std::collections::HashMap;
 use std::hash::BuildHasher;
@@ -10,51 +10,48 @@ use std::str::FromStr;
 use chematic::chem;
 use molecular_formulas::prelude::*;
 
-fn cached_mass_lookup<S: BuildHasher>(
-    raw: &str,
-    cache: &mut HashMap<String, Option<f64>, S>,
-    compute: fn(&str) -> Option<f64>,
+fn lookup_cached<S: BuildHasher>(
+    input: &str,
+    memo: &mut HashMap<String, Option<f64>, S>,
+    resolve: fn(&str) -> Option<f64>,
 ) -> Option<f64> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    let key = input.trim();
+    if key.is_empty() {
         return None;
     }
-    if let Some(mass) = cache.get(trimmed) {
-        return *mass;
+    if let Some(&cached) = memo.get(key) {
+        return cached;
     }
-    let mass = compute(trimmed);
-    cache.insert(trimmed.to_string(), mass);
-    mass
+    let computed = resolve(key);
+    memo.insert(key.to_owned(), computed);
+    computed
 }
 
-/// Computes and caches the neutral isotopologue mass derived from a SMILES string.
-pub(crate) fn exact_mass_from_smiles_cached<S: BuildHasher>(
-    smiles: &str,
-    cache: &mut HashMap<String, Option<f64>, S>,
-) -> Option<f64> {
-    cached_mass_lookup(smiles, cache, exact_mass_from_smiles_uncached)
+fn formula_neutral_mass(formula: &str) -> Option<f64> {
+    let parsed = ChemicalFormula::<u32, i32>::from_str(formula).ok()?;
+    let mass = parsed.isotopologue_mass();
+    (mass.is_finite() && mass > 0.0).then_some(mass)
 }
 
-fn exact_mass_from_smiles_uncached(smiles: &str) -> Option<f64> {
+fn smiles_neutral_mass(smiles: &str) -> Option<f64> {
     let mol = chem_depict::parse_smiles_safe(smiles).ok()?;
     if mol.atoms().any(|(_, atom)| atom.wildcard) {
         return None;
     }
-    let formula_str = chem::calc_mol_formula_with_isotopes(&mol);
-    exact_mass_from_formula_uncached(&formula_str)
+    let formula = chem::calc_mol_formula_with_isotopes(&mol);
+    formula_neutral_mass(&formula)
 }
 
-fn exact_mass_from_formula_uncached(formula: &str) -> Option<f64> {
-    ChemicalFormula::<u32, i32>::from_str(formula)
-        .ok()
-        .map(|parsed| parsed.isotopologue_mass())
-        .filter(|&mass| mass.is_finite() && mass > 0.0)
+pub(crate) fn exact_mass_from_smiles_cached<S: BuildHasher>(
+    smiles: &str,
+    memo: &mut HashMap<String, Option<f64>, S>,
+) -> Option<f64> {
+    lookup_cached(smiles, memo, smiles_neutral_mass)
 }
 
-/// Computes and caches the neutral isotopologue mass derived from a formula string.
 pub(crate) fn exact_mass_from_formula_cached<S: BuildHasher>(
     formula: &str,
-    cache: &mut HashMap<String, Option<f64>, S>,
+    memo: &mut HashMap<String, Option<f64>, S>,
 ) -> Option<f64> {
-    cached_mass_lookup(formula, cache, exact_mass_from_formula_uncached)
+    lookup_cached(formula, memo, formula_neutral_mass)
 }

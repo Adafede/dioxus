@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Root Dioxus component and shared signal state for `mgf-precursor-erro-rs`.
+//! Root Dioxus application shell, `WebMCP` metadata, and upload workflow wiring.
 
 #![expect(
     clippy::empty_enums,
-    reason = "Dioxus component macro generates a Props helper empty enum"
+    reason = "Dioxus component macro generates an empty Props marker enum"
 )]
 
 use dioxus::events::{DragData, FormData};
@@ -18,13 +18,15 @@ use ui::{
 };
 
 mod browser;
-mod diagnostics_panel;
-mod plots;
-mod recalibration_panel;
-mod results;
-mod warnings_panel;
+mod diag_ui;
+mod format_ui;
+mod plot_ui;
+mod recalibration_table;
+mod recalibration_ui;
+mod summary;
+mod warnings_ui;
 
-use self::results::ResultsPanel;
+use self::summary::ResultsPanel;
 
 const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     app_id: "mgf-precursor-erro-rs",
@@ -88,8 +90,7 @@ const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     },
 };
 
-/// Grouped reactive handles shared across upload, status, and example-loading paths.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) struct UploadSignals {
     pub(super) file_name: Signal<String>,
     pub(super) status: Signal<String>,
@@ -100,15 +101,15 @@ pub(super) struct UploadSignals {
     pub(super) analysis_generation: upload::UploadGen,
 }
 
-/// Renders the MGF precursor-error analysis UI.
+/// Root Dioxus component for MGF precursor mass-error analysis.
 ///
 /// # Errors
 ///
-/// Returns a rendering error only if the RSX tree cannot be constructed.
+/// Propagates any Dioxus RSX rendering error.
 pub fn app() -> Element {
     let signals = UploadSignals {
         file_name: use_signal(String::new),
-        status: use_signal(|| "Drop an MGF file to begin.".to_string()),
+        status: use_signal(|| "Drop an MGF file to begin.".to_owned()),
         metrics: use_signal(|| None::<PrecursorStats>),
         busy: use_signal(|| false),
         drag_active: use_signal(|| false),
@@ -128,26 +129,26 @@ pub fn app() -> Element {
 
     rsx! {
         DocumentHead {
-            title: "MGF Precursor Error".to_string(),
+            title: "MGF Precursor Error".to_owned(),
             webmcp: Some(WEBMCP_CONFIG),
-            lang: "en".to_string(),
+            lang: "en".to_owned(),
             theme_colors: Some(("#f6f8fb", "#10141b")),
         }
 
         div {
-            style: StyleBuilder::new().min_height("100vh").padding("2rem 1rem 3rem").property("background", "linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)").color("#0f172a").build(),
+            style: StyleBuilder::new().color("#0f172a").min_height("100vh").padding("2rem 1rem 3rem").property("background", "linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)").build(),
             skip_link {}
 
             main { id: "main-content",
-                style: StyleBuilder::new().property("max-width", "960px").margin("0 auto").build(),
-                h1 { style: StyleBuilder::new().margin("0 0 0.35rem").font_size("1.7rem").property("letter-spacing", "-0.02em").build(), "MGF Precursor Error" }
+                style: StyleBuilder::new().margin("0 auto").property("max-width", "960px").build(),
+                h1 { style: StyleBuilder::new().font_size("1.7rem").margin("0 0 0.35rem").property("letter-spacing", "-0.02em").build(), "MGF Precursor Error" }
                 p {
-                    style: StyleBuilder::new().margin("0 0 1.25rem").color("#475569").font_size("0.95rem").build(),
+                    style: StyleBuilder::new().font_size("0.95rem").color("#475569").margin("0 0 1.25rem").build(),
                     "Upload an MGF file and explore precursor mass errors in Da and ppm."
                 }
 
                 div {
-                    style: StyleBuilder::new().property("background", "rgba(255,255,255,0.9)").border("1px solid rgba(148,163,184,0.22)").border_radius("20px").box_shadow("0 12px 40px rgba(15, 23, 42, 0.08)").padding("1.25rem").property("backdrop-filter", "blur(12px)").build(),
+                    style: StyleBuilder::new().padding("1.25rem").border_radius("20px").border("1px solid rgba(148,163,184,0.22)").box_shadow("0 12px 40px rgba(15, 23, 42, 0.08)").property("background", "rgba(255,255,255,0.9)").property("backdrop-filter", "blur(12px)").build(),
                     UploadZone {
                         file_name: signals.file_name,
                         status: signals.status,
@@ -161,48 +162,45 @@ pub fn app() -> Element {
                         icon: "📁",
                     }
                     p {
-                        style: StyleBuilder::new().margin("0.5rem 0 0").color("#475569").font_size("0.85rem").build(),
+                        style: StyleBuilder::new().font_size("0.85rem").color("#475569").margin("0.5rem 0 0").build(),
                         "Plots cap at 5 mDa / 10 ppm for the signed-error views"
                     }
 
                     example_load_button { signals }
 
-                    ResultsPanel {
-                        signals,
-                        calibration_model,
-                        preferred_lambda,
-                        cumulative_dist_tab,
-                    }
+                    ResultsPanel { signals, calibration_model, preferred_lambda, cumulative_dist_tab }
                 }
             }
         }
         SimpleAnalyticsBadge {
-            domain: "adafede.github.io".to_string(),
-            path: "/dioxus/mgf-precursor-erro-rs/".to_string(),
+            domain: "adafede.github.io".to_owned(),
+            path: "/dioxus/mgf-precursor-erro-rs/".to_owned(),
         }
     }
 }
 
 #[component]
-fn example_load_button(mut signals: UploadSignals) -> Element {
+fn example_load_button(signals: UploadSignals) -> Element {
+    let show = signals.file_name.read().is_empty()
+        && signals.metrics.read().is_none()
+        && !(*signals.busy.read());
+    if !show {
+        return rsx! {};
+    }
     rsx! {
-        if signals.file_name.read().is_empty()
-            && signals.metrics.read().is_none()
-            && !(*signals.busy.read())
-        {
-            button {
-                r#type: "button",
-                style: StyleBuilder::new().property("margin-top", "0.8rem").border("1px solid #2563eb").border_radius("999px").property("background", "#eff6ff").color("#1d4ed8").font_size("0.84rem").font_weight("700").padding("0.45rem 0.8rem").cursor("pointer").build(),
-                onclick: move |_| {
-                    #[cfg(target_arch = "wasm32")]
-                    browser::load_example_mgf(signals);
-                    #[cfg(not(target_arch = "wasm32"))]
-                    signals
-                        .status
-                        .set("This app needs to run in a browser.".to_string());
-                },
-                "Load example MGF"
-            }
+        button {
+            r#type: "button",
+            style: StyleBuilder::new().cursor("pointer").padding("0.45rem 0.8rem").font_weight("700").font_size("0.84rem").color("#1d4ed8").border_radius("999px").border("1px solid #2563eb").property("background", "#eff6ff").property("margin-top", "0.8rem").build(),
+            onclick: move |_| {
+                #[cfg(target_arch = "wasm32")]
+                browser::load_example_mgf(signals);
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let mut status = signals.status;
+                    status.set("This app needs to run in a browser.".to_owned());
+                }
+            },
+            "Load example MGF"
         }
     }
 }

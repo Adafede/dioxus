@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Browser file ingestion, remote example fetch, and `.svg`/`.mgf` downloads.
+//! Browser file streaming, example MGF fetching, and `.svg`/`.mgf` downloads.
 
 use dioxus::html::FileData;
 use dioxus::prelude::WritableExt;
 #[cfg(target_arch = "wasm32")]
-use dioxus::prelude::spawn;
+use dioxus::prelude::{Signal, spawn};
 
 use super::UploadSignals;
 
@@ -29,41 +29,8 @@ use web_sys::Blob;
 const EXAMPLE_MGF_URL: &str =
     "https://raw.githubusercontent.com/zamboni-lab/MultiMS2/main/data/multims2_spectra.mgf";
 
-#[cfg(target_arch = "wasm32")]
-#[expect(
-    clippy::future_not_send,
-    reason = "wasm32 single-threaded executor captures JsFuture and Blob"
-)]
-async fn fetch_remote_blob(url: &str) -> Result<Blob, String> {
-    let window = web_sys::window().ok_or_else(|| "Browser window unavailable.".to_string())?;
-    let response_value = JsFuture::from(window.fetch_with_str(url))
-        .await
-        .map_err(|error| format!("Unable to fetch the example MGF: {error:?}"))?;
-    let response: web_sys::Response = response_value
-        .dyn_into()
-        .map_err(|error| format!("Expected a fetch response: {error:?}"))?;
-    if !response.ok() {
-        return Err(format!(
-            "The example MGF could not be loaded (HTTP {}).",
-            response.status()
-        ));
-    }
-    let blob_promise = response
-        .blob()
-        .map_err(|error| format!("Failed to call blob(): {error:?}"))?;
-    JsFuture::from(blob_promise)
-        .await
-        .map_err(|error| format!("Unable to read the example MGF blob: {error:?}"))
-        .and_then(|blob| {
-            blob.dyn_into::<Blob>()
-                .map_err(|error| format!("Expected a blob: {error:?}"))
-        })
-}
-
-/// Sanitizes a plot title into a `.svg` filename.
-#[cfg(any(test, target_arch = "wasm32"))]
-#[must_use]
-pub(crate) fn svg_download_filename(title: &str) -> String {
+#[cfg(any(target_arch = "wasm32", test))]
+fn svg_download_filename(title: &str) -> String {
     let mut slug = String::new();
     for ch in title.trim().chars() {
         if ch.is_ascii_alphanumeric() {
@@ -72,182 +39,193 @@ pub(crate) fn svg_download_filename(title: &str) -> String {
             slug.push('_');
         }
     }
-    let trimmed = slug.trim_matches('_');
-    let stem = if trimmed.is_empty() {
-        "plot"
-    } else {
-        trimmed.strip_suffix("_svg").unwrap_or(trimmed)
-    };
+    let clean = slug.trim_matches('_');
+    let stem = clean.strip_suffix("_svg").unwrap_or(clean);
     let stem = if stem.is_empty() { "plot" } else { stem };
     format!("{stem}.svg")
 }
 
 #[cfg(target_arch = "wasm32")]
-use dioxus::prelude::Signal;
-
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn download_svg(svg: &str, title: &str, mut status: Signal<String>) {
-    let filename = svg_download_filename(title);
-    match upload::download_svg(svg, &filename) {
-        Ok(()) => status.set(format!("Downloaded: {filename}")),
-        Err(err) => status.set(format!("SVG download error: {err}")),
-    }
-}
-
-#[must_use]
-pub(crate) fn recalibrated_mgf_filename(filename: &str) -> String {
-    let base = if filename.len() >= 4
-        && filename
-            .get(filename.len() - 4..)
-            .is_some_and(|ext| ext.eq_ignore_ascii_case(".mgf"))
-    {
-        filename.get(..filename.len() - 4).unwrap_or(filename)
-    } else {
-        filename
+pub(super) fn download_svg(svg: &str, title: &str, mut status: Signal<String>) {
+    let name = svg_download_filename(title);
+    let msg = match upload::download_svg(svg, &name) {
+        Ok(()) => format!("Downloaded: {name}"),
+        Err(err) => format!("SVG download error: {err}"),
     };
-    format!("{base}_recalibrated.mgf")
+    status.set(msg);
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[must_use]
+fn recalibrated_mgf_filename(filename: &str) -> String {
+    let prefix = filename
+        .len()
+        .checked_sub(4)
+        .filter(|&cut| {
+            filename
+                .get(cut..)
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(".mgf"))
+        })
+        .and_then(|cut| filename.get(..cut))
+        .unwrap_or(filename);
+    format!("{prefix}_recalibrated.mgf")
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn download_recalibrated_mgf(filename: &str, content: &str) -> Result<String, String> {
-    let download_name = recalibrated_mgf_filename(filename);
-    upload::download_text(content, &download_name).map_err(|err| err.to_string())?;
-    Ok(download_name)
+pub(super) fn download_recalibrated_mgf(filename: &str, content: &str) -> Result<String, String> {
+    let out_name = recalibrated_mgf_filename(filename);
+    upload::download_text(content, &out_name).map_err(|err| err.to_string())?;
+    Ok(out_name)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) fn download_recalibrated_mgf(filename: &str, _content: &str) -> Result<String, String> {
-    let _download_name = recalibrated_mgf_filename(filename);
-    Err("Download is only available in the browser".to_string())
+pub(super) fn download_recalibrated_mgf(_filename: &str, _content: &str) -> Result<String, String> {
+    Err("Download is only available in the browser".to_owned())
 }
 
 #[cfg(target_arch = "wasm32")]
 #[expect(
     clippy::future_not_send,
-    reason = "wasm32 single-threaded executor captures BlobSource and StreamError futures"
+    reason = "wasm32 single-threaded runtime captures JsFuture and web_sys::Blob"
 )]
-async fn scan_blob_with_progress(
-    blob: &Blob,
-    on_progress: impl FnMut(u64, u64),
-) -> Result<(PrecursorStats, String), UploadError> {
-    let mut reader = BlobLines::new(BlobSource::new(blob), on_progress);
-    let mut ingestor = LineIngestor::default();
-    let mut raw_content = String::new();
-    let mut raw_retention_capped = false;
-
-    while let Some(line) = reader.next_line().await? {
-        ingestor.feed_line(&line);
-        append_retained_line(
-            &mut raw_content,
-            &mut raw_retention_capped,
-            &line,
-            MAX_RAW_RETENTION_BYTES,
-        );
+async fn fetch_example_blob(url: &str) -> Result<Blob, String> {
+    let win = web_sys::window().ok_or_else(|| "Browser window unavailable.".to_owned())?;
+    let resp_val = JsFuture::from(win.fetch_with_str(url))
+        .await
+        .map_err(|err| format!("Unable to fetch the example MGF: {err:?}"))?;
+    let resp: web_sys::Response = resp_val
+        .dyn_into()
+        .map_err(|err| format!("Expected a fetch response: {err:?}"))?;
+    if !resp.ok() {
+        return Err(format!(
+            "The example MGF could not be loaded (HTTP {}).",
+            resp.status()
+        ));
     }
-
-    let mut result = ingestor.finish();
-    result.raw_retention_capped = raw_retention_capped;
-    Ok((result, raw_content))
+    let promise = resp
+        .blob()
+        .map_err(|err| format!("Failed to call blob(): {err:?}"))?;
+    JsFuture::from(promise)
+        .await
+        .map_err(|err| format!("Unable to read the example MGF blob: {err:?}"))?
+        .dyn_into::<Blob>()
+        .map_err(|err| format!("Expected a blob: {err:?}"))
 }
 
 #[cfg(target_arch = "wasm32")]
-fn start_analysis(blob: Blob, mut signals: UploadSignals, generation: u64) {
+#[expect(
+    clippy::future_not_send,
+    reason = "wasm32 single-threaded runtime captures BlobSource and stream futures"
+)]
+async fn scan_blob(
+    blob: &Blob,
+    on_progress: impl FnMut(u64, u64),
+) -> Result<(PrecursorStats, String), UploadError> {
+    let mut lines = BlobLines::new(BlobSource::new(blob), on_progress);
+    let mut ingestor = LineIngestor::new();
+    let mut retained = String::new();
+    let mut capped = false;
+
+    while let Some(line) = lines.next_line().await? {
+        ingestor.feed_line(&line);
+        append_retained_line(&mut retained, &mut capped, &line, MAX_RAW_RETENTION_BYTES);
+    }
+    let mut stats = ingestor.finish();
+    stats.raw_retention_capped = capped;
+    Ok((stats, retained))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn run_blob_scan(blob: Blob, mut signals: UploadSignals, gen_id: u64) {
     spawn(async move {
         let total_bytes = BlobSource::new(&blob).total_bytes();
-        if !signals.analysis_generation.is_current(generation) {
+        if !signals.analysis_generation.is_current(gen_id) {
             return;
         }
         signals
             .status
             .set(format!("Scanning {total_bytes} bytes..."));
 
-        match scan_blob_with_progress(&blob, |processed, total| {
-            if signals.analysis_generation.is_current(generation) {
-                signals.status.set(format!(
-                    "Scanning... {}/{} bytes",
-                    processed.min(total),
-                    total
-                ));
-            }
-        })
-        .await
-        {
-            Ok((result, raw_content)) => {
-                if !signals.analysis_generation.is_current(generation) {
-                    return;
-                }
+        let outcome = scan_blob(&blob, |done, total| {
+            if signals.analysis_generation.is_current(gen_id) {
                 signals
                     .status
-                    .set(format!("Processed {} spectra.", result.total_spectra));
-                signals.original_mgf_content.set(raw_content);
-                signals.metrics.set(Some(result));
+                    .set(format!("Scanning... {}/{total} bytes", done.min(total)));
             }
-            Err(error) => {
-                if !signals.analysis_generation.is_current(generation) {
-                    return;
-                }
-                signals.status.set(format!("Error scanning MGF: {error}"));
+        })
+        .await;
+
+        if !signals.analysis_generation.is_current(gen_id) {
+            return;
+        }
+        match outcome {
+            Ok((stats, raw)) => {
+                signals
+                    .status
+                    .set(format!("Processed {} spectra.", stats.total_spectra));
+                signals.original_mgf_content.set(raw);
+                signals.metrics.set(Some(stats));
+            }
+            Err(err) => {
+                signals.status.set(format!("Error scanning MGF: {err}"));
                 signals.original_mgf_content.set(String::new());
                 signals.metrics.set(None);
             }
         }
-        if signals.analysis_generation.is_current(generation) {
-            signals.busy.set(false);
-        }
+        signals.busy.set(false);
     });
 }
 
 #[cfg(target_arch = "wasm32")]
-fn begin_analysis_from_blob(blob: Blob, file_name: String, mut signals: UploadSignals) {
-    let generation = signals.analysis_generation.advance();
+fn start_from_blob(blob: Blob, file_name: String, mut signals: UploadSignals) {
+    let gen_id = signals.analysis_generation.advance();
     signals.file_name.set(file_name);
     signals.busy.set(true);
     signals.drag_active.set(false);
-    signals.status.set("Reading MGF...".to_string());
+    signals.status.set("Reading MGF...".to_owned());
     signals.original_mgf_content.set(String::new());
     signals.metrics.set(None);
-    start_analysis(blob, signals, generation);
+    run_blob_scan(blob, signals, gen_id);
 }
 
-/// Dispatches uploaded file data on `wasm32` or displays browser-only notice on host.
 pub(super) fn attempt_analysis_from_files(files: &[FileData], signals: UploadSignals) {
     upload::dispatch_file_upload(files, signals.status, |file| {
         #[cfg(target_arch = "wasm32")]
-        begin_analysis_from_blob(file.blob, file.name, signals);
+        start_from_blob(file.blob, file.name, signals);
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let mut signals = signals;
-            signals.drag_active.set(false);
-            signals.original_mgf_content.set(String::new());
-            signals.metrics.set(None);
-            signals.busy.set(false);
-            upload::report_browser_only_upload(signals.file_name, signals.status, file.name);
+            let mut s = signals;
+            s.drag_active.set(false);
+            s.original_mgf_content.set(String::new());
+            s.metrics.set(None);
+            s.busy.set(false);
+            upload::report_browser_only_upload(s.file_name, s.status, file.name);
         }
     });
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn load_example_mgf(mut signals: UploadSignals) {
-    let generation = signals.analysis_generation.advance();
+pub(super) fn load_example_mgf(mut signals: UploadSignals) {
+    let gen_id = signals.analysis_generation.advance();
     signals.busy.set(true);
-    signals.status.set("Loading example MGF...".to_string());
+    signals.status.set("Loading example MGF...".to_owned());
     signals.original_mgf_content.set(String::new());
     signals.metrics.set(None);
     spawn(async move {
-        match fetch_remote_blob(EXAMPLE_MGF_URL).await {
+        match fetch_example_blob(EXAMPLE_MGF_URL).await {
             Ok(blob) => {
-                if !signals.analysis_generation.is_current(generation) {
+                if !signals.analysis_generation.is_current(gen_id) {
                     return;
                 }
-                signals.file_name.set("multims2_spectra.mgf".to_string());
-                start_analysis(blob, signals, generation);
+                signals.file_name.set("multims2_spectra.mgf".to_owned());
+                run_blob_scan(blob, signals, gen_id);
             }
-            Err(error) => {
-                if !signals.analysis_generation.is_current(generation) {
+            Err(err) => {
+                if !signals.analysis_generation.is_current(gen_id) {
                     return;
                 }
-                signals.status.set(error);
+                signals.status.set(err);
                 signals.busy.set(false);
             }
         }
@@ -262,15 +240,18 @@ mod tests {
     fn recalibrated_mgf_filename_strips_mgf_suffix_case_insensitively() {
         assert_eq!(
             recalibrated_mgf_filename("spectra.mgf"),
-            "spectra_recalibrated.mgf"
+            "spectra_recalibrated.mgf",
+            "lowercase .mgf suffix should be replaced"
         );
         assert_eq!(
             recalibrated_mgf_filename("spectra.MGF"),
-            "spectra_recalibrated.mgf"
+            "spectra_recalibrated.mgf",
+            "uppercase .MGF suffix should be replaced"
         );
         assert_eq!(
             recalibrated_mgf_filename("spectra"),
-            "spectra_recalibrated.mgf"
+            "spectra_recalibrated.mgf",
+            "missing suffix should still append _recalibrated.mgf"
         );
     }
 
@@ -278,13 +259,23 @@ mod tests {
     fn svg_download_filename_sanitizes_titles_and_appends_svg() {
         assert_eq!(
             svg_download_filename("Absolute Mass Error Distribution"),
-            "absolute_mass_error_distribution.svg"
+            "absolute_mass_error_distribution.svg",
+            "spaces should become underscores"
         );
         assert_eq!(
             svg_download_filename("Error (ppm / mDa)"),
-            "error_ppm_mda.svg"
+            "error_ppm_mda.svg",
+            "punctuation should collapse to single underscores"
         );
-        assert_eq!(svg_download_filename("chart.svg"), "chart.svg");
-        assert_eq!(svg_download_filename("   "), "plot.svg");
+        assert_eq!(
+            svg_download_filename("chart.svg"),
+            "chart.svg",
+            "existing .svg extension should not be doubled"
+        );
+        assert_eq!(
+            svg_download_filename("   "),
+            "plot.svg",
+            "blank title should fall back to plot.svg"
+        );
     }
 }

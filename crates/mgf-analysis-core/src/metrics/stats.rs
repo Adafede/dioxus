@@ -1,76 +1,73 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Streaming [`PrecursorStats`] accumulator definition and query methods.
+//! Streaming `PrecursorStats` summary state, reservoir sampling, and sorted queries.
 
 use std::collections::BTreeMap;
 
 use super::{ErrorBucket, HighErrorSmilesDetail, MedianTracker, PlotPoint, WarningDetail};
 use crate::numeric::reservoir_index;
 
-/// Streaming precursor mass-error accumulator.
-///
-/// Reservoir arrays (`MAX_ECDF_POINTS`, `MAX_PLOT_POINTS`) and scalar moments use
-/// bounded memory, whereas exact running medians keep `O(N)` dual-heap trackers.
+/// Streaming precursor mass-error summary, compliance counts, warnings, and reservoirs.
 #[derive(Clone, Debug, Default)]
 pub struct PrecursorStats {
-    /// Spectra with both a precursor measurement and usable reference mass + supported adduct.
+    /// Comparable spectra with valid precursor, reference mass, and adduct.
     pub spectra: usize,
-    /// Total spectrum blocks encountered (including skipped).
+    /// Total completed spectrum blocks seen.
     pub total_spectra: usize,
-    /// Blocks skipped due to unresolved mass or unsupported adduct.
+    /// Skipped spectrum blocks.
     pub skipped_spectra: usize,
-    /// Count of spectra skipped due to unparsable SMILES/formula.
+    /// Spectra skipped due to unparsable SMILES.
     pub unparsed_smiles: usize,
-    /// Unparsable SMILES counts keyed by SMILES text.
+    /// Per-SMILES warning details for unparsable SMILES.
     pub unparsed_smiles_warnings: BTreeMap<String, WarningDetail>,
     /// Minimum observed precursor `m/z`.
     pub observed_precursor_min: f64,
     /// Maximum observed precursor `m/z`.
     pub observed_precursor_max: f64,
-    /// Running mean observed precursor `m/z`.
+    /// Mean observed precursor `m/z`.
     pub observed_precursor_mean: f64,
-    /// Exact running median observed precursor `m/z`.
+    /// Median observed precursor `m/z`.
     pub observed_precursor_median: f64,
     /// Mean absolute error (Da).
     pub abs_error_da_mean: f64,
     /// Median absolute error (Da).
     pub abs_error_da_median: f64,
-    /// Root-mean-square error (Da), accumulated from running mean-square.
+    /// RMS absolute error (Da).
     pub abs_error_da_rms: f64,
     /// Mean absolute error (ppm).
     pub abs_error_ppm_mean: f64,
     /// Median absolute error (ppm).
     pub abs_error_ppm_median: f64,
-    /// Root-mean-square error (ppm), accumulated from running mean-square.
+    /// RMS absolute error (ppm).
     pub abs_error_ppm_rms: f64,
-    /// Spectra with `<= 0.1 mDa` absolute error.
+    /// Spectra with error `<= 0.1 mDa`.
     pub within_0_1_mda: usize,
-    /// Spectra in `(0.1, 0.5] mDa`.
+    /// Spectra with error in `(0.1, 0.5] mDa`.
     pub within_0_5_mda: usize,
-    /// Spectra in `(0.5, 1.0] mDa`.
+    /// Spectra with error in `(0.5, 1.0] mDa`.
     pub within_1_mda: usize,
-    /// Spectra in `(1.0, 5.0] mDa`.
+    /// Spectra with error in `(1.0, 5.0] mDa`.
     pub within_5_mda: usize,
-    /// Spectra with `> 5.0 mDa` absolute error.
+    /// Spectra with error `> 5.0 mDa`.
     pub above_5_mda: usize,
-    /// Spectra with `<= 0.5 ppm` absolute error.
+    /// Spectra with error `<= 0.5 ppm`.
     pub within_0_5_ppm: usize,
-    /// Spectra in `(0.5, 1.0] ppm`.
+    /// Spectra with error in `(0.5, 1.0] ppm`.
     pub within_1_ppm: usize,
-    /// Spectra in `(1.0, 5.0] ppm`.
+    /// Spectra with error in `(1.0, 5.0] ppm`.
     pub within_5_ppm: usize,
-    /// Spectra in `(5.0, 10.0] ppm`.
+    /// Spectra with error in `(5.0, 10.0] ppm`.
     pub within_10_ppm: usize,
-    /// Spectra with `> 10.0 ppm` absolute error.
+    /// Spectra with error `> 10.0 ppm`.
     pub above_10_ppm: usize,
-    /// Reservoir-sampled absolute errors in Da (`MAX_ECDF_POINTS`).
+    /// Reservoir-sampled absolute errors in Da.
     pub absolute_error_da_values: Vec<f64>,
-    /// Reservoir-sampled absolute errors in ppm (`MAX_ECDF_POINTS`).
+    /// Reservoir-sampled absolute errors in ppm.
     pub absolute_error_ppm_values: Vec<f64>,
     pub(super) absolute_error_da_sample_seen: usize,
     pub(super) absolute_error_ppm_sample_seen: usize,
-    /// Reservoir-sampled scatter points (`MAX_PLOT_POINTS`).
+    /// Reservoir-sampled scatter points.
     pub plot_points: Vec<PlotPoint>,
     pub(super) plot_point_stream_seen: usize,
     pub(super) observed_precursor_median_tracker: MedianTracker,
@@ -78,39 +75,33 @@ pub struct PrecursorStats {
     pub(super) abs_error_ppm_median_tracker: MedianTracker,
     /// Unrecognized adduct counts keyed by raw `ADDUCT=` text.
     pub unrecognized_adducts: BTreeMap<String, usize>,
-    /// Spectra exceeding `0.01 Da` error keyed by SMILES.
+    /// Outliers exceeding `0.01 Da` keyed by SMILES.
     pub high_error_smiles: BTreeMap<String, HighErrorSmilesDetail>,
-    /// `true` when raw MGF retention exceeded `MAX_RAW_RETENTION_BYTES`.
+    /// True when raw MGF retention hit `MAX_RAW_RETENTION_BYTES`.
     pub raw_retention_capped: bool,
 }
 
-pub(super) fn push_reservoir<T>(
-    value: T,
-    values: &mut Vec<T>,
-    seen: &mut usize,
-    max_points: usize,
-) {
+pub(super) fn sample_into<T>(item: T, buf: &mut Vec<T>, seen: &mut usize, cap: usize) {
     *seen = seen.saturating_add(1);
-    if values.len() < max_points {
-        values.push(value);
+    if buf.len() < cap {
+        buf.push(item);
         return;
     }
-    let idx = reservoir_index(*seen);
-    if idx < max_points
-        && let Some(slot) = values.get_mut(idx)
+    let slot = reservoir_index(*seen);
+    if slot < cap
+        && let Some(dest) = buf.get_mut(slot)
     {
-        *slot = value;
+        *dest = item;
     }
 }
 
 impl PrecursorStats {
-    /// Accounts for one spectrum block skipped due to unparsable or unsupported metadata.
     pub(crate) const fn record_skipped(&mut self) {
         self.total_spectra += 1;
         self.skipped_spectra += 1;
     }
 
-    /// Returns the cumulative count for the given tolerance [`ErrorBucket`].
+    /// Cumulative count for tolerance `bucket` (`Above*` returns tail count).
     #[must_use]
     pub const fn cumulative_bucket_count(&self, bucket: ErrorBucket) -> usize {
         match bucket {
@@ -133,44 +124,51 @@ impl PrecursorStats {
         }
     }
 
-    /// Unparsable SMILES warnings sorted by descending count then lexicographically.
+    /// Unparsable SMILES warnings sorted by count descending, then SMILES ascending.
     #[must_use]
     pub fn sorted_unparsed_warnings(&self) -> Vec<(&str, &WarningDetail)> {
-        let mut items: Vec<_> = self
+        let mut rows: Vec<_> = self
             .unparsed_smiles_warnings
             .iter()
             .map(|(k, v)| (k.as_str(), v))
             .collect();
-        items.sort_by(|(ls, ld), (rs, rd)| rd.count.cmp(&ld.count).then_with(|| ls.cmp(rs)));
-        items
+        rows.sort_by(|(first_key, first_val), (other_key, other_val)| {
+            let count_ord = other_val.count.cmp(&first_val.count);
+            count_ord.then_with(|| first_key.cmp(other_key))
+        });
+        rows
     }
 
-    /// Unrecognized adducts sorted by descending count then lexicographically.
+    /// Unrecognized adducts sorted by count descending, then label ascending.
     #[must_use]
     pub fn sorted_unrecognized_adducts(&self) -> Vec<(&str, usize)> {
-        let mut items: Vec<_> = self
+        let mut rows: Vec<_> = self
             .unrecognized_adducts
             .iter()
             .map(|(k, &v)| (k.as_str(), v))
             .collect();
-        items.sort_by(|(la, lc), (ra, rc)| rc.cmp(lc).then_with(|| la.cmp(ra)));
-        items
+        rows.sort_by(|(first_key, first_cnt), (other_key, other_cnt)| {
+            let count_ord = other_cnt.cmp(first_cnt);
+            count_ord.then_with(|| first_key.cmp(other_key))
+        });
+        rows
     }
 
-    /// High-error SMILES (`> 0.01 Da`) sorted by descending max error, count, then SMILES.
+    /// High-error SMILES sorted by worst Da error descending, count descending, then SMILES
+    /// ascending.
     #[must_use]
     pub fn sorted_high_error_smiles(&self) -> Vec<(&str, &HighErrorSmilesDetail)> {
-        let mut items: Vec<_> = self
+        let mut rows: Vec<_> = self
             .high_error_smiles
             .iter()
             .map(|(k, v)| (k.as_str(), v))
             .collect();
-        items.sort_by(|(ls, ld), (rs, rd)| {
-            rd.max_abs_error_da
-                .total_cmp(&ld.max_abs_error_da)
-                .then_with(|| rd.count.cmp(&ld.count))
-                .then_with(|| ls.cmp(rs))
+        rows.sort_by(|(first_key, first_val), (other_key, other_val)| {
+            let other_da = other_val.max_abs_error_da;
+            let ord = other_da.total_cmp(&first_val.max_abs_error_da);
+            let cnt_ord = other_val.count.cmp(&first_val.count);
+            ord.then(cnt_ord).then_with(|| first_key.cmp(other_key))
         });
-        items
+        rows
     }
 }

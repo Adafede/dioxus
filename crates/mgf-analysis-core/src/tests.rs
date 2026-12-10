@@ -10,8 +10,9 @@ mod mass;
 mod metrics;
 
 pub(crate) fn assert_close(actual: f64, expected: f64, tol: f64, label: &str) {
+    let diff = (actual - expected).abs();
     assert!(
-        (actual - expected).abs() < tol,
+        diff < tol,
         "{label}: expected {expected:.7}, got {actual:.7}"
     );
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Precursor error statistics, error buckets, running medians, and warning records.
+//! Precursor error units, tolerance buckets, dual-heap median tracker, and detail types.
 
 pub(crate) mod record;
 pub(crate) mod stats;
@@ -10,28 +10,24 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use crate::adduct::AdductFamily;
-use crate::numeric::OrderedF64;
+use crate::numeric::{OrderedF64, usize_to_f64};
 
-/// Reference mDa compliance thresholds.
 pub(crate) const MDA_THRESHOLDS: [f64; 4] = [0.1, 0.5, 1.0, 5.0];
-/// Reference ppm compliance thresholds.
 pub(crate) const PPM_THRESHOLDS: [f64; 4] = [0.5, 1.0, 5.0, 10.0];
-/// Reservoir cap for raw plot point retention.
 pub(crate) const MAX_PLOT_POINTS: usize = 10_000;
-/// Reservoir cap for empirical CDF values.
 pub(crate) const MAX_ECDF_POINTS: usize = 20_000;
 
-/// Display unit for mass-error distributions and compliance thresholds.
+/// Unit for precursor mass errors (`mDa` or `ppm`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ErrorUnit {
-    /// Absolute mass error in millidaltons (mDa).
+    /// Absolute mass error in millidaltons.
     Mda,
-    /// Relative mass error in parts-per-million (ppm).
+    /// Relative mass error in parts per million.
     Ppm,
 }
 
 impl ErrorUnit {
-    /// Short display unit suffix (`"mDa"` or `"ppm"`).
+    /// Display suffix (`"mDa"` or `"ppm"`).
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -40,7 +36,7 @@ impl ErrorUnit {
         }
     }
 
-    /// Reference cutoffs displayed on log-scale plots.
+    /// Reference compliance cutoffs for this unit.
     #[must_use]
     pub const fn plot_thresholds(self) -> &'static [f64] {
         match self {
@@ -50,7 +46,7 @@ impl ErrorUnit {
     }
 }
 
-/// Typed tolerance compliance bucket matching the summary grid in the UI.
+/// Tolerance compliance band for `mDa` and `ppm` error summaries.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ErrorBucket {
     /// `<= 0.1 mDa`.
@@ -76,7 +72,7 @@ pub enum ErrorBucket {
 }
 
 impl ErrorBucket {
-    /// All ten compliance buckets in display order.
+    /// All compliance buckets in display order.
     pub const ALL: [Self; 10] = [
         Self::Within0_1Mda,
         Self::Within0_5Mda,
@@ -90,7 +86,7 @@ impl ErrorBucket {
         Self::Above10Ppm,
     ];
 
-    /// Card label shown in compliance tiles.
+    /// Display label for compliance tiles.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -107,7 +103,7 @@ impl ErrorBucket {
         }
     }
 
-    /// Severity step (`0..=4`) mapped onto the BATLOW palette.
+    /// Palette severity tier in `0..=4`.
     #[must_use]
     pub const fn severity_level(self) -> usize {
         match self {
@@ -120,59 +116,57 @@ impl ErrorBucket {
     }
 }
 
-/// Dual-heap streaming exact median and running-RMS tracker.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MedianTracker {
-    lower: BinaryHeap<OrderedF64>,
-    upper: BinaryHeap<Reverse<OrderedF64>>,
-    count: usize,
+    lo: BinaryHeap<OrderedF64>,
+    hi: BinaryHeap<Reverse<OrderedF64>>,
+    n: usize,
     mean_sq: f64,
 }
 
 impl MedianTracker {
-    /// Pushes one value into the tracker, ignoring non-finite inputs.
     pub(crate) fn push(&mut self, value: f64) {
         if !value.is_finite() {
             return;
         }
-        self.count += 1;
-        let n = crate::numeric::usize_to_f64(self.count);
-        self.mean_sq += (value * value - self.mean_sq) / n;
-        if self.lower.peek().is_none_or(|entry| value <= entry.0) {
-            self.lower.push(OrderedF64(value));
+        self.n += 1;
+        let denom = usize_to_f64(self.n);
+        self.mean_sq += value.mul_add(value, -self.mean_sq) / denom;
+
+        if self.lo.peek().is_none_or(|top| value <= top.0) {
+            self.lo.push(OrderedF64(value));
         } else {
-            self.upper.push(Reverse(OrderedF64(value)));
+            self.hi.push(Reverse(OrderedF64(value)));
         }
 
-        if self.lower.len() > self.upper.len() + 1 {
-            if let Some(OrderedF64(top)) = self.lower.pop() {
-                self.upper.push(Reverse(OrderedF64(top)));
+        if self.lo.len() > self.hi.len() + 1 {
+            if let Some(moved) = self.lo.pop() {
+                self.hi.push(Reverse(moved));
             }
-        } else if self.upper.len() > self.lower.len()
-            && let Some(Reverse(OrderedF64(top))) = self.upper.pop()
+        } else if self.hi.len() > self.lo.len()
+            && let Some(Reverse(moved)) = self.hi.pop()
         {
-            self.lower.push(OrderedF64(top));
+            self.lo.push(moved);
         }
     }
 
-    /// Returns the median of all pushed finite values, or `0.0` when empty.
     #[must_use]
     pub(crate) fn median(&self) -> f64 {
-        if self.lower.is_empty() && self.upper.is_empty() {
-            0.0
-        } else if self.lower.len() > self.upper.len() {
-            self.lower.peek().map_or(0.0, |entry| entry.0)
+        if self.lo.is_empty() && self.hi.is_empty() {
+            return 0.0;
+        }
+        let lo_val = self.lo.peek().map_or(0.0, |v| v.0);
+        if self.lo.len() > self.hi.len() {
+            lo_val
         } else {
-            let lower = self.lower.peek().map_or(0.0, |entry| entry.0);
-            let upper = self.upper.peek().map_or(0.0, |entry| entry.0.0);
-            lower.midpoint(upper)
+            let hi_val = self.hi.peek().map_or(0.0, |v| v.0.0);
+            lo_val.midpoint(hi_val)
         }
     }
 
-    /// Returns the root-mean-square of all pushed finite values, or `0.0` when empty.
     #[must_use]
     pub(crate) fn rms(&self) -> f64 {
-        if self.count == 0 {
+        if self.n == 0 {
             0.0
         } else {
             self.mean_sq.max(0.0).sqrt()
@@ -180,78 +174,65 @@ impl MedianTracker {
     }
 }
 
-/// Single observed spectrum point retained for scatter and recalibration diagnostics.
+/// Sampled spectrum point used for scatter plots and recalibration previews.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlotPoint {
-    /// Grouped adduct family for legend colorization.
+    /// Adduct family classification.
     pub adduct_family: AdductFamily,
-    /// Observed precursor `m/z` from `PEPMASS=`/`PRECURSOR_MZ=`.
+    /// Observed precursor `m/z` from header.
     pub pepmass_header: f64,
-    /// Matched MS2 precursor peak near `PEPMASS`, if detected.
+    /// Closest MS2 precursor peak `m/z`, if matched.
     pub ms2_precursor_peak: Option<f64>,
     /// Signed mass error in Da (`observed - expected`).
     pub signed_error_da: f64,
     /// Signed mass error in ppm.
     pub signed_error_ppm: f64,
-    /// Theoretical precursor `m/z` used as reference.
+    /// Theoretical precursor `m/z`.
     pub expected_mass: Option<f64>,
 }
 
-/// Single observation folded into [`PrecursorStats`](stats::PrecursorStats) accumulators and reservoirs.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ErrorMeasurement<'a> {
-    /// Absolute mass error (Da).
     pub(crate) abs_error_da: f64,
-    /// Absolute mass error (ppm).
     pub(crate) abs_ppm: f64,
-    /// Adduct family label.
     pub(crate) adduct_family: AdductFamily,
-    /// Signed error (ppm).
     pub(crate) ppm_error: f64,
-    /// Signed error (Da).
     pub(crate) signed_error_da: f64,
-    /// Header precursor `m/z`.
     pub(crate) pepmass_header: f64,
-    /// Detected MS2 precursor peak, if any.
     pub(crate) ms2_precursor_peak: Option<f64>,
-    /// Optional SMILES annotation.
     pub(crate) smiles: Option<&'a str>,
-    /// Reference neutral exact mass (Da).
     pub(crate) calculated_mass: Option<f64>,
-    /// Expected ionized precursor `m/z`.
     pub(crate) expected_mass: Option<f64>,
-    /// Optional normalized adduct annotation.
     pub(crate) adduct: Option<&'a str>,
-    /// Optional molecular formula annotation.
     pub(crate) formula: Option<&'a str>,
 }
 
-/// Warning metadata aggregated per unparsable SMILES string.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Aggregated count and optional formula for an unparsable SMILES string.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WarningDetail {
-    /// Occurrence count across spectra.
+    /// Number of skipped spectra with this SMILES.
     pub count: usize,
-    /// First non-empty `FORMULA=` observed alongside this SMILES.
+    /// First non-empty `FORMULA=` observed with this SMILES.
     pub formula: Option<String>,
 }
 
-/// Worst-error metadata aggregated per SMILES exceeding `0.01 Da`.
+/// Aggregated outlier metadata for SMILES exceeding `0.01 Da` precursor error.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HighErrorSmilesDetail {
-    /// Occurrence count above threshold.
+    /// Occurrences above `0.01 Da`.
     pub count: usize,
-    /// Reference neutral exact mass.
+    /// Neutral monoisotopic mass (Da).
     pub calculated_mass: Option<f64>,
-    /// Derived expected precursor `m/z`.
+    /// Expected ionized precursor `m/z`.
     pub expected_mass: Option<f64>,
-    /// Adduct label for the worst occurrence.
+    /// Adduct label associated with the worst error.
     pub adduct: Option<String>,
-    /// Optional formula string.
+    /// Formula string if present.
     pub formula: Option<String>,
-    /// Worst absolute error (Da).
+    /// Maximum observed absolute error (Da).
     pub max_abs_error_da: f64,
-    /// Associated absolute error (ppm).
+    /// Absolute error (ppm) at the worst occurrence.
     pub max_abs_error_ppm: Option<f64>,
-    /// Observed precursor `m/z` for the worst occurrence.
+    /// Observed precursor `m/z` at the worst occurrence.
     pub observed_precursor_mz: Option<f64>,
 }
