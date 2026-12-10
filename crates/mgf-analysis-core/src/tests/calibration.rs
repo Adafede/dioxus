@@ -134,3 +134,67 @@ fn lambda_monotonicity_and_orbitrap_self_calibration_invariant() {
         }
     }
 }
+
+#[test]
+fn shrinkage_closest_peak_and_edge_guards() {
+    use crate::recalibration::calibration::recalibrate_fragment_mz;
+    use crate::recalibration::parsing::closest_ms2_precursor_mz;
+
+    assert_eq!(
+        CalibrationModel::None.shrinkage(),
+        None,
+        "None model has no shrinkage"
+    );
+    assert_eq!(
+        CalibrationModel::tof(0.4)
+            .shrinkage()
+            .map(ShrinkageLambda::get),
+        Some(0.4),
+        "TOF model exposes shrinkage lambda"
+    );
+    assert_eq!(
+        CalibrationModel::orbitrap(0.8)
+            .shrinkage()
+            .map(ShrinkageLambda::get),
+        Some(0.8),
+        "Orbitrap model exposes shrinkage lambda"
+    );
+
+    assert_eq!(
+        closest_ms2_precursor_mz([500.005], 0.0),
+        None,
+        "non-positive pepmass yields None"
+    );
+    assert_eq!(
+        closest_ms2_precursor_mz([500.010, 500.002, 500.008], 500.0),
+        Some(500.002),
+        "selects strictly closest MS2 peak within tolerance"
+    );
+    assert_eq!(
+        closest_ms2_precursor_mz([100.015], 100.0),
+        None,
+        "within 0.02 Da but > 100 ppm must be rejected"
+    );
+
+    let tof = CalibrationModel::tof(1.0);
+    let orb = CalibrationModel::orbitrap(1.0);
+    assert!(
+        recalibrate_fragment_mz(f64::NAN, 0.01, 500.0, tof).is_nan(),
+        "NaN mz returned unchanged"
+    );
+    assert_eq!(
+        recalibrate_fragment_mz(100.0, f64::INFINITY, 500.0, tof),
+        100.0,
+        "non-finite delta leaves mz unchanged"
+    );
+    assert_eq!(
+        recalibrate_fragment_mz(100.0, 0.01, 0.0, orb),
+        100.0,
+        "non-positive pepmass leaves Orbitrap mz unchanged"
+    );
+    assert_eq!(
+        recalibrate_fragment_mz(0.001, 0.01, 500.0, tof),
+        0.001,
+        "correction yielding non-positive mz falls back to input"
+    );
+}

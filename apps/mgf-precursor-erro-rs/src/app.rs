@@ -204,3 +204,24 @@ fn example_load_button(signals: UploadSignals) -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use dioxus::prelude::VirtualDom;
+
+    use super::app;
+
+    #[test]
+    fn app_renders_landmarks_upload_zone_and_analytics_badge() {
+        let mut dom = VirtualDom::new(app);
+        let rendered = format!("{:?}", dom.rebuild_to_vec());
+        assert!(
+            rendered.contains("Drop an MGF file to begin."),
+            "initial status should appear in root render: {rendered}"
+        );
+        assert!(
+            rendered.contains("adafede.github.io") && rendered.contains("mgf-precursor-erro-rs"),
+            "root render should include SimpleAnalyticsBadge: {rendered}"
+        );
+    }
+}
