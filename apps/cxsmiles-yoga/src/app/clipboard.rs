@@ -40,9 +40,15 @@ fn trigger_copy(text: &str, mut copy_seq: Signal<u64>, mut copy_state: Signal<Co
     spawn(async move {
         let mut eval = dioxus::document::eval(
             "const text = await dioxus.recv(); \
-             if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') { return false; } \
-             await navigator.clipboard.writeText(text); \
-             return true;",
+             if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') { \
+                 dioxus.send(false); return; \
+             } \
+             try { \
+                 await navigator.clipboard.writeText(text); \
+                 dioxus.send(true); \
+             } catch { \
+                 dioxus.send(false); \
+             }",
         );
         let ok = eval.send(owned).is_ok() && matches!(eval.recv::<bool>().await, Ok(true));
         if *copy_seq.read() != seq {
