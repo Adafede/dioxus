@@ -88,7 +88,11 @@ pub(crate) fn is_safe_svg(svg: &str) -> bool {
 /// Filters an optional raw SVG string, dropping unsafe or malformed markup.
 #[must_use]
 pub(crate) fn sanitize_svg(svg: Option<String>) -> Option<String> {
-    svg.filter(|markup| is_safe_svg(markup))
+    svg.and_then(|markup| {
+        is_safe_svg(&markup)
+            .then(|| strip_optional_xml_decl(markup.trim()).map(str::to_owned))
+            .flatten()
+    })
 }
 
 fn strip_optional_xml_decl(trimmed: &str) -> Option<&str> {
@@ -96,7 +100,11 @@ fn strip_optional_xml_decl(trimmed: &str) -> Option<&str> {
         .get(..5)
         .is_some_and(|p| p.eq_ignore_ascii_case("<?xml"))
     {
-        let (_, after) = trimmed.split_once("?>")?;
+        let rest = trimmed.get(5..)?;
+        let (decl, after) = rest.split_once("?>")?;
+        if decl.contains(['<', '>']) {
+            return None;
+        }
         Some(after.trim_start())
     } else {
         Some(trimmed)
@@ -233,19 +241,31 @@ fn validate_attributes(attrs_str: &str) -> bool {
 }
 
 fn is_safe_attr_name(raw_attr: &str) -> bool {
-    let cleaned: String = raw_attr
-        .chars()
-        .filter(|c| !c.is_control())
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    if cleaned.is_empty() || BLOCKED_ATTRS.contains(&cleaned.as_str()) {
+    let bytes = raw_attr.as_bytes();
+    let Some((&first, rest)) = bytes.split_first() else {
         return false;
-    }
-    if let Some(rest) = cleaned.strip_prefix("on")
-        && !rest.is_empty()
-        && rest.bytes().all(|b| b.is_ascii_alphabetic())
+    };
+    if !(first.is_ascii_alphabetic() || first == b'_')
+        || !rest
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.'))
     {
         return false;
+    }
+    let cleaned = raw_attr.to_ascii_lowercase();
+    let local = cleaned
+        .rsplit_once(':')
+        .map_or(cleaned.as_str(), |(_, local)| local);
+    for candidate in [cleaned.as_str(), local] {
+        if BLOCKED_ATTRS.contains(&candidate) {
+            return false;
+        }
+        if let Some(suffix) = candidate.strip_prefix("on")
+            && !suffix.is_empty()
+            && suffix.bytes().all(|b| b.is_ascii_alphabetic())
+        {
+            return false;
+        }
     }
     true
 }
@@ -263,25 +283,55 @@ fn is_safe_attr_value(raw_val: &str) -> bool {
 }
 
 fn decode_numeric_entities(input: &str) -> Cow<'_, str> {
-    if !input.contains("&#") {
+    if !input.contains('&') {
         return Cow::Borrowed(input);
     }
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
-    while let Some((before, after)) = rest.split_once("&#") {
+    while let Some((before, after)) = rest.split_once('&') {
         out.push_str(before);
-        if let Some((digits, tail)) = after.split_once(';') {
-            let parsed = digits.strip_prefix(['x', 'X']).map_or_else(
-                || digits.parse::<u32>().ok(),
-                |hex| u32::from_str_radix(hex, 16).ok(),
-            );
-            if let Some(ch) = parsed.and_then(char::from_u32) {
+        if let Some(after_hash) = after.strip_prefix('#') {
+            let (is_hex, digits_src) = after_hash
+                .strip_prefix(['x', 'X'])
+                .map_or((false, after_hash), |hex| (true, hex));
+            let digit_count = digits_src
+                .bytes()
+                .take_while(|&b| {
+                    if is_hex {
+                        b.is_ascii_hexdigit()
+                    } else {
+                        b.is_ascii_digit()
+                    }
+                })
+                .count();
+            if digit_count > 0
+                && let Some(digits) = digits_src.get(..digit_count)
+                && let Some(ch) = u32::from_str_radix(digits, if is_hex { 16 } else { 10 })
+                    .ok()
+                    .and_then(char::from_u32)
+            {
+                out.push(ch);
+                let tail = digits_src.get(digit_count..).unwrap_or("");
+                rest = tail.strip_prefix(';').unwrap_or(tail);
+                continue;
+            }
+        } else if let Some((name, tail)) = after.split_once(';') {
+            let decoded = if name.eq_ignore_ascii_case("colon") {
+                Some(':')
+            } else if name.eq_ignore_ascii_case("tab") {
+                Some('\t')
+            } else if name.eq_ignore_ascii_case("newline") {
+                Some('\n')
+            } else {
+                None
+            };
+            if let Some(ch) = decoded {
                 out.push(ch);
                 rest = tail;
                 continue;
             }
         }
-        out.push_str("&#");
+        out.push('&');
         rest = after;
     }
     out.push_str(rest);
