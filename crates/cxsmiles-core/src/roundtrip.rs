@@ -67,11 +67,12 @@ fn check_positional_bounds(
     defs: &[FloatingDef],
     ranges: &[&[usize]],
 ) -> Result<usize, CxError> {
+    if ranges.iter().any(|range| range.is_empty()) {
+        return Err(CxError::NoVariablePositions);
+    }
     let total = ranges
         .iter()
-        .try_fold(1usize, |acc, range| acc.checked_mul(range.len()))
-        .filter(|&total| total > 0)
-        .ok_or(CxError::NoVariablePositions)?;
+        .fold(1usize, |acc, range| acc.saturating_mul(range.len()));
     if total > MAX_ARRANGEMENTS {
         return Err(CxError::TooManyArrangements {
             total,

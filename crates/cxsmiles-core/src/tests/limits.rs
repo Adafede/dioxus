@@ -23,6 +23,13 @@ fn an_expansion_past_the_ceiling_is_refused_with_the_count_in_the_message() {
     let message = err.to_string();
     assert!(message.contains("arrangements to expand"), "{message}");
     assert!(message.contains(&MAX_ARRANGEMENTS.to_string()), "{message}");
+
+    let overflow_err = enumerate(&scaffold, &[], &targets_of(&[20; 16]))
+        .expect_err("20^16 overflows 64-bit usize and must report TooManyArrangements");
+    assert!(
+        matches!(overflow_err, CxError::TooManyArrangements { .. }),
+        "Cartesian product overflow must return TooManyArrangements, got {overflow_err:?}"
+    );
 }
 
 #[test]
