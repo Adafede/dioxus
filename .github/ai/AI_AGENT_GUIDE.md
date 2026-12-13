@@ -53,6 +53,7 @@
 ./mk web-dev APP=cxsmiles-yoga
 ./mk web-build-all
 ./mk web-size
+./mk local:e2e-web
 dx build --profile wasm-release --platform web --package cxsmiles-yoga
 ```
 
@@ -93,15 +94,27 @@ cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction
 7. **Generated crate READMEs**: Crate/app `README.md` files paired with
    `README.tpl` are generated from `//!` crate docs via
    `./mk local:readme-write` and checked by `./mk local:readme-check`.
-8. **Ratchets**: `COVERAGE_FAIL_UNDER_LINES`, `ECHOES_MAX_APPROXIMATE`, and
-   `ECHOES_MAX_REUSE` in `mk.local`, plus `[workspace.lints.*]` `= "allow"`
-   count in `Cargo.toml`, may only tighten relative to base (`./mk ratchet`) and
-   are verified by `gate_consistency::surfaces`.
+8. **Ratchets**: `COVERAGE_FAIL_UNDER_LINES` in `mk.local`, `ECHOES_MAX_APPROXIMATE` /
+   `ECHOES_MAX_REUSE` (defaulted to `0` in `mk`), and `[workspace.lints.*]`
+   `= "allow"` count in `Cargo.toml` may only tighten relative to base
+   (`./mk ratchet`) and are verified by `gate_consistency::surfaces`.
 
 ## Audit Pitfalls to Avoid
 
-- **Host builds skip `wasm32` branches**: Always run `./mk wasm` and
-  `./mk local:lint-wasm` after editing `ui`, `upload`, or any app component.
+- **Host builds skip `wasm32` branches**: Run `./mk wasm` (which invokes
+  `local:lint-wasm` in one pass across all 16 wasm32 crates and apps) after
+  editing `ui`, `upload`, or any app component.
+- **UTF-8 BOM in uploaded text inputs**: `str::trim()` does not strip `\u{feff}`
+  (`U+FEFF` is Unicode category `Cf`, not whitespace); strip leading `\u{feff}`
+  explicitly at parser entry (`BlockExtractor::push_line`, `parse_csv_rows`,
+  `MgfLineParser::push_line`).
+- **HTML5 SVG / URL parser differentials**: Keep inline SVG sanitization strict
+  against HTML5 bogus `<?xml` comments (`<`/`>` inside prolog, stripped on
+  output) and `/` attribute separators, and reject leading `\` / `/\` / `\/`
+  protocol-relative variants in `is_safe_href`.
+- **Controlled decimal inputs**: Avoid `<input type="number">` for decimal
+  mass/*m/z* fields — browsers sanitize intermediate `"256."` values to `""` on
+  `input` events; use `type="text"` with `inputmode="decimal"`.
 - **`nextest` skips doctests**: Run `./mk test` (nextest + `cargo test --doc`),
   never only `nextest`.
 - **Duplicate detection**: `./mk echoes` rejects duplicate doctests, identical

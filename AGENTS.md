@@ -15,8 +15,8 @@ binary (`apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction`).
 ./mk test-changed                                                                                # Unit + integration tests scoped to affected packages
 ./mk test                                                                                        # Workspace nextest suite + doctests
 ./mk lint [-p <crate>]                                                                           # Host clippy (--all-targets --all-features -D warnings)
-./mk wasm                                                                                        # Check every app for wasm32-unknown-unknown
-./mk local:lint-wasm                                                                             # Clippy for wasm32 targets one package at a time
+./mk wasm                                                                                        # Clippy + check all 16 wasm32 crates and apps in one pass (via lint-wasm)
+./mk local:lint-wasm                                                                             # Underlying wasm32 clippy task invoked by ./mk wasm
 ./mk local:readme-check                                                                          # Verify generated README.md files match //! docs
 ./mk local:readme-write                                                                          # Regenerate README.md files from //! docs + panache
 ./mk echoes                                                                                      # Reject duplicate doctests, functions, and blocks
