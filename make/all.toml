@@ -1,6 +1,6 @@
 # Every task file, in one list, so `extend` stays a single string. cargo-make
 # 0.37.24 takes one path here, hence this one-line indirection rather than a list
-# of eight paths in the root file. Verified against cargo-make 0.37.24.
+# of seven paths in the root file. Verified against cargo-make 0.37.24.
 extend = [
   { path = "format.toml" },
   { path = "lint.toml" },

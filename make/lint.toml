@@ -2,19 +2,13 @@
 # so every crate inherits them; this file is about running them, and about the
 # targets a single workspace-wide run cannot reach.
 
-# The WASM lint surface, one package at a time.
+# The WASM lint surface, across all 16 wasm32 crates and apps in one pass.
 #
 # A host `cargo clippy --workspace` never compiles a `#[cfg(target_arch =
 # "wasm32")]` branch, so dead code behind a cfg gate, a redundant `pub(crate)`
-# re-export and a `clippy::indexing_slicing` in a streaming scanner all compile
+# re-export and a `clippy::indexing_slicing` in a browser adapter all compile
 # cleanly here and are linted by nothing. `cargo check --target wasm32` only
-# type-checks them, so clippy runs too.
-#
-# `upload` is linted on its own and *with* `--all-targets`, which is the line
-# that matters: `blob_cursor`, `blob_lines` and `progress` are compiled only for
-# wasm, so without this their code and their tests are never built by any
-# command in the gate. That is how a test calling a method that does not exist
-# survived here -- the host build never sees those modules at all.
+# type-checks them, so clippy runs too with `--all-targets`.
 #
 # Not `--workspace --target wasm32`: `workspace-gates` is a host-only crate.
 [tasks."lint-wasm"]

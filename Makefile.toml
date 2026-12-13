@@ -1,8 +1,9 @@
 # Task runner for the dioxus workspace. `./mk <task>`.
 #
-# This is the single list of what CI runs. The workflow calls `./mk ci` and
-# nothing else, so a check that is green locally and red in a pipeline, or the
-# reverse, cannot happen by drift: there is one command.
+# This is the single task runner CI calls. `.github/workflows/ci.yml` runs
+# `./mk ci-core`, `./mk mutants-plan --mode diff`, sharded `./mk mutants-diff`,
+# `./mk web-build-all`, `./mk web-size`, and `./mk local:test-evoliposuction` so
+# local and pipeline checks share one definition.
 #
 # `crates/workspace-gates/tests/gate_consistency/` holds the local gate, the
 # git hooks and CI to the same set of checks, and fails the build if they
@@ -49,12 +50,12 @@ REPO_ROOT = "${CARGO_MAKE_WORKSPACE_WORKING_DIRECTORY}"
 # `Task "ci" not found`. Verified by removing the line.
 #
 # `./mk` invokes `cargo make --no-workspace` so local tasks run once from the
-# workspace root rather than repeating across all eight workspace members.
+# workspace root rather than repeating across all 17 workspace members.
 CARGO_MAKE_EXTEND_WORKSPACE_MAKEFILE = "true"
 
 # ── The gate ─────────────────────────────────────────────────────────────────
-# `./mk ci` is exactly what .github/workflows/ci.yml runs, in the same
-# order. Everything in it needs no network access.
+# `./mk ci` runs the full local gate (including `./mk ci-core` and
+# `./mk mutants-diff`). Everything in `ci-core` needs no network access.
 
 [tasks."setup-extra"]
 cwd = "${REPO_ROOT}"
