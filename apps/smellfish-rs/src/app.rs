@@ -48,6 +48,8 @@ pub fn app() -> Element {
         motifs: use_signal(Vec::new),
         endpoints: use_signal(Vec::new),
         warnings: use_signal(Vec::new),
+        #[cfg(target_arch = "wasm32")]
+        import_task: use_signal(|| None),
     };
     let pasted_smiles = use_signal(|| DEMO_SMILES.to_string());
     let demo_cleared = use_signal(|| false);

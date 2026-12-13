@@ -15,6 +15,10 @@ use ui::{Button, ButtonVariant};
 
 use super::browser::{ImportSignals, attempt_import, attempt_import_from_text};
 
+const fn should_accept_drop(busy: bool) -> bool {
+    !busy
+}
+
 #[component]
 pub(super) fn InputPanel(
     mut signals: ImportSignals,
@@ -26,11 +30,15 @@ pub(super) fn InputPanel(
     let ep_list = signals.endpoints.read();
 
     let on_file_change = move |evt: Event<FormData>| {
-        attempt_import(&evt.data().files(), &signals);
+        if should_accept_drop(*signals.busy.read()) {
+            attempt_import(&evt.data().files(), &signals);
+        }
     };
     let on_drag_activate = move |evt: Event<DragData>| {
         evt.prevent_default();
-        signals.drag_active.set(true);
+        if should_accept_drop(*signals.busy.read()) {
+            signals.drag_active.set(true);
+        }
     };
     let on_drag_leave = move |evt: Event<DragData>| {
         evt.prevent_default();
@@ -39,7 +47,9 @@ pub(super) fn InputPanel(
     let on_drop = move |evt: Event<DragData>| {
         evt.prevent_default();
         signals.drag_active.set(false);
-        attempt_import(&evt.data().files(), &signals);
+        if should_accept_drop(*signals.busy.read()) {
+            attempt_import(&evt.data().files(), &signals);
+        }
     };
     let submit_pasted = move |_| {
         attempt_import_from_text(pasted_smiles.read().trim(), &signals);
@@ -124,5 +134,42 @@ pub(super) fn InputPanel(
                 div { class: "alert", "{signals.warnings.read().join(\" • \")}" }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drop_is_rejected_while_busy_and_controls_reflect_busy_state() {
+        assert!(should_accept_drop(false), "idle panel accepts drop");
+        assert!(!should_accept_drop(true), "busy panel ignores drop");
+
+        let mut dom = VirtualDom::new(|| {
+            let signals = ImportSignals {
+                generation: upload::use_upload_gen(),
+                file_name: use_signal(String::new),
+                status: use_signal(String::new),
+                busy: use_signal(|| true),
+                drag_active: use_signal(|| false),
+                rows: use_signal(Vec::new),
+                motifs: use_signal(Vec::new),
+                endpoints: use_signal(Vec::new),
+                warnings: use_signal(Vec::new),
+                #[cfg(target_arch = "wasm32")]
+                import_task: use_signal(|| None),
+            };
+            let pasted_smiles = use_signal(String::new);
+            let demo_cleared = use_signal(|| false);
+            rsx! {
+                InputPanel { signals, pasted_smiles, demo_cleared }
+            }
+        });
+        let edits = format!("{:?}", dom.rebuild_to_vec());
+        assert!(
+            edits.contains("\"disabled\", ns: None, value: Bool(true)"),
+            "busy InputPanel must disable file and paste inputs: {edits}"
+        );
     }
 }

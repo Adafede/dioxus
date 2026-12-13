@@ -549,7 +549,12 @@ async function verifySmellfish(page) {
     await window.__smilesRdkit.ready;
     const diag = await window.__smilesRdkit.diagnostics();
     const res = await window.__smilesRdkit.inspect("CN1C=NC2=C1C(=O)N(C(=O)N2C)C");
-    return { diag, res };
+    const modelBytes = await window.__smilesRdkit.getNpModelBytes();
+    return {
+      diag,
+      res,
+      modelByteLength: modelBytes ? modelBytes.byteLength : 0,
+    };
   })()`);
   assert(
     rdkitCheck.diag.skippedMotifs === 0,
@@ -558,6 +563,10 @@ async function verifySmellfish(page) {
   assert(
     rdkitCheck.diag.modelLoaded === true,
     "smellfish-rs: np_model.bin failed to load",
+  );
+  assert(
+    rdkitCheck.modelByteLength > 0 && rdkitCheck.modelByteLength % 8 === 0,
+    `smellfish-rs: expected non-empty 8-byte aligned np_model.bin, got ${rdkitCheck.modelByteLength} bytes`,
   );
   assert(
     rdkitCheck.res.inchikey === "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
@@ -578,8 +587,8 @@ async function verifySmellfish(page) {
     "smellfish-rs: expected >0 caffeine motifs",
   );
   assert(
-    Number.isFinite(rdkitCheck.res.np_score),
-    `smellfish-rs: expected finite np_score, got ${rdkitCheck.res.np_score}`,
+    rdkitCheck.res.np_score === undefined,
+    `smellfish-rs: JS bridge must delegate np_score to Rust, got ${rdkitCheck.res.np_score}`,
   );
 }
 
