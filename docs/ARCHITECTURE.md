@@ -13,8 +13,8 @@ Layer 2: Browser Applications (apps/*) & Standalone CLI
             │  depends on Layer 1 + Layer 0
             ▼
 Layer 1: Web Adapters, UI Design System & Workspace Gates
-            │  (crates/ui, crates/upload, crates/workspace-gates)
-            │  depends on Layer 0 + browser/Dioxus APIs
+            │  (crates/ui, crates/upload: Layer 0 + browser/Dioxus APIs;
+            │   crates/workspace-gates: host-only governance & bench_smoke)
             ▼
 Layer 0: Pure Domain & Streaming Core Crates
             │  (stream-io, mgf, chem-depict, cxsmiles-core,
@@ -48,7 +48,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | ---               | ---                                                                                               |
   | `upload`          | Browser `BlobSource`, Dioxus `FileData` extraction, and DOM downloads                             |
   | `ui`              | Pure-Rust Dioxus design system, `Theme`, `StyleBuilder`, accessible components, and WebMCP head   |
-  | `workspace-gates` | Repository-wide structural, documentation, workflow, and ratchet integration tests                |
+  | `workspace-gates` | Host-only structural, documentation, workflow, and ratchet integration tests (plus `bench_smoke`) |
 
 ### Layer 2 — Applications (`apps/`) & Standalone CLI
 
