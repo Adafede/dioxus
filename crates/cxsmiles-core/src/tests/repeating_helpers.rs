@@ -323,3 +323,17 @@ fn build_repeating_two_member_failure_and_best_candidate_selection() {
         "on coverage tie, first (closest-to-center atom 3) candidate is kept"
     );
 }
+
+#[test]
+fn locate_repeat_candidates_prunes_disallowed_heteroatoms_on_large_scaffold() {
+    let scaffold = mol("Clc1cc(N)c(S)c(P)c1C(F)(F)OC(F)(F)c2c(Br)c(I)c(N)c(S)c2Cl");
+    let candidates = super::super::repeating::locate_repeat_candidates(&scaffold, &[6, 9, 9], 3)
+        .expect("element-pruned ESU must locate CF2 without exceeding budget");
+    assert!(
+        !candidates.is_empty(),
+        "at least one CF2 repeat unit must be found"
+    );
+    for cand in &candidates {
+        assert_eq!(cand.len(), 3, "each CF2 candidate has 3 atoms");
+    }
+}

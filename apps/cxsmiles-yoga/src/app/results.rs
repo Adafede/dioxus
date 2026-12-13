@@ -3,6 +3,8 @@
 
 //! Memoized result card showing CX-SMILES output, scaffold SVG, and candidates.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use chem_depict::{render_smiles_svg, render_smiles_svg_highlighted};
@@ -134,7 +136,7 @@ const fn construct_label(kind: ConstructKind) -> &'static str {
 fn candidates_section(
     total_enumerated: usize,
     all_enumerated: Arc<str>,
-    candidates: &[(String, String)],
+    candidates: &[(Arc<str>, Arc<str>)],
     mut visible_count: Signal<usize>,
 ) -> Element {
     if candidates.is_empty() {
@@ -187,6 +189,37 @@ fn candidates_section(
     }
 }
 
+#[derive(Default)]
+struct CandidateCache {
+    cx_smiles: String,
+    total_enumerated: usize,
+    rendered: Vec<(Arc<str>, Arc<str>)>,
+}
+
+impl CandidateCache {
+    fn extend_to(
+        &mut self,
+        cx_smiles: &str,
+        enumerated: &[String],
+        limit: usize,
+        mut render: impl FnMut(&str) -> String,
+    ) -> Vec<(Arc<str>, Arc<str>)> {
+        if self.cx_smiles != cx_smiles || self.total_enumerated != enumerated.len() {
+            self.cx_smiles.clear();
+            self.cx_smiles.push_str(cx_smiles);
+            self.total_enumerated = enumerated.len();
+            self.rendered.clear();
+        }
+        let target = limit.min(enumerated.len());
+        let missing = target.saturating_sub(self.rendered.len());
+        for smi in enumerated.iter().skip(self.rendered.len()).take(missing) {
+            self.rendered
+                .push((Arc::from(smi.as_str()), Arc::from(render(smi).as_str())));
+        }
+        self.rendered.get(..target).unwrap_or_default().to_vec()
+    }
+}
+
 /// Renders the CX-SMILES output card when a result is present, lazily memoizing SVGs.
 #[component]
 pub(super) fn ResultsPanel(
@@ -206,17 +239,15 @@ pub(super) fn ResultsPanel(
             .as_ref()
             .map(|r| Arc::<str>::from(r.enumerated.join("\n").as_str()))
     });
+    let candidate_cache = use_hook(|| Rc::new(RefCell::new(CandidateCache::default())));
     let candidates = use_memo(move || {
         let guard = result.read();
         let Some(res) = guard.as_ref() else {
             return Vec::new();
         };
         let limit = (*visible_count.read()).min(res.enumerated.len());
-        res.enumerated
-            .iter()
-            .take(limit)
-            .map(|smi| (smi.clone(), render_smiles_svg(smi)))
-            .collect::<Vec<_>>()
+        let mut cache = candidate_cache.borrow_mut();
+        cache.extend_to(&res.cx_smiles, &res.enumerated, limit, render_smiles_svg)
     });
 
     let res_guard = result.read();
@@ -316,5 +347,43 @@ mod tests {
             "ResultsPanel must wrap candidate SVGs with SVG_CONTAIN_CLASS: {edits}"
         );
         Ok(())
+    }
+
+    #[test]
+    fn candidate_cache_reuses_depictions_across_pages_and_resets_on_new_result() {
+        let mut cache = CandidateCache::default();
+        let items = vec![
+            "C".to_string(),
+            "CC".to_string(),
+            "CCC".to_string(),
+            "CCCC".to_string(),
+        ];
+        let mut renders = 0usize;
+        let first = cache.extend_to("cx1", &items, 2, |smi| {
+            renders += 1;
+            format!("<svg>{smi}</svg>")
+        });
+        assert_eq!(first.len(), 2, "first page yields 2 items");
+        assert_eq!(renders, 2, "first page depicts 2 items");
+
+        let second = cache.extend_to("cx1", &items, 4, |smi| {
+            renders += 1;
+            format!("<svg>{smi}</svg>")
+        });
+        assert_eq!(second.len(), 4, "second page yields 4 items");
+        assert_eq!(
+            renders, 4,
+            "second page must depict only the 2 newly revealed items"
+        );
+
+        let reset = cache.extend_to("cx2", &items, 2, |smi| {
+            renders += 1;
+            format!("<svg>{smi}</svg>")
+        });
+        assert_eq!(reset.len(), 2, "reset page yields 2 items");
+        assert_eq!(
+            renders, 6,
+            "switching cx_smiles invalidates cache and depicts fresh items"
+        );
     }
 }

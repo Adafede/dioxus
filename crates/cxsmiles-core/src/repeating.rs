@@ -8,11 +8,10 @@ use std::fmt::Write as _;
 use chematic::core::{AtomIdx, BondOrder, Molecule};
 use chematic::smarts::{QueryMolecule, find_matches};
 use chematic::smiles::{canonical_smiles, parse};
-use rustc_hash::FxHashSet;
 
 use crate::error::CxError;
 use crate::graph::{
-    molecule_to_query, multiset_into, u32_to_usize, unmatched_components, usize_to_u32,
+    atom_idx, molecule_to_query, u32_to_usize, unmatched_components, usize_to_u32,
     write_joined_usize,
 };
 use crate::roundtrip::{dedup_sort, enumerate_repeating, evaluate_construct_canons};
@@ -239,7 +238,7 @@ pub(crate) fn unit_multiset(pattern: &[u32], longest: &Molecule, unit_size: usiz
 
 struct SearchCtx<'a> {
     scaffold: &'a Molecule,
-    target: &'a [u8],
+    atom_z: Vec<u8>,
     unit_size: usize,
     atom_count: usize,
 }
@@ -247,11 +246,9 @@ struct SearchCtx<'a> {
 struct SearchState {
     budget: usize,
     visited: Vec<bool>,
+    remaining: [u32; 256],
     frag: Vec<u32>,
-    sorted: Vec<u32>,
-    multiset: Vec<u8>,
     ext_stack: Vec<u32>,
-    seen_candidates: FxHashSet<Vec<u32>>,
     candidates: Vec<Vec<u32>>,
 }
 
@@ -266,6 +263,46 @@ pub(crate) fn locate_repeat_in_scaffold(
         .into_iter()
         .next()
         .ok_or(CxError::RepeatNotFound)
+}
+
+fn build_repeat_search_state<'a>(
+    scaffold: &'a Molecule,
+    target: &[u8],
+    unit_size: usize,
+) -> (SearchCtx<'a>, SearchState) {
+    let n = scaffold.atom_count();
+    let atom_z: Vec<u8> = (0..n)
+        .map(|i| scaffold.atom(atom_idx(i)).element.atomic_number())
+        .collect();
+    let mut remaining = [0u32; 256];
+    for &z in target {
+        if let Some(slot) = remaining.get_mut(usize::from(z)) {
+            *slot += 1;
+        }
+    }
+    let mut visited = vec![false; n];
+    for (i, &z) in atom_z.iter().enumerate() {
+        if remaining.get(usize::from(z)).copied().unwrap_or(0) == 0
+            && let Some(slot) = visited.get_mut(i)
+        {
+            *slot = true;
+        }
+    }
+    let ctx = SearchCtx {
+        scaffold,
+        atom_z,
+        unit_size,
+        atom_count: n,
+    };
+    let state = SearchState {
+        budget: MAX_FRAGMENTS,
+        visited,
+        remaining,
+        frag: Vec::with_capacity(unit_size),
+        ext_stack: Vec::with_capacity(n),
+        candidates: Vec::new(),
+    };
+    (ctx, state)
 }
 
 /// Locate all internal connected subgraphs matching `target`, ordered closest-to-center first.
@@ -284,25 +321,26 @@ pub(crate) fn locate_repeat_candidates(
     if target.len() != unit_size {
         return Err(CxError::RepeatNotFound);
     }
-    let ctx = SearchCtx {
-        scaffold,
-        target,
-        unit_size,
-        atom_count: n,
-    };
-    let mut state = SearchState {
-        budget: MAX_FRAGMENTS,
-        visited: vec![false; n],
-        frag: Vec::with_capacity(unit_size),
-        sorted: Vec::with_capacity(unit_size),
-        multiset: Vec::with_capacity(unit_size),
-        ext_stack: Vec::with_capacity(n),
-        seen_candidates: FxHashSet::default(),
-        candidates: Vec::new(),
-    };
+    let (ctx, mut state) = build_repeat_search_state(scaffold, target, unit_size);
     let n_u32 = usize_to_u32(n);
     for start in 0..n_u32 {
         let su = u32_to_usize(start);
+        if state.visited.get(su).copied() != Some(false) {
+            continue;
+        }
+        let z_start = ctx.atom_z.get(su).copied().unwrap_or(0);
+        if state
+            .remaining
+            .get(usize::from(z_start))
+            .copied()
+            .unwrap_or(0)
+            == 0
+        {
+            continue;
+        }
+        if let Some(slot) = state.remaining.get_mut(usize::from(z_start)) {
+            *slot -= 1;
+        }
         state.frag.push(start);
         if let Some(slot) = state.visited.get_mut(su) {
             *slot = true;
@@ -319,13 +357,17 @@ pub(crate) fn locate_repeat_candidates(
                 &mut state.ext_stack,
             );
             let ext_end = state.ext_stack.len();
-            esu_repeat(&ctx, &mut state, start, 0, ext_end)?;
+            let res = esu_repeat(&ctx, &mut state, start, 0, ext_end);
             clear_visited(
                 &mut state.visited,
                 state.ext_stack.get(..ext_end).unwrap_or_default(),
             );
+            res?;
         }
         state.frag.pop();
+        if let Some(slot) = state.remaining.get_mut(usize::from(z_start)) {
+            *slot += 1;
+        }
         if let Some(slot) = state.visited.get_mut(su) {
             *slot = false;
         }
@@ -383,6 +425,10 @@ fn esu_repeat(
         let Some(&w) = state.ext_stack.get(i) else {
             break;
         };
+        let z = ctx.atom_z.get(u32_to_usize(w)).copied().unwrap_or(0);
+        if state.remaining.get(usize::from(z)).copied().unwrap_or(0) == 0 {
+            continue;
+        }
         state.budget = state.budget.saturating_sub(1);
         if state.budget == 0 {
             return Err(CxError::RepeatBudgetExceeded {
@@ -391,33 +437,45 @@ fn esu_repeat(
                 limit: MAX_FRAGMENTS,
             });
         }
+        if let Some(slot) = state.remaining.get_mut(usize::from(z)) {
+            *slot -= 1;
+        }
         state.frag.push(w);
         if state.frag.len() == ctx.unit_size {
             evaluate_candidate(ctx, state);
-            state.frag.pop();
-            continue;
+        } else {
+            let next_start = state.ext_stack.len();
+            state.ext_stack.extend_from_within((i + 1)..ext_end);
+            let new_nbrs_start = state.ext_stack.len();
+            extend_neighbors(
+                ctx.scaffold,
+                &mut state.visited,
+                w,
+                start,
+                &mut state.ext_stack,
+            );
+            let next_end = state.ext_stack.len();
+            let res = esu_repeat(ctx, state, start, next_start, next_end);
+            clear_visited(
+                &mut state.visited,
+                state
+                    .ext_stack
+                    .get(new_nbrs_start..next_end)
+                    .unwrap_or_default(),
+            );
+            state.ext_stack.truncate(next_start);
+            if let Err(err) = res {
+                state.frag.pop();
+                if let Some(slot) = state.remaining.get_mut(usize::from(z)) {
+                    *slot += 1;
+                }
+                return Err(err);
+            }
         }
-        let next_start = state.ext_stack.len();
-        state.ext_stack.extend_from_within((i + 1)..ext_end);
-        let new_nbrs_start = state.ext_stack.len();
-        extend_neighbors(
-            ctx.scaffold,
-            &mut state.visited,
-            w,
-            start,
-            &mut state.ext_stack,
-        );
-        let next_end = state.ext_stack.len();
-        esu_repeat(ctx, state, start, next_start, next_end)?;
-        clear_visited(
-            &mut state.visited,
-            state
-                .ext_stack
-                .get(new_nbrs_start..next_end)
-                .unwrap_or_default(),
-        );
-        state.ext_stack.truncate(next_start);
         state.frag.pop();
+        if let Some(slot) = state.remaining.get_mut(usize::from(z)) {
+            *slot += 1;
+        }
     }
     Ok(())
 }
@@ -426,16 +484,9 @@ fn evaluate_candidate(ctx: &SearchCtx<'_>, state: &mut SearchState) {
     if !is_internal(&state.frag, ctx.scaffold) {
         return;
     }
-    multiset_into(&state.frag, ctx.scaffold, &mut state.multiset);
-    if state.multiset.as_slice() != ctx.target {
-        return;
-    }
-    state.sorted.clear();
-    state.sorted.extend_from_slice(&state.frag);
-    state.sorted.sort_unstable();
-    if state.seen_candidates.insert(state.sorted.clone()) {
-        state.candidates.push(state.sorted.clone());
-    }
+    let mut sorted = state.frag.clone();
+    sorted.sort_unstable();
+    state.candidates.push(sorted);
 }
 
 pub(crate) fn is_internal(atoms: &[u32], mol: &Molecule) -> bool {
