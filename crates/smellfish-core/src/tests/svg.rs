@@ -136,10 +136,26 @@ fn svg_parser_and_attribute_edge_cases_enforce_allowlist() {
         r#"<svg data-url="&#106;avascript:alert(1)"/>"#,
         r#"<svg data-url="&#x6a;avascript:alert(1)"/>"#,
         r#"<svg data-url="data:text/html,hi"/>"#,
+        r#"<svg data-url="javascript&colon;alert(1)"></svg>"#,
+        r#"<svg data-url="&#106&#97vascript:alert(1)"></svg>"#,
     ] {
         assert!(
             !is_safe_svg(unsafe_val),
             "unsafe attribute value on allowed tag/attribute must be rejected: {unsafe_val}"
+        );
+    }
+
+    for bypass in [
+        r"<?xml ><img src=x onerror=alert(1)> ?><svg></svg>",
+        r#"<svg id="x"/onload="alert(1)"></svg>"#,
+        r#"<svg id="x" /onload="alert(1)"></svg>"#,
+        r#"<svg id="x"/href="https://evil.example/x.svg"></svg>"#,
+        r#"<svg xlink:href="https://evil.example/x.svg"></svg>"#,
+        r#"<svg xml:onload="alert(1)"></svg>"#,
+    ] {
+        assert!(
+            !is_safe_svg(bypass),
+            "HTML5 SVG/attribute bypass payload must be rejected: {bypass}"
         );
     }
 }
@@ -165,8 +181,9 @@ fn rdkit_svg_with_end_of_header_comment_is_accepted_and_malformed_comments_rejec
         "RDKit SVG with XML declaration and END OF HEADER comment must pass"
     );
     assert!(
-        sanitize_svg(Some(rdkit_svg.to_string())).is_some(),
-        "sanitize_svg must keep valid RDKit SVG"
+        sanitize_svg(Some(rdkit_svg.to_string()))
+            .is_some_and(|cleaned| cleaned.starts_with("<svg")),
+        "sanitize_svg must keep valid RDKit SVG and strip its XML prolog"
     );
     assert!(
         is_safe_svg(r#"<svg><!-- ok --><path d="M0 0"/></svg>"#),

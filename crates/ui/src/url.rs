@@ -22,17 +22,25 @@ pub(crate) fn percent_encode_path(path: &str) -> String {
 ///
 /// Permits relative paths, same-document `#fragment` anchors, and `http:`,
 /// `https:`, or `mailto:` URLs; rejects empty values, ASCII control characters,
-/// and protocol-relative `//` URLs.
+/// leading backslashes, and protocol-relative `//`, `/\`, `\/`, or `\\` URLs.
 pub(crate) fn is_safe_href(href: &str) -> bool {
     let trimmed = href.trim();
     if trimmed.is_empty()
         || trimmed.bytes().any(|b| b.is_ascii_control())
-        || trimmed.starts_with("//")
+        || matches!(trimmed.as_bytes().first(), Some(b'\\'))
+        || matches!(
+            trimmed.as_bytes().get(..2),
+            Some([b'/' | b'\\', b'/' | b'\\'])
+        )
     {
         return false;
     }
-    let authority_end = trimmed.find(['/', '?', '#']).unwrap_or(trimmed.len());
-    match trimmed[..authority_end].split_once(':') {
+    let authority_end = trimmed.find(['/', '\\', '?', '#']).unwrap_or(trimmed.len());
+    match trimmed
+        .get(..authority_end)
+        .unwrap_or(trimmed)
+        .split_once(':')
+    {
         Some((scheme, _)) => {
             scheme.eq_ignore_ascii_case("https")
                 || scheme.eq_ignore_ascii_case("http")
@@ -91,7 +99,23 @@ mod tests {
 
         assert!(!is_safe_href(""));
         assert!(!is_safe_href("   "));
-        assert!(!is_safe_href("//evil.example/payload"));
+        assert!(
+            !is_safe_href("//evil.example/payload"),
+            "blocks // protocol-relative"
+        );
+        assert!(
+            !is_safe_href(r"\\evil.example/payload"),
+            "blocks \\\\ protocol-relative"
+        );
+        assert!(
+            !is_safe_href(r"/\evil.example/payload"),
+            "blocks /\\ protocol-relative"
+        );
+        assert!(
+            !is_safe_href(r"\/evil.example/payload"),
+            "blocks \\/ protocol-relative"
+        );
+        assert!(!is_safe_href(r"\evil.example"), "blocks leading backslash");
         assert!(!is_safe_href("javascript:alert(1)"));
         assert!(!is_safe_href("java\tscript:alert(1)"));
         assert!(!is_safe_href("data:text/html,<script>alert(1)</script>"));
