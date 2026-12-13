@@ -17,6 +17,7 @@ pub struct BlockExtractor {
     current: Option<SpectrumBlock>,
     format: Option<LipidFormat>,
     saw_mgf: bool,
+    seen_first_line: bool,
 }
 
 impl BlockExtractor {
@@ -38,6 +39,12 @@ impl BlockExtractor {
 
     /// Feed a single line into the extractor.
     pub fn push_line(&mut self, line: &str) {
+        let line = if self.seen_first_line {
+            line
+        } else {
+            self.seen_first_line = true;
+            line.trim_start_matches('\u{feff}')
+        };
         if self.format == Some(LipidFormat::Smiles) {
             self.push_smiles_line(line);
             return;

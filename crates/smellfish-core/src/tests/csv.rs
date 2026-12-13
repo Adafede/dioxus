@@ -298,3 +298,42 @@ fn handles_crlf_bare_cr_quoted_delimiters_and_formula_escaping() -> Result<(), S
     );
     Ok(())
 }
+
+#[test]
+fn strips_leading_utf8_bom_across_csv_and_smiles_inputs() -> Result<(), SmellfishError> {
+    let quoted_bom = parse_csv_rows("\u{feff}\"smiles\",\"name\"\nCCO,ethanol\n")?;
+    assert_eq!(quoted_bom.len(), 1, "BOM before quoted CSV header parses");
+    assert_eq!(
+        quoted_bom
+            .first()
+            .map(|r| (r.smiles.as_str(), r.label.as_str())),
+        Some(("CCO", "ethanol")),
+        "quoted CSV with BOM extracts SMILES and label"
+    );
+
+    let headerless_bom = parse_csv_rows("\u{feff}CCO,ethanol\n")?;
+    assert_eq!(
+        headerless_bom
+            .first()
+            .map(|r| (r.smiles.as_str(), r.label.as_str())),
+        Some(("CCO", "ethanol")),
+        "headerless CSV with BOM strips BOM from SMILES"
+    );
+
+    let list_bom = parse_csv_rows("\u{feff}CCO\nCCC\n")?;
+    assert_eq!(list_bom.len(), 2, "plain SMILES list with BOM parses");
+    assert_eq!(
+        list_bom.first().map(|r| r.smiles.as_str()),
+        Some("CCO"),
+        "BOM stripped from first line of SMILES list"
+    );
+
+    assert!(
+        matches!(
+            parse_csv_rows("\u{feff}  \n"),
+            Err(SmellfishError::EmptyInput)
+        ),
+        "BOM-only whitespace input must return EmptyInput"
+    );
+    Ok(())
+}

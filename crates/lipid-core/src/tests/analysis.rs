@@ -287,3 +287,60 @@ END IONS
     assert_eq!(smi_blocks[0].psm_smiles.as_deref(), Some("CCO"));
     assert_eq!(smi_blocks[0].title.as_deref(), Some("smiles"));
 }
+
+#[test]
+fn strips_leading_utf8_bom_across_mgf_and_smiles_inputs() {
+    let single_mgf = "\u{feff}BEGIN IONS\nTITLE=first\nSMILES=CCCCCCCCCCCCCCCC(=O)O\nEND IONS\n";
+    let mut forced = BlockExtractor::with_format(Some(LipidFormat::Mgf));
+    for line in single_mgf.lines() {
+        forced.push_line(line);
+    }
+    let forced_blocks = forced.finish();
+    assert_eq!(
+        forced_blocks.len(),
+        1,
+        "BOM-prefixed single MGF block must not be dropped when format is forced"
+    );
+    assert_eq!(forced_blocks[0].title.as_deref(), Some("first"));
+
+    let multi_mgf = "\u{feff}BEGIN IONS\nTITLE=one\nSMILES=CCO\nEND IONS\nBEGIN IONS\nTITLE=two\nSMILES=CCC\nEND IONS\n";
+    let mut auto = BlockExtractor::default();
+    for line in multi_mgf.lines() {
+        auto.push_line(line);
+    }
+    assert_eq!(auto.detected_format(), Some(LipidFormat::Mgf));
+    let auto_blocks = auto.finish();
+    assert_eq!(
+        auto_blocks.len(),
+        2,
+        "BOM-prefixed multi-block MGF must retain the first block"
+    );
+    assert_eq!(auto_blocks[0].title.as_deref(), Some("one"));
+    assert_eq!(auto_blocks[1].title.as_deref(), Some("two"));
+
+    let smi_header = "\u{feff}SMILES\tTitle\nCCCCCCCCCCCCCCCC(=O)O\tpalmitic\n";
+    let header_blocks = extract_blocks(smi_header);
+    assert_eq!(
+        header_blocks.len(),
+        1,
+        "BOM before SMILES header must still skip the header line"
+    );
+    assert_eq!(
+        header_blocks[0].psm_smiles.as_deref(),
+        Some("CCCCCCCCCCCCCCCC(=O)O")
+    );
+    assert_eq!(header_blocks[0].title.as_deref(), Some("palmitic"));
+
+    let smi_bare = "\u{feff}CCCCCCCCCCCCCCCC(=O)O\tpalmitic\n";
+    let (bare_blocks, bare_summary) = analyze(smi_bare);
+    assert_eq!(bare_blocks.len(), 1, "one headerless BOM SMILES row");
+    assert_eq!(
+        bare_blocks[0].psm_smiles.as_deref(),
+        Some("CCCCCCCCCCCCCCCC(=O)O"),
+        "leading BOM must be stripped before parsing SMILES"
+    );
+    assert_eq!(
+        bare_summary.lipid_items, 1,
+        "BOM-stripped palmitic acid SMILES must classify as a lipid"
+    );
+}

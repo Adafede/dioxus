@@ -17,7 +17,7 @@ const LABEL_HEADERS: &[&str] = &["name", "label", "id", "compound"];
 /// Returns [`SmellfishError::EmptyInput`], [`SmellfishError::UnterminatedCsvQuote`],
 /// [`SmellfishError::MalformedCsvQuote`], or [`SmellfishError::NoDataRows`].
 pub fn parse_csv_rows(text: &str) -> Result<Vec<RawRow>, SmellfishError> {
-    let trimmed = text.trim();
+    let trimmed = text.trim().trim_start_matches('\u{feff}').trim();
     if trimmed.is_empty() {
         return Err(SmellfishError::EmptyInput);
     }
