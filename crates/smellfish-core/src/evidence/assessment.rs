@@ -5,7 +5,7 @@
 
 use crate::model::{DatasetMotifContext, MotifContext, NpScore, RdkitDescriptors, RingFamily};
 
-use super::chemist::{EvidenceCounts, is_known_np_motif};
+use super::chemist::{EvidenceCounts, is_np_core_hit};
 use super::ring_family::classify_ring_family;
 use super::{ERTL_AMBIGUOUS, ERTL_FISHY, ERTL_MODERATE, ERTL_STRONG};
 
@@ -166,8 +166,8 @@ fn motif_evidence_notes(
     if counts.np_core > 0 {
         let shown = motif_hits
             .iter()
-            .map(|h| h.label.as_str())
-            .filter(|label| is_known_np_motif(label))
+            .filter(|hit| is_np_core_hit(hit))
+            .map(|hit| hit.label.as_str())
             .take(3)
             .collect::<Vec<_>>()
             .join(", ");

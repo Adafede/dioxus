@@ -485,4 +485,28 @@ fn ring_closure_digits_and_motif_context_table_classify_accurately() {
         !is_known_np_motif("1,1-difluoro"),
         "digits not attached to SMILES ring atoms must not trigger ring-closure heuristics"
     );
+
+    let mixed_hits = vec![
+        motif_hit("indole", SourceClass::Synthetic, ""),
+        motif_hit("chromone", SourceClass::Synthetic, ""),
+        motif_hit("coumarin", SourceClass::Synthetic, ""),
+        motif_hit("steroid", SourceClass::Natural, "plants"),
+    ];
+    let mixed_ev = assess_np_evidence(&EvidenceInputs {
+        descriptors: &desc,
+        motif_hits: &mixed_hits,
+        stereo_tags: &[],
+        np_score: None,
+        dataset_context: &ctx,
+        lotus_scaffolds: &[],
+        lotus_stereo_mismatch: false,
+    });
+    assert!(
+        mixed_ev
+            .evidence_notes
+            .iter()
+            .any(|n| n == "1 Ertl-style NP motif(s): steroid"),
+        "synthetic motifs must not appear in Ertl NP motif notes: {:?}",
+        mixed_ev.evidence_notes
+    );
 }

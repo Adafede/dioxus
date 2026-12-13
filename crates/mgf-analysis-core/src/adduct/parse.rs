@@ -205,8 +205,8 @@ fn first_digit_run_u32(text: &str) -> Option<u32> {
 
 fn charge_magnitude(text: &str) -> Option<u32> {
     let trimmed = text.trim();
-    if let Some(n) = first_digit_run_u32(trimmed) {
-        return Some(n);
+    if trimmed.bytes().any(|b| b.is_ascii_digit()) {
+        return first_digit_run_u32(trimmed);
     }
     let plus = trimmed.bytes().filter(|&b| b == b'+').count();
     let minus = trimmed.bytes().filter(|&b| b == b'-').count();

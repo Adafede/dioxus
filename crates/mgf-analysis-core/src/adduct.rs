@@ -13,7 +13,8 @@ use std::hash::BuildHasher;
 pub use family::AdductFamily;
 
 const CANONICAL_FORMS: &[(&str, &[&str], &str)] = &[
-    ("M", &["", "+"], "[M]+"),
+    ("M", &["+"], "[M]+"),
+    ("M", &["-", "1-"], "[M]-"),
     ("M", &["++", "2+"], "[M]2+"),
     ("M+2NA", &["", "2+", "++"], "[M+2Na]2+"),
     ("M+H", &["", "+"], "[M+H]+"),

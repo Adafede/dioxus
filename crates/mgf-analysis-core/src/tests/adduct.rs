@@ -724,3 +724,32 @@ fn adduct_family_and_polarity_disambiguation_reject_ambiguous_or_malformed_label
     }
     Ok(())
 }
+
+#[test]
+fn zero_digit_charge_tokens_defer_to_adduct_and_bare_m_preserves_polarity() {
+    assert_eq!(
+        parse_charge_value(Some("0+"), Some("[M+2H]2+")),
+        Some(2.0),
+        "CHARGE=0+ must fall back to explicit [M+2H]2+ charge"
+    );
+    assert_eq!(
+        parse_charge_value(Some("0-"), None),
+        None,
+        "CHARGE=0- without adduct charge must remain None"
+    );
+    assert_close(
+        expected_precursor_mz(500.0, Some("[M+2H]2+"), Some("0+"), None),
+        expected_precursor_mz(500.0, Some("[M+2H]2+"), Some("2+"), None),
+        1e-9,
+        "CHARGE=0+ [M+2H]2+ matches CHARGE=2+",
+    );
+    assert_close(
+        expected_precursor_mz(500.0, Some("[M+2FA]2-"), Some("0-"), None),
+        expected_precursor_mz(500.0, Some("[M+2FA]2-"), Some("2-"), None),
+        1e-9,
+        "CHARGE=0- [M+2FA]2- matches CHARGE=2-",
+    );
+    assert_eq!(normalize_adduct_label("[m]-"), "[M]-");
+    assert_eq!(normalize_adduct_label("[M]"), "[M]");
+    assert_eq!(normalize_adduct_label("M"), "M");
+}
