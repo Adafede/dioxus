@@ -26,6 +26,9 @@ pub(crate) fn begin_import(
     file_name_value: String,
     mut signals: ImportSignals,
 ) {
+    if let Some(prev) = signals.import_task.write().take() {
+        prev.cancel();
+    }
     let expected_gen = signals.generation.advance();
 
     signals.file_name.set(file_name_value);
@@ -37,7 +40,7 @@ pub(crate) fn begin_import(
     signals.endpoints.set(Vec::new());
     signals.warnings.set(Vec::new());
 
-    spawn(async move {
+    let task = spawn(async move {
         let outcome = run_import(source, signals.generation, expected_gen, signals.status).await;
         if !signals.generation.is_current(expected_gen) {
             return;
@@ -48,6 +51,7 @@ pub(crate) fn begin_import(
         }
         signals.busy.set(false);
     });
+    signals.import_task.set(Some(task));
 }
 
 #[expect(
@@ -90,6 +94,10 @@ async fn run_import(
             expected_gen,
             &format!("Inspecting structure {current}/{total}…"),
         );
+        gloo_timers::future::TimeoutFuture::new(0).await;
+        if !generation.is_current(expected_gen) {
+            return Err("cancelled".to_string());
+        }
         let mut outcome = inspect_smiles(&raw.smiles).await;
         if let Ok(ref mut inspect) = outcome
             && inspect.error.is_none()

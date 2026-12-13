@@ -21,6 +21,8 @@ pub(crate) struct ImportSignals {
     pub(crate) motifs: Signal<Vec<MotifSummary>>,
     pub(crate) endpoints: Signal<Vec<EndpointStatus>>,
     pub(crate) warnings: Signal<Vec<String>>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) import_task: Signal<Option<dioxus::core::Task>>,
 }
 
 /// Dispatches a file-drop or browse event into the import pipeline (wasm) or sets browser hint (host).

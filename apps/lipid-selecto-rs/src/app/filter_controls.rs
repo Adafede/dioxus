@@ -22,6 +22,12 @@ pub(super) fn parse_optional_bound(raw: &str) -> Result<Option<f64>, ()> {
         .ok_or(())
 }
 
+/// Allow intermediate decimal entry states (such as `"."` before digits) without snapping.
+pub(super) fn is_editable_bound_text(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.is_empty() || trimmed == "." || parse_optional_bound(trimmed).is_ok()
+}
+
 fn bound_input(
     mut target: Signal<String>,
     placeholder: &'static str,
@@ -30,13 +36,14 @@ fn bound_input(
 ) -> Element {
     rsx! {
         input {
-            r#type: "number",
+            r#type: "text",
+            inputmode: "decimal",
             placeholder,
             aria_label,
             value: "{target.read()}",
             oninput: move |evt| {
                 let raw = evt.value();
-                if parse_optional_bound(&raw).is_ok() {
+                if is_editable_bound_text(&raw) {
                     target.set(raw);
                 }
             },
@@ -97,7 +104,8 @@ pub(super) fn filter_controls_row(filters: SummaryFilters, adduct_options: &[Str
 #[cfg(test)]
 mod tests {
     use super::super::types::resolve_bound_text;
-    use super::parse_optional_bound;
+    use super::{bound_input, is_editable_bound_text, parse_optional_bound};
+    use dioxus::prelude::*;
 
     #[test]
     fn parse_optional_bound_handles_empty_numbers_and_non_finite_text() {
@@ -109,5 +117,36 @@ mod tests {
         assert_eq!(parse_optional_bound("abc"), Err(()));
         assert!(resolve_bound_text("", f64::INFINITY).is_infinite());
         assert!((resolve_bound_text("6200.5", f64::INFINITY) - 6200.5).abs() < 1e-12);
+
+        for editable in ["", " ", ".", "256.", ".5", "256.24"] {
+            assert!(
+                is_editable_bound_text(editable),
+                "editable decimal input {editable:?} must be accepted"
+            );
+        }
+        for invalid in ["abc", "NaN", "inf", "1.2.3"] {
+            assert!(
+                !is_editable_bound_text(invalid),
+                "invalid numeric input {invalid:?} must be rejected"
+            );
+        }
+
+        let mut dom = VirtualDom::new(|| {
+            let sig = use_signal(String::new);
+            let el = bound_input(sig, "min", "Minimum exact mass (Da)", "75px");
+            if let Ok(node) = &el {
+                let tmpl = format!("{:?}", node.template);
+                assert!(
+                    tmpl.contains("text") && tmpl.contains("decimal"),
+                    "bound_input template must use text/decimal instead of number: {tmpl}"
+                );
+            }
+            el
+        });
+        let root_edits = format!("{:?}", dom.rebuild_to_vec());
+        assert!(
+            root_edits.contains("Minimum exact mass (Da)"),
+            "bound_input renders aria-label: {root_edits}"
+        );
     }
 }
