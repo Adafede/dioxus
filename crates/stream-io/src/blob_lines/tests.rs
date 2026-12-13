@@ -210,3 +210,55 @@ fn load_next_chunk_never_over_reads_past_max_line_bytes() -> Result<(), StreamEr
         Ok(())
     })
 }
+
+#[test]
+fn eof_flushes_final_progress_once_for_empty_small_and_chunked_streams() -> Result<(), StreamError>
+{
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    block_on(async {
+        for (input, chunk_size, expected) in [
+            (b"".as_slice(), 64, vec![(0u64, 0u64)]),
+            (b"hello\n".as_slice(), 64, vec![(6u64, 6u64)]),
+        ] {
+            let events = Rc::new(RefCell::new(Vec::new()));
+            let sink = Rc::clone(&events);
+            let mut reader = BlobLines::new(SliceSource::new(input), move |p, t| {
+                sink.borrow_mut().push((p, t));
+            })
+            .with_chunk_size(chunk_size);
+            while reader.next_line().await?.is_some() {}
+            assert!(
+                reader.next_line().await?.is_none(),
+                "repeat EOF call stays None"
+            );
+            assert_eq!(
+                *events.borrow(),
+                expected,
+                "EOF must flush (total, total) exactly once for {}-byte stream",
+                input.len()
+            );
+        }
+
+        let chunk = 4 * 1024 * 1024;
+        let total = chunk + 512;
+        let mut data = vec![b'a'; total];
+        if let Some(slot) = data.get_mut(chunk - 1) {
+            *slot = b'\n';
+        }
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let sink = Rc::clone(&events);
+        let mut reader = BlobLines::new(SliceSource::new(&data), move |p, t| {
+            sink.borrow_mut().push((p, t));
+        })
+        .with_chunk_size(chunk);
+        while reader.next_line().await?.is_some() {}
+        assert_eq!(
+            *events.borrow(),
+            vec![(chunk as u64, total as u64), (total as u64, total as u64)],
+            "chunked stream must report intermediate chunk and final (total, total) at EOF"
+        );
+        Ok(())
+    })
+}

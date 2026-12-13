@@ -98,6 +98,8 @@ where
             if self.inner.source_read >= self.total_bytes {
                 let remaining = self.inner.buf.get(self.inner.pos..).unwrap_or_default();
                 if remaining.is_empty() {
+                    self.progress
+                        .force_report(self.total_bytes, self.total_bytes);
                     return Ok(None);
                 }
                 let remaining = String::from_utf8_lossy(remaining).into_owned();
