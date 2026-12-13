@@ -176,13 +176,19 @@ pub(crate) struct EvidenceCounts {
     pub(crate) kingdom_enriched: usize,
 }
 
+/// Returns `true` when `hit` is a non-synthetic Ertl NP-core motif hit.
+#[must_use]
+pub(crate) fn is_np_core_hit(hit: &RdkitMotifHit) -> bool {
+    hit.source_class != SourceClass::Synthetic && is_known_np_motif(&hit.label)
+}
+
 /// Computes structural evidence counts for a molecule once from `motif_hits`.
 #[must_use]
 pub(crate) fn count_evidence(motif_hits: &[RdkitMotifHit]) -> EvidenceCounts {
     let mut counts = EvidenceCounts::default();
 
     for hit in motif_hits {
-        if hit.source_class != SourceClass::Synthetic && is_known_np_motif(&hit.label) {
+        if is_np_core_hit(hit) {
             counts.np_core += 1;
         }
         if is_decoration_motif(&hit.label) {

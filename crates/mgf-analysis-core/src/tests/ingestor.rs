@@ -374,3 +374,27 @@ END IONS"
         "high-error detail must retain adduct label"
     );
 }
+
+#[test]
+fn bare_m_adducts_respect_negative_charge_and_ionmode() {
+    let neutral = 300.0_f64;
+    let expected_mz =
+        crate::adduct::expected_precursor_mz(neutral, Some("[M]"), Some("1-"), Some("Negative"));
+    let expected_radical_anion = neutral + crate::adduct::parse::ELECTRON_MASS;
+    assert!(
+        (expected_mz - expected_radical_anion).abs() < 1e-12,
+        "expected_precursor_mz for [M] 1- Negative should add electron mass: got {expected_mz}"
+    );
+
+    let input = format!(
+        "BEGIN IONS\nPEPMASS={expected_radical_anion:.10}\nEXACTMASS={neutral:.1}\nADDUCT=[M]\nCHARGE=1-\nIONMODE=Negative\nEND IONS\n\
+         BEGIN IONS\nPEPMASS={expected_radical_anion:.10}\nEXACTMASS={neutral:.1}\nADDUCT=M\nCHARGE=1-\nIONMODE=Negative\nEND IONS\n"
+    );
+    let stats = ingest_lines(input.lines(), |_| {});
+    assert_eq!(stats.spectra, 2, "both bare M negative spectra must score");
+    assert!(
+        stats.abs_error_da_mean < 1e-9,
+        "bare [M]/M with CHARGE=1- IONMODE=Negative must match neutral + m_e (got mean error {})",
+        stats.abs_error_da_mean
+    );
+}
