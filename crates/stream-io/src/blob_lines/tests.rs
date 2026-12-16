@@ -212,8 +212,7 @@ fn load_next_chunk_never_over_reads_past_max_line_bytes() -> Result<(), StreamEr
 }
 
 #[test]
-fn eof_flushes_final_progress_once_for_empty_small_and_chunked_streams() -> Result<(), StreamError>
-{
+fn eof_flushes_final_progress_once_for_empty_and_small_streams() -> Result<(), StreamError> {
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -240,7 +239,19 @@ fn eof_flushes_final_progress_once_for_empty_small_and_chunked_streams() -> Resu
                 input.len()
             );
         }
+        Ok(())
+    })
+}
 
+// Scanning 4 MiB line by line takes hours under Miri; the byte threshold is a
+// fixed constant, so the input cannot shrink. The host suite still runs it.
+#[test]
+#[cfg_attr(miri, ignore = "4 MiB line scan is too slow under Miri")]
+fn eof_flushes_final_progress_after_an_intermediate_chunk_report() -> Result<(), StreamError> {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    block_on(async {
         let chunk = 4 * 1024 * 1024;
         let total = chunk + 512;
         let mut data = vec![b'a'; total];
