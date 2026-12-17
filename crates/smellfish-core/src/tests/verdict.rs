@@ -497,3 +497,79 @@ fn verdict_classifier_covers_model_less_lotus_scaffold_pubchem_and_unbacked_edge
         "connectivity-only LOTUS match without structural support must remain Caution"
     );
 }
+
+#[test]
+fn tiny_or_acyclic_lotus_scaffolds_are_not_evidence() {
+    use crate::evidence::verdict::is_informative_lotus_scaffold;
+
+    for trivial in [
+        "CC(C)C",
+        "OC(C)C",
+        "C1CCCCC1",
+        "O1CCCC1",
+        "c1ccccc1",
+        "C(=C(C)C)C",
+        "",
+    ] {
+        assert!(
+            !is_informative_lotus_scaffold(trivial),
+            "{trivial} must not count as LOTUS scaffold evidence"
+        );
+    }
+    for specific in [
+        "C1CCC2C(C1)CCC3C4CCCC4CCC23",
+        "O=C1C=C(Oc2ccccc12)c3ccccc3",
+        "c1ccc2[nH]ccc2c1",
+    ] {
+        assert!(is_informative_lotus_scaffold(specific), "{specific}");
+    }
+}
+
+#[test]
+fn synthetic_molecule_with_only_ubiquitous_lotus_fragments_is_not_likely() {
+    let steroid_hit = RdkitMotifHit {
+        label: "Steroid fused ring".to_string(),
+        source_class: SourceClass::Natural,
+        kingdom: "plants".to_string(),
+        kingdoms: vec!["plants".to_string()],
+    };
+    let mut row = MoleculeRow {
+        motif_hits: vec![steroid_hit],
+        lotus_scaffolds: ["CC(C)C", "OC(C)C", "C1CCCCC1", "O1CCCC1"]
+            .map(str::to_owned)
+            .to_vec(),
+        ..MoleculeRow::default()
+    };
+    // Without an Ertl model: isopropyl/cyclohexane/THF hits must not give `Likely`.
+    let verdict = row_verdict(&row);
+    assert_ne!(
+        verdict.category,
+        VerdictCategory::Likely,
+        "{}",
+        verdict.message
+    );
+
+    // With a moderate Ertl score and natural motifs, the same trivial hits
+    // must not route through the LOTUS-scaffold branch either.
+    row.np_score = Some(NpScore {
+        score: 1.5,
+        confidence: 0.9,
+    });
+    let verdict = row_verdict(&row);
+    assert!(
+        !verdict.message.contains("LOTUS scaffold") && !verdict.message.contains("LOTUS-prevalent"),
+        "{}",
+        verdict.message
+    );
+
+    // A specific polycyclic LOTUS scaffold still counts as supporting evidence.
+    row.np_score = None;
+    row.lotus_scaffolds = vec!["C1CCC2C(C1)CCC3C4CCCC4CCC23".to_owned()];
+    let verdict = row_verdict(&row);
+    assert_eq!(
+        verdict.category,
+        VerdictCategory::Likely,
+        "{}",
+        verdict.message
+    );
+}
