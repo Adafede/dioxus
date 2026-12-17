@@ -28,8 +28,11 @@ pub(crate) fn is_informative_lotus_scaffold(smiles: &str) -> bool {
         .atoms()
         .filter(|(_, atom)| atom.element.atomic_number() > 1)
         .count();
-    // For a connected graph, at least one ring means bonds >= atoms.
-    let has_ring = mol.bonds().count() >= mol.atom_count();
+    // A ring exists in some component iff the cyclomatic number
+    // (bonds - atoms + components) is positive; counting components keeps
+    // disconnected scaffolds such as `C1CCCCC1.CC` consistent with RDKit's
+    // `NumRings` used by the browser-side filter.
+    let has_ring = mol.bonds().count() + mol.fragments().len() > mol.atom_count();
     has_ring && heavy_atoms >= MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS
 }
 
