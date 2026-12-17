@@ -57,7 +57,7 @@ multiple-versions = "deny"
 # Only the crates that are *actually* duplicated in the current lockfile.
 #
 # Every entry here was verified by deleting this list and reading what
-# `cargo deny check bans` reported: 15 crates, 2 versions each, no third. An
+# `cargo deny check bans` reported: 19 crates, 2 versions each, no third. An
 # entry for a crate that is not duplicated is an `unnecessary-skip` warning, so
 # this list is the set and not a habit — cargo-deny says so out loud when it is
 # wrong, which is why the warnings are fixed rather than ignored.
@@ -101,6 +101,16 @@ skip = [
   # This workspace uses `gloo-timers` 0.4 while `dioxus-web` 0.7 and
   # `lotus-search` still depend on 0.3. Drop once both upgrade to 0.4.
   { name = "gloo-timers" },  # 0.3 (dioxus-web, lotus-search) vs 0.4 (this workspace)
+
+  # ── RustCrypto majors: chematic vs dioxus-devtools ───────────────────────
+  # `chematic-fp` 1.3.8 depends on `sha2` 0.11 unconditionally, while
+  # `dioxus-devtools` 0.7 pins `tungstenite` 0.28, whose `sha1` 0.10 is still on
+  # the previous RustCrypto generation. Drop once dioxus moves to a tungstenite
+  # on `sha1` 0.11.
+  { name = "digest" },  # 0.10 (sha1, tungstenite) vs 0.11 (sha2, chematic-fp)
+  { name = "block-buffer" },  # digest 0.10 vs 0.11
+  { name = "crypto-common" },  # digest 0.10 vs 0.11
+  { name = "cpufeatures" },  # 0.2 (sha1 0.10) vs 0.3 (sha2 0.11)
 ]
 
 # ── Source policy ─────────────────────────────────────────────────────────────
