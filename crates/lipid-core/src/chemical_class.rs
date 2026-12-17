@@ -46,6 +46,10 @@ pub struct ChemicalClass {
     pub color: &'static str,
     /// Canonical LIPID MAPS parent family.
     pub family: LipidFamily,
+    /// `true` when the SMARTS is a degenerate evolved rule that must never
+    /// assign its class (see [`lmsd::DISABLED_CLASS_CODES`]). The class can
+    /// still be assigned by the formula-only `XX00` fallback.
+    disabled: bool,
     compiled: OnceLock<CompiledClass>,
 }
 
@@ -59,6 +63,7 @@ impl ChemicalClass {
         smarts: &'static str,
         color: &'static str,
         family: LipidFamily,
+        disabled: bool,
     ) -> Self {
         Self {
             index,
@@ -67,8 +72,16 @@ impl ChemicalClass {
             smarts,
             color,
             family,
+            disabled,
             compiled: OnceLock::new(),
         }
+    }
+
+    /// Returns `true` when this class's SMARTS rule is disabled because it is
+    /// degenerate; its SMARTS then never matches any molecule.
+    #[must_use]
+    pub const fn is_disabled(&self) -> bool {
+        self.disabled
     }
 
     fn compiled(&self) -> &CompiledClass {
@@ -92,11 +105,12 @@ impl ChemicalClass {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn raw_matches(&self, molecule: &Molecule) -> bool {
-        smarts::has_match_with_config(
-            &self.compiled().query,
-            molecule,
-            &smarts::MatchConfig::default(),
-        )
+        !self.disabled
+            && smarts::has_match_with_config(
+                &self.compiled().query,
+                molecule,
+                &smarts::MatchConfig::default(),
+            )
     }
 
     /// Returns `true` if `molecule` matches this class's precompiled SMARTS query,
@@ -107,6 +121,9 @@ impl ChemicalClass {
         molecule: &Molecule,
         summary: &MoleculeSummary,
     ) -> bool {
+        if self.disabled {
+            return false;
+        }
         let compiled = self.compiled();
         compiled.prefilter.may_match(summary)
             && smarts::has_match_with_config(

@@ -129,6 +129,29 @@ const rdkitReady = (async () => {
    * Fetch and compile the pre-filtered scaffold SMILES (MoleculePercentage
    * > 1 %) into RDKit query molecules for substructure searching. */
   let lotusScaffoldQueries = [];
+  /* Tiny or acyclic fragments (isopropyl CC(C)C, isopropanol, cyclohexane,
+   * THF) occur in most synthetic molecules, so substructure hits on them are
+   * not natural-product evidence. Keep only scaffolds with at least one ring
+   * and >= 7 heavy atoms; mirrors `is_informative_lotus_scaffold` in
+   * crates/smellfish-core/src/evidence/verdict.rs, which re-filters in Rust.
+   * Returns `null` when the scaffold cannot be parsed or its descriptors
+   * cannot be read, so callers can report it as skipped rather than filtered. */
+  function isInformativeLotusScaffold(smiles) {
+    let mol = null;
+    try {
+      mol = RDKit.get_mol(smiles);
+      if (!mol) return null;
+      const d = JSON.parse(mol.get_descriptors());
+      if (!Number.isFinite(d.NumHeavyAtoms) || !Number.isFinite(d.NumRings)) {
+        return null;
+      }
+      return d.NumHeavyAtoms >= 7 && d.NumRings >= 1;
+    } catch (_e) {
+      return null;
+    } finally {
+      if (mol && typeof mol.delete === "function") mol.delete();
+    }
+  }
   try {
     const lotusText = await fetch("lotus_1percent_scaffolds.txt").then((r) => {
       if (!r.ok) {
@@ -139,6 +162,14 @@ const rdkitReady = (async () => {
     for (const rawLine of lotusText.split(/\r?\n/)) {
       const s = rawLine.trim();
       if (!s || s.startsWith("#")) continue;
+      const informative = isInformativeLotusScaffold(s);
+      if (informative === null) {
+        skippedLotusScaffolds++;
+        continue;
+      }
+      if (!informative) {
+        continue;
+      }
       try {
         const qmol = RDKit.get_qmol(s);
         if (qmol) {

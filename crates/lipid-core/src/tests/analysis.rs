@@ -93,8 +93,10 @@ fn example_smiles_parse_classify_and_depict() {
     let (blocks, summary) = analyze(&example_text);
     assert_eq!(blocks.len(), 204);
     assert_eq!(summary.total_items, 204);
-    assert_eq!(summary.lipid_items, 195);
-    assert_eq!(summary.unclassified, 9);
+    // 190 rather than 195 since the degenerate evolved SMARTS (e.g. FA09
+    // fatty nitriles) were disabled; see `DISABLED_CLASS_CODES`.
+    assert_eq!(summary.lipid_items, 190);
+    assert_eq!(summary.unclassified, 14);
 
     for block in &blocks {
         let smi = block.psm_smiles.as_deref().unwrap_or("");

@@ -77,7 +77,9 @@ Stages:
 Selected SMARTS rules from LMSD evolution are stored statically in
 `crates/lipid-core/src/chemical_class/lmsd_part{1,2}.rs` (exposed publicly via
 `lipid_core::lmsd_classes()`). Each `ChemicalClass` carries `index`, `name`,
-`smarts`, `color`, `family` (such as `"Fatty Acyls"`), plus an on-demand
+`smarts`, `color`, `family` (such as `"Fatty Acyls"`), a `disabled` flag
+(`ChemicalClass::is_disabled()`; degenerate evolved rules listed in
+`DISABLED_CLASS_CODES` keep their slot but never match), plus an on-demand
 standalone SMARTS query and `O(1)` structural prefilter used when screening
 custom rule slices, while default LMSD screening compiles all 86 rules once
 into a shared `SmartsSet`.

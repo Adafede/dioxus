@@ -5,7 +5,12 @@ This document explains the SMARTS classification rules compiled into
 
 - **Runtime classification (`lmsd_classes` in `crates/lipid-core/src/chemical_class/lmsd.rs`)**:
   86 LIPID MAPS Structure Database (LMSD) main classes across all 8 LIPID MAPS
-  categories (`FA`, `GL`, `GP`, `SP`, `ST`, `PR`, `SL`, `PK`).
+  categories (`FA`, `GL`, `GP`, `SP`, `ST`, `PR`, `SL`, `PK`). Many of these
+  rules were evolved by `smarts-evoliposuction` and selected by in-sample MCC
+  on one training split, without held-out validation or non-lipid decoys, so
+  their accuracy is unvalidated. Degenerate evolved rules are listed in
+  `DISABLED_CLASS_CODES` (`lmsd.rs`) and never match; their classes are shown
+  as "SMARTS disabled" and can only be assigned by the formula fallback.
 - **Acyclic broad-family SMARTS and formula fallback (`crates/lipid-core/src/lipids/classify.rs`)**:
   broad structural checks for acyclic `FA`, `GL`, `GP`, and `SP` lipids, plus a
   conservative molecular-formula fallback when SMILES is absent or unparsable.

@@ -17,7 +17,8 @@ pinned to Rust `1.100.1` via `rust-toolchain.toml` (MSRV `1.100.0`).
   analysis in Da and ppm, and SVG histogram plotting.
 - **lipid-selecto-rs**: browser-side MGF/SMILES lipid classification and
   filtering using 86 compiled-in LIPID MAPS SMARTS rules
-  (`crates/lipid-core/src/chemical_class/lmsd.rs`).
+  (`crates/lipid-core/src/chemical_class/lmsd.rs`), some of which are disabled
+  as degenerate (see *Known limitations*).
 - **cxsmiles-yoga**: CX-SMILES generator and coordinate depiction tool
   collapsing positional isomers (`m:`) and variable-length repeats (`Sg:n:`).
 - **smellfish-rs**: natural-product likeness scoring combining Ertl
@@ -187,6 +188,26 @@ Workflows under `.github/workflows/` run through `./mk`:
   interactions (`web-sys` `Blob`, drag/drop events, live QLever/LIPID MAPS HTTP
   requests, and RDKit.js JS interop) are checked for `wasm32` compilation and
   linting but require browser testing at runtime.
+- **Evolved lipid SMARTS are unvalidated**: many LMSD main-class rules in
+  `crates/lipid-core/src/chemical_class/lmsd_part{1,2}.rs` were produced by the
+  `smarts-evoliposuction` genetic algorithm and selected by in-sample MCC on a
+  single training split, with no held-out or cross-validated evaluation and no
+  non-lipid decoys (see `QUESTIONS.md` H-04/H-05). No accuracy figure is
+  claimed for them. Rules whose SMARTS are degenerate (range quantifiers,
+  isotope wildcards, impossible atom counts, or fewer than three atoms, e.g.
+  `FA00` `*#,-,=[As]`, `PK11` `[#6]/[x4]`) are listed in
+  `DISABLED_CLASS_CODES` and never assign their class; the
+  `disabled_lmsd_rules_match_degenerate_token_heuristic` test keeps that list
+  equal to the rules its syntactic token heuristic flags; passing it does not
+  mean the remaining rules are chemically meaningful. Classes
+  whose rule is disabled (for example fatty nitriles, acyltrehaloses) are
+  currently not detected from structure.
+- **smellfish-rs verdicts are heuristic**: verdict thresholds (Ertl ±2.0) and
+  evidence weights are not calibrated against a held-out NP/synthetic set.
+  LOTUS 1%-prevalence scaffolds only count as evidence when they contain a
+  ring and at least 7 heavy atoms, so ubiquitous fragments such as `CC(C)C`,
+  `OC(C)C`, `C1CCCCC1`, or `O1CCCC1` no longer push verdicts towards
+  "Likely NP".
 - **Excluded CLI lockfile**: `smarts-evoliposuction` depends on
   `smarts-evolution` (`smiles-rs` 0.1.5) while `smarts-rs` `main` has moved to
   `smiles-rs` 0.2.1; always pass `--locked` rather than regenerating its

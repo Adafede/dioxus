@@ -177,7 +177,9 @@ impl SpectrumBlock {
             }
             if std::ptr::eq(classes, crate::lmsd_classes()) {
                 lmsd_smarts_set().for_each_match(&molecule, |idx| {
-                    if let Some(class) = classes.get(idx) {
+                    if let Some(class) = classes.get(idx)
+                        && !class.is_disabled()
+                    {
                         matches.insert(class.index);
                     }
                 });
