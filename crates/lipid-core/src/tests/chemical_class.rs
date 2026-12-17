@@ -198,8 +198,15 @@ fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids()
     Ok(())
 }
 
-/// Returns the reasons a SMARTS rule is degenerate, i.e. built from tokens that
-/// encode artefacts of an evolved training sample rather than chemistry.
+/// Returns the reasons a SMARTS rule is syntactically degenerate, i.e. built
+/// from tokens that encode artefacts of an evolved training sample rather than
+/// chemistry.
+///
+/// This is a token heuristic scoped to the patterns it lists (range
+/// quantifiers, isotope wildcards, impossible counts, exotic chirality
+/// classes, fewer than three atoms). It is not a complete degeneracy check: a
+/// rule that avoids these tokens can still be overly broad, and an empty
+/// result does not validate a rule as chemically meaningful.
 fn degeneracy_reasons(smarts: &str) -> Vec<String> {
     let mut reasons = Vec::new();
     if smarts.contains('{') {
@@ -296,7 +303,8 @@ fn degeneracy_detector_flags_known_bad_tokens_and_accepts_curated_rules() {
 }
 
 #[test]
-fn no_enabled_lmsd_rule_is_degenerate() -> Result<(), Box<dyn std::error::Error>> {
+fn disabled_lmsd_rules_match_degenerate_token_heuristic() -> Result<(), Box<dyn std::error::Error>>
+{
     use crate::chemical_class::lmsd::DISABLED_CLASS_CODES;
 
     for class in lmsd_classes() {
