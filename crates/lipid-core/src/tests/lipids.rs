@@ -273,11 +273,9 @@ fn complex_cyclic_and_n_free_glycerophospholipids_are_not_hijacked_to_fatty_acyl
             "[C@]([H])(OC(CCCCCCC/C=C\\CCCCCCCC)=O)(COP(=O)(O)O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O)COC(CCCCCCCCCCCCCCC)=O",
             LipidFamily::Glycerophospholipids,
         ),
-        (
-            "PAT16",
-            "CCCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\\C)/C(=O)O[C@@H]1[C@H]([C@@H]([C@@H](CO)O[C@@H]1O[C@@H]1[C@@H]([C@H]([C@@H]([C@@H](COC(=O)[C@H](C)[C@@H]([C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCCCC)O)O1)O)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)OC(=O)CCCCCCCCCCCCCCC)OC(=O)/C(=C/[C@@H](C)C[C@@H](C)CCCCCCCCCCCCCCCC)/C)O",
-            LipidFamily::Saccharolipids,
-        ),
+        // PAT16 (acyltrehalose) is not listed: its only matching rule, SL03,
+        // was a degenerate evolved SMARTS and is disabled until a curated
+        // acyltrehalose rule replaces it (see `DISABLED_CLASS_CODES`).
         (
             "Cholesterol",
             "CC(C)CCCC(C)C1CCC2C1(CCC3C2CC=C4C3(CCC(C4)O)C)C",
