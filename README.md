@@ -197,7 +197,9 @@ Workflows under `.github/workflows/` run through `./mk`:
   isotope wildcards, impossible atom counts, or fewer than three atoms, e.g.
   `FA00` `*#,-,=[As]`, `PK11` `[#6]/[x4]`) are listed in
   `DISABLED_CLASS_CODES` and never assign their class; the
-  `no_enabled_lmsd_rule_is_degenerate` test keeps that list exact. Classes
+  `disabled_lmsd_rules_match_degenerate_token_heuristic` test keeps that list
+  equal to the rules its syntactic token heuristic flags; passing it does not
+  mean the remaining rules are chemically meaningful. Classes
   whose rule is disabled (for example fatty nitriles, acyltrehaloses) are
   currently not detected from structure.
 - **smellfish-rs verdicts are heuristic**: verdict thresholds (Ertl ±2.0) and

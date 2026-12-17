@@ -48,9 +48,11 @@ impl LmsdEntry {
 /// octahedral/square-planar chirality classes (`@OH23`), or fewer than three
 /// atoms (`*#,-,=[As]`, `[#6]/[x4]`). The entries stay in the table so class
 /// indices, the UI list, and the formula-only `XX00` fallback stay stable, but
-/// [`ChemicalClass::is_disabled`] is `true` and their SMARTS never match. Re-enable a code only after replacing its
-/// SMARTS with a curated or validated rule; the `no_enabled_lmsd_rule_is_degenerate`
-/// test enforces that this list equals the set of degenerate rules.
+/// [`ChemicalClass::is_disabled`] is `true` and their SMARTS never match. Re-enable a code only
+/// after replacing its SMARTS with a curated or validated rule; the
+/// `disabled_lmsd_rules_match_degenerate_token_heuristic` test enforces that this list equals the
+/// set of rules flagged by its syntactic token heuristic. That heuristic only catches the patterns
+/// above: an enabled rule is not thereby validated as chemically meaningful.
 pub(crate) const DISABLED_CLASS_CODES: &[&str] = &[
     "FA00", "FA04", "FA09", "FA10", "GL00", "GL04", "GL05", "GP00", "GP04", "GP14", "GP15", "SP00",
     "SP02", "SP05", "SP06", "ST01", "ST05", "SL03", "SL05", "PK01", "PK09", "PK11",
