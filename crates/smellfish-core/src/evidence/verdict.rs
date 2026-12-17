@@ -18,7 +18,7 @@ pub(crate) const MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS: usize = 7;
 
 /// Returns `true` when a LOTUS scaffold SMILES is specific enough to be used as
 /// natural-product evidence: it must contain at least one ring and at least
-/// [`MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS`] heavy atoms. Unparseable SMILES are rejected.
+/// [`MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS`] heavy atoms. Unparsable SMILES are rejected.
 #[must_use]
 pub(crate) fn is_informative_lotus_scaffold(smiles: &str) -> bool {
     let Ok(mol) = chematic::smiles::parse(smiles.trim()) else {
