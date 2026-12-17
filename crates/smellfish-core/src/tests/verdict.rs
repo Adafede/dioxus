@@ -573,3 +573,32 @@ fn synthetic_molecule_with_only_ubiquitous_lotus_fragments_is_not_likely() {
         verdict.message
     );
 }
+
+#[test]
+fn explicit_hydrogens_do_not_count_as_lotus_scaffold_heavy_atoms() {
+    use crate::evidence::verdict::is_informative_lotus_scaffold;
+
+    // Six heavy atoms plus one explicit hydrogen stays below the threshold.
+    assert!(!is_informative_lotus_scaffold("[H]C1CCCCC1"));
+    // Seven heavy atoms with an explicit hydrogen is still informative.
+    assert!(is_informative_lotus_scaffold("[H]C1CCCCC1C"));
+}
+
+#[test]
+fn row_verdict_routes_pubchem_backing_only_when_cids_present() {
+    let mut row = MoleculeRow {
+        np_score: Some(NpScore {
+            score: 0.5,
+            confidence: 0.9,
+        }),
+        ..MoleculeRow::default()
+    };
+    assert!(
+        !row_verdict(&row).message.contains("PubChem"),
+        "a row without PubChem CIDs must not be treated as PubChem-backed"
+    );
+
+    row.pubchem_cids = vec!["2244".to_string()];
+    let backed = row_verdict(&row);
+    assert!(backed.message.contains("PubChem"), "{}", backed.message);
+}
