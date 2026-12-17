@@ -189,11 +189,155 @@ fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids()
 
         let mut batched = ClassMatchSet::empty();
         for idx in smarts_set.matching_indices(&mol) {
-            if let Some(class) = classes.get(idx) {
+            if let Some(class) = classes.get(idx).filter(|c| !c.is_disabled()) {
                 batched.insert(class.index);
             }
         }
         assert_eq!(batched, expected, "SmartsSet parity mismatch for {smiles}");
+    }
+    Ok(())
+}
+
+/// Returns the reasons a SMARTS rule is degenerate, i.e. built from tokens that
+/// encode artefacts of an evolved training sample rather than chemistry.
+fn degeneracy_reasons(smarts: &str) -> Vec<String> {
+    let mut reasons = Vec::new();
+    if smarts.contains('{') {
+        reasons.push("range quantifier".to_owned());
+    }
+    for class in ["@OH", "@TB", "@SP"] {
+        if smarts.contains(class) {
+            reasons.push(format!("chirality class {class}"));
+        }
+    }
+    let chars: Vec<char> = smarts.chars().collect();
+    let mut depth = 0_usize;
+    let mut atoms = 0_usize;
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        let prev = i.checked_sub(1).and_then(|p| chars.get(p)).copied();
+        match c {
+            '[' => {
+                atoms += 1;
+                depth += 1;
+            }
+            ']' => depth = depth.saturating_sub(1),
+            '*' | 'B' | 'C' | 'N' | 'O' | 'P' | 'S' | 'F' | 'I' | 'c' | 'n' | 'o' | 's' | 'p'
+                if depth == 0 =>
+            {
+                atoms += 1;
+            }
+            _ if depth > 0 => {
+                let mut end = i + 1;
+                while chars.get(end).is_some_and(char::is_ascii_digit) {
+                    end += 1;
+                }
+                let digits: String = chars.get(i + 1..end).unwrap_or_default().iter().collect();
+                if c.is_ascii_digit() && matches!(prev, Some('[' | '!' | ',' | ';' | '&')) {
+                    let mut iso_end = i;
+                    while chars.get(iso_end).is_some_and(char::is_ascii_digit) {
+                        iso_end += 1;
+                    }
+                    if chars
+                        .get(iso_end)
+                        .is_some_and(|&n| n == '*' || n.is_ascii_uppercase())
+                    {
+                        reasons.push("isotope primitive".to_owned());
+                    }
+                    i = iso_end;
+                    continue;
+                }
+                let limit = match c {
+                    'H' | 'h' | 'x' => Some(4),
+                    'X' | 'D' | 'R' => Some(6),
+                    _ => None,
+                };
+                if let (Some(limit), Ok(count)) = (limit, digits.parse::<u32>())
+                    && prev != Some('#')
+                    && count > limit
+                {
+                    reasons.push(format!("impossible count {c}{count}"));
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if atoms < 3 {
+        reasons.push(format!("only {atoms} atoms"));
+    }
+    reasons
+}
+
+#[test]
+fn degeneracy_detector_flags_known_bad_tokens_and_accepts_curated_rules() {
+    for bad in [
+        r"*#,-,=[As]",
+        r"[#6]/[x4]",
+        r"*=[!224*]-[#6].C=[#6]",
+        r"[#6][#6][!D{-11}]",
+        r"[#6][#6][!H14]",
+        r"[#6][#6][!#27&@OH23]",
+        r"[#6][#6][#6,R14]",
+    ] {
+        assert!(
+            !degeneracy_reasons(bad).is_empty(),
+            "{bad} should be degenerate"
+        );
+    }
+    for good in [
+        r"[#6;A;!R]~[#6;A;!R][CX3](=[OX1])[OX2H1,OX1-]",
+        r"[CH2X4;!R][CH2X4;!R][CH3X4;!R]",
+        r"[CHX4;$([CHX4]([OX2H1])[CH2X4][OX2])]",
+        r"[#6;r6]1~[#6;r6]~[#6;r6]~[#6;r6]~[#6;r6]~[#6;r6]1",
+    ] {
+        assert_eq!(degeneracy_reasons(good), Vec::<String>::new(), "{good}");
+    }
+}
+
+#[test]
+fn no_enabled_lmsd_rule_is_degenerate() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::chemical_class::lmsd::DISABLED_CLASS_CODES;
+
+    for class in lmsd_classes() {
+        let reasons = degeneracy_reasons(class.smarts);
+        assert_eq!(
+            class.is_disabled(),
+            !reasons.is_empty(),
+            "class {} must be disabled exactly when its SMARTS is degenerate \
+             (reasons: {reasons:?}; DISABLED_CLASS_CODES must match)",
+            class.name,
+        );
+        assert_eq!(
+            class.is_disabled(),
+            DISABLED_CLASS_CODES.contains(&class.code)
+        );
+    }
+
+    // Disabled classes must never be assigned, even to molecules their
+    // degenerate SMARTS would match (FA00 matches any arsenic compound and
+    // PK11 any carbon bonded to a spiro/fused ring atom).
+    for smiles in ["C[As](C)C", "CCCCCCCCCC(=O)O", "C1CCC2(CC1)CCCC2C"] {
+        let mol = parse_smiles_safe(smiles)?;
+        for class in lmsd_classes().iter().filter(|c| c.is_disabled()) {
+            assert!(
+                !class.matches(&mol),
+                "disabled {} matched {smiles}",
+                class.name
+            );
+        }
+        // The production path batches through the shared SmartsSet index.
+        let mut block = crate::parser::block::SpectrumBlock::new(1);
+        block.psm_smiles = Some(smiles.to_owned());
+        block.classify_and_match(lmsd_classes());
+        let matches = block.gallery_item_matches.unwrap_or_default();
+        for class in lmsd_classes().iter().filter(|c| c.is_disabled()) {
+            assert!(
+                !matches.contains(class.index),
+                "pipeline assigned disabled {} to {smiles}",
+                class.name
+            );
+        }
     }
     Ok(())
 }

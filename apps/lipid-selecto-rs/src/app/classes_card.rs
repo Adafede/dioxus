@@ -99,6 +99,9 @@ fn family_group_row(
                             strong { style: StyleBuilder::new().property("word-break", "break-word").display("inline-flex").align_items("center").gap("0.25rem").build(),
                                 span { style: StyleBuilder::new().width("6px").height("6px").border_radius("50%").property("background", class.color).build(), }
                                 "{class.name}"
+                                if class.is_disabled() {
+                                    span { style: StyleBuilder::new().font_size("0.68rem").font_weight("400").color("#b91c1c").build(), "(SMARTS disabled: degenerate rule)" }
+                                }
                             }
                         }
                     }
