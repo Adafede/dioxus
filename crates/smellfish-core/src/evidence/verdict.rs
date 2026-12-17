@@ -8,6 +8,31 @@ use crate::model::{MoleculeRow, Verdict, VerdictCategory};
 use super::chemist::EvidenceCounts;
 use super::{ERTL_AMBIGUOUS, ERTL_FISHY, ERTL_MODERATE, ERTL_STRONG};
 
+/// Minimum heavy-atom count for a LOTUS scaffold to count as evidence.
+///
+/// The LOTUS 1%-prevalence list contains tiny, ubiquitous fragments
+/// (isopropyl `CC(C)C`, isopropanol `OC(C)C`, cyclohexane `C1CCCCC1`,
+/// tetrahydrofuran `O1CCCC1`) that occur as substructures in most synthetic
+/// molecules; matching them says nothing about natural-product origin.
+pub(crate) const MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS: usize = 7;
+
+/// Returns `true` when a LOTUS scaffold SMILES is specific enough to be used as
+/// natural-product evidence: it must contain at least one ring and at least
+/// [`MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS`] heavy atoms. Unparseable SMILES are rejected.
+#[must_use]
+pub(crate) fn is_informative_lotus_scaffold(smiles: &str) -> bool {
+    let Ok(mol) = chematic::smiles::parse(smiles.trim()) else {
+        return false;
+    };
+    let heavy_atoms = mol
+        .atoms()
+        .filter(|(_, atom)| atom.element.atomic_number() > 1)
+        .count();
+    // For a connected graph, at least one ring means bonds >= atoms.
+    let has_ring = mol.bonds().count() >= mol.atom_count();
+    has_ring && heavy_atoms >= MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS
+}
+
 /// Flat evidence inputs consumed by [`classify_np_evidence`].
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct EvidenceSignals {
@@ -19,7 +44,8 @@ pub(crate) struct EvidenceSignals {
     pub(crate) lotus_stereo_mismatch: bool,
     /// Molecule is backed by `PubChem` records.
     pub(crate) has_pubchem: bool,
-    /// Number of LOTUS 1%-prevalence scaffold matches.
+    /// Number of informative LOTUS 1%-prevalence scaffold matches
+    /// (see [`is_informative_lotus_scaffold`]).
     pub(crate) lotus_scaffolds: usize,
     /// Structural motif counts shared with assessment.
     pub(crate) counts: EvidenceCounts,
@@ -59,7 +85,11 @@ pub(crate) fn row_verdict_with_counts(row: &MoleculeRow, counts: EvidenceCounts)
         has_lotus: !row.lotus_taxa.is_empty(),
         lotus_stereo_mismatch: row.lotus_stereo_mismatch,
         has_pubchem: !row.pubchem_cids.is_empty(),
-        lotus_scaffolds: row.lotus_scaffolds.len(),
+        lotus_scaffolds: row
+            .lotus_scaffolds
+            .iter()
+            .filter(|s| is_informative_lotus_scaffold(s))
+            .count(),
         counts,
     })
 }

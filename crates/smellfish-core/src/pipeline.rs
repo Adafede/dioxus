@@ -6,7 +6,7 @@
 
 use crate::evidence::assessment::{EvidenceInputs, assess_np_evidence_with_counts};
 use crate::evidence::chemist::{count_evidence, run_checks};
-use crate::evidence::verdict::row_verdict_with_counts;
+use crate::evidence::verdict::{is_informative_lotus_scaffold, row_verdict_with_counts};
 use crate::model::{
     DatasetMotifContext, EndpointStatus, EnrichmentOutcome, InChIKey14, LotusCompound, MoleculeRow,
     MotifSummary, NpScore, RawRow, RdkitInspectResponse, SourceClass, Verdict,
@@ -174,7 +174,11 @@ fn build_pass1_row(
         svg: sanitize_svg(inspect.svg),
         motif_hits,
         substituents_counts,
-        lotus_scaffolds: inspect.lotus_scaffolds,
+        lotus_scaffolds: inspect
+            .lotus_scaffolds
+            .into_iter()
+            .filter(|s| is_informative_lotus_scaffold(s))
+            .collect(),
         np_score,
         descriptors: inspect.descriptors.unwrap_or_default(),
         stereo_tags: inspect.stereo_tags.unwrap_or_default(),
