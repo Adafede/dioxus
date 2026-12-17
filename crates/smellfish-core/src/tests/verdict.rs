@@ -602,3 +602,14 @@ fn row_verdict_routes_pubchem_backing_only_when_cids_present() {
     let backed = row_verdict(&row);
     assert!(backed.message.contains("PubChem"), "{}", backed.message);
 }
+
+#[test]
+fn disconnected_lotus_scaffold_with_a_ring_component_is_informative() {
+    use crate::evidence::verdict::is_informative_lotus_scaffold;
+
+    // Ring in one component, chain in another: still has a ring (as RDKit's
+    // `NumRings` reports), and 8 heavy atoms overall.
+    assert!(is_informative_lotus_scaffold("C1CCCCC1.CC"));
+    // Two acyclic components never count, whatever their size.
+    assert!(!is_informative_lotus_scaffold("CCCC.CCCC"));
+}

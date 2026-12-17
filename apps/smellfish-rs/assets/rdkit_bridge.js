@@ -133,16 +133,21 @@ const rdkitReady = (async () => {
    * THF) occur in most synthetic molecules, so substructure hits on them are
    * not natural-product evidence. Keep only scaffolds with at least one ring
    * and >= 7 heavy atoms; mirrors `is_informative_lotus_scaffold` in
-   * crates/smellfish-core/src/evidence/verdict.rs, which re-filters in Rust. */
+   * crates/smellfish-core/src/evidence/verdict.rs, which re-filters in Rust.
+   * Returns `null` when the scaffold cannot be parsed or its descriptors
+   * cannot be read, so callers can report it as skipped rather than filtered. */
   function isInformativeLotusScaffold(smiles) {
     let mol = null;
     try {
       mol = RDKit.get_mol(smiles);
-      if (!mol) return false;
+      if (!mol) return null;
       const d = JSON.parse(mol.get_descriptors());
-      return (d.NumHeavyAtoms ?? 0) >= 7 && (d.NumRings ?? 0) >= 1;
+      if (!Number.isFinite(d.NumHeavyAtoms) || !Number.isFinite(d.NumRings)) {
+        return null;
+      }
+      return d.NumHeavyAtoms >= 7 && d.NumRings >= 1;
     } catch (_e) {
-      return false;
+      return null;
     } finally {
       if (mol && typeof mol.delete === "function") mol.delete();
     }
@@ -157,7 +162,12 @@ const rdkitReady = (async () => {
     for (const rawLine of lotusText.split(/\r?\n/)) {
       const s = rawLine.trim();
       if (!s || s.startsWith("#")) continue;
-      if (!isInformativeLotusScaffold(s)) {
+      const informative = isInformativeLotusScaffold(s);
+      if (informative === null) {
+        skippedLotusScaffolds++;
+        continue;
+      }
+      if (!informative) {
         continue;
       }
       try {
