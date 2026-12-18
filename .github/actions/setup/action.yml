@@ -45,7 +45,7 @@ runs:
     - name: Install cargo-binstall
       uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
       with:
-        tool: cargo-binstall@1.26.2
+        tool: cargo-binstall@1.29.0
 
     - name: Install pinned tools (mk.versions)
       shell: bash
