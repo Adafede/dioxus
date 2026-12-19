@@ -18,6 +18,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "android_system_properties"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "204ddd8b860c1ff4b89d3cef1d23180caa4d0c34d34c9c2b009bc441ffb94d0f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -104,9 +113,9 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "autocfg"
-version = "1.5.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "aws-lc-rs"
@@ -207,9 +216,9 @@ dependencies = [
 
 [[package]]
 name = "block-buffer"
-version = "0.12.2"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
 ]
@@ -243,9 +252,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.14.0"
+version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -313,9 +322,9 @@ dependencies = [
 
 [[package]]
 name = "chematic"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9ab18f4610e10727f79aac213d190aeeed04ba4cab60df6732f36683db2ec54"
+checksum = "53d1dc0e68f11c9094fa17125bb4b2f0860ffb1af8e32e0074576838100213a1"
 dependencies = [
  "chematic-chem",
  "chematic-core",
@@ -328,9 +337,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-chem"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "52c461e6b5ab2b997186f6cabc65fc64fc8433b5ab75ca497dd8b59a9ef5020a"
+checksum = "e0bc3b950f9e2a7604d436d668425a71ac699deda10ecc5001eebae350660e50"
 dependencies = [
  "chematic-cip",
  "chematic-core",
@@ -339,40 +348,40 @@ dependencies = [
  "chematic-perception",
  "chematic-smarts",
  "chematic-smiles",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "smallvec",
 ]
 
 [[package]]
 name = "chematic-cip"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cbf9fbdb0a83f7c4d087376a7fd281be6751dc7ebbf2d23c7ab9d64c88291d25"
+checksum = "ae3e8abf36ec3b22f8004f58d67586e258bf35b43e774aa27b72f471b0ffb614"
 dependencies = [
  "chematic-core",
  "chematic-perception",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "smallvec",
 ]
 
 [[package]]
 name = "chematic-core"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a00ddaed70524a67f8aa78cafb088a89691803f46b81224b2151326c17bd7708"
+checksum = "e718aa29cc4fdcfdda53b751c2d39d6d84c995cb124f771371ea7936c7e16f82"
 
 [[package]]
 name = "chematic-depict"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "823dc2cddc2155645d25c821758fddfcc916959f269548c274858b4b79e08716"
+checksum = "8300b57c4d984e50ad2814f8f8bea40feec6d4c676e5b814d433d7e0bd68d2e7"
 dependencies = [
  "chematic-core",
  "chematic-perception",
  "chematic-rxn",
  "chematic-smiles",
  "libm",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "serde",
  "serde_json",
  "tiny-skia",
@@ -380,9 +389,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-fp"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff1d0b96ff87b8c66045e0987a03f6afc9e758fb644867c1d13b5e92b76a224b"
+checksum = "72548cda3f48171110d66cd8d8269e5cb6610d3199c4295bf47b9540985692b1"
 dependencies = [
  "chematic-cip",
  "chematic-core",
@@ -391,7 +400,7 @@ dependencies = [
  "chematic-smarts",
  "chematic-smiles",
  "rayon",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "serde",
  "sha2",
  "smallvec",
@@ -400,9 +409,9 @@ dependencies = [
 
 [[package]]
 name = "chematic-iupac"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aef8ce6e25e8b75c122d0d24c22281976f40cb9eb828978c42389900e52d7d03"
+checksum = "247a752109e483b0f09a7894a5cae6dc9d3b59fe79a442bb491ba82f480c9128"
 dependencies = [
  "chematic-core",
  "chematic-perception",
@@ -410,47 +419,47 @@ dependencies = [
 
 [[package]]
 name = "chematic-perception"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6788f4943df3780c45b4587431e7fb6e8364a38419e2277e461a17921fa460e6"
+checksum = "8b55771925147779543caf50b2ff43cee62a1c4d07c37a65f272c4c711b13acf"
 dependencies = [
  "chematic-core",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "smallvec",
 ]
 
 [[package]]
 name = "chematic-rxn"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "45ffe180ce0a4060ed9fbd5678d944b66dc8116a887237a6dd22385d668fa593"
+checksum = "d9aadd66b340ffea768a4a7e21cd1f0af4159b0547edf7a1d257966085e47407"
 dependencies = [
  "chematic-core",
  "chematic-perception",
  "chematic-smarts",
  "chematic-smiles",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "chematic-smarts"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed5d720bee85fa34f07f5c1e27dcfa7b36f66ce116f2e45c25957ea7600a4124"
+checksum = "aedcb45fd2aac00c5b66c27d650c0bfecf7568afaa6e0fc1ffb4eada0a1b54c9"
 dependencies = [
  "chematic-core",
  "chematic-perception",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "web-time",
 ]
 
 [[package]]
 name = "chematic-smiles"
-version = "1.3.8"
+version = "1.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "557a6f2f1f25b5fe5628e7094028ff0e09c3829a95aa748b3097cbc6b7792043"
+checksum = "86c030bffc968aa7295c524132d769fb5374e3729cf4b4ae9189f2ae35168966"
 dependencies = [
  "chematic-core",
  "chematic-perception",
@@ -776,7 +785,7 @@ name = "cxsmiles-core"
 version = "0.1.0"
 dependencies = [
  "chematic",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "thiserror 2.0.21",
 ]
 
@@ -878,7 +887,7 @@ version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
- "block-buffer 0.12.2",
+ "block-buffer 0.12.3",
  "const-oid",
  "crypto-common 0.2.2",
 ]
@@ -969,7 +978,7 @@ dependencies = [
  "futures-util",
  "generational-box",
  "longest-increasing-subsequence",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "rustversion",
  "serde",
  "slab",
@@ -1214,7 +1223,7 @@ checksum = "faa22cc3431e7efdbae28069542a1763c977d5edbe4d4fbfb0b7667b9c9966e9"
 dependencies = [
  "js-sys",
  "lazy-js-bundle",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "sledgehammer_bindgen",
  "sledgehammer_utils",
  "wasm-bindgen",
@@ -1258,7 +1267,7 @@ dependencies = [
  "futures-util",
  "generational-box",
  "parking_lot",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "tracing",
  "warnings",
 ]
@@ -1308,7 +1317,7 @@ dependencies = [
  "gloo-timers 0.3.0",
  "js-sys",
  "lazy-js-bundle",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "send_wrapper",
  "serde",
  "serde-wasm-bindgen",
@@ -1764,9 +1773,9 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "httpdate"
-version = "1.0.3"
+version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+checksum = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
 
 [[package]]
 name = "hybrid-array"
@@ -1798,9 +1807,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-rustls"
-version = "0.27.10"
+version = "0.27.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfa8e654703247911e29c23fbeaa261834bd9bb74efba2f9acddc37bfb127f53"
+checksum = "9c0534eaceb2efbacd90cfc1e9263d6b58a94340cafa4f0c3f093181ff5826a1"
 dependencies = [
  "http",
  "hyper",
@@ -1976,9 +1985,9 @@ dependencies = [
 
 [[package]]
 name = "inventory"
-version = "0.3.25"
+version = "0.3.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
+checksum = "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe"
 dependencies = [
  "rustversion",
 ]
@@ -2013,32 +2022,31 @@ dependencies = [
 
 [[package]]
 name = "jni"
-version = "0.22.4"
+version = "0.22.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5efd9a482cf3a427f00d6b35f14332adc7902ce91efb778580e180ff90fa3498"
+checksum = "4248e6ad2d64f22d2571c2797765524dd5b54edb4fa77179bdee2130d85baf34"
 dependencies = [
+ "android_system_properties",
  "cfg-if",
- "combine",
  "jni-macros",
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
  "thiserror 2.0.21",
- "walkdir",
- "windows-link",
+ "windows-link 0.100.0",
 ]
 
 [[package]]
 name = "jni-macros"
-version = "0.22.4"
+version = "0.22.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a00109accc170f0bdb141fed3e393c565b6f5e072365c3bd58f5b062591560a3"
+checksum = "672258ce91341391d5c8d2cea722d54890592df5f63c388d8316d01814fb38f9"
 dependencies = [
  "proc-macro2",
  "quote",
  "rustc_version",
  "simd_cesu8",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -2071,9 +2079,9 @@ dependencies = [
 
 [[package]]
 name = "jobserver"
-version = "0.1.35"
+version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
+checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
 dependencies = [
  "getrandom 0.4.4",
  "libc",
@@ -2158,7 +2166,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
 dependencies = [
  "cfg-if",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2230,9 +2238,9 @@ checksum = "b3bd0dd2cd90571056fdb71f6275fada10131182f84899f4b2a916e565d81d86"
 [[package]]
 name = "lotus-model"
 version = "0.1.0"
-source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#8cd50c9f5dc205b5a99dae9d692f7c58a7df3da5"
+source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
 dependencies = [
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -2240,7 +2248,7 @@ dependencies = [
 [[package]]
 name = "lotus-query"
 version = "0.1.0"
-source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#8cd50c9f5dc205b5a99dae9d692f7c58a7df3da5"
+source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
 dependencies = [
  "csv",
  "lotus-model",
@@ -2250,7 +2258,7 @@ dependencies = [
 [[package]]
 name = "lotus-search"
 version = "0.1.0"
-source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#8cd50c9f5dc205b5a99dae9d692f7c58a7df3da5"
+source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
 dependencies = [
  "bytes",
  "futures",
@@ -2590,7 +2598,7 @@ dependencies = [
  "libc",
  "redox_syscall",
  "smallvec",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2762,7 +2770,7 @@ dependencies = [
  "pin-project-lite",
  "quinn-proto",
  "quinn-udp",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "rustls",
  "socket2",
  "thiserror 2.0.21",
@@ -2784,7 +2792,7 @@ dependencies = [
  "rand 0.10.5",
  "rand_pcg",
  "ring",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "rustls",
  "rustls-pki-types",
  "slab",
@@ -3040,9 +3048,9 @@ checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.4"
+version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustc_version"
@@ -3111,7 +3119,7 @@ checksum = "1167586491e2b18b8bfbb293e8180ec17c201c4f076d7cb3070ca964e7598f98"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",
- "jni 0.22.4",
+ "jni 0.22.5",
  "log",
  "once_cell",
  "rustls",
@@ -3578,7 +3586,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -3756,9 +3764,9 @@ dependencies = [
 
 [[package]]
 name = "toml_edit"
-version = "0.25.21+spec-1.1.0"
+version = "0.25.22+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
+checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
 dependencies = [
  "indexmap",
  "toml_datetime",
@@ -3827,9 +3835,9 @@ checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
 name = "tracing"
-version = "0.1.44"
+version = "0.1.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "pin-project-lite",
  "tracing-attributes",
@@ -3855,9 +3863,9 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "tracing-subscriber"
-version = "0.3.23"
+version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
+checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
 dependencies = [
  "matchers",
  "once_cell",
@@ -4216,6 +4224,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
+name = "windows-link"
+version = "0.100.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
+
+[[package]]
 name = "windows-sys"
 version = "0.45.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4239,7 +4253,7 @@ version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -4519,9 +4533,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"
