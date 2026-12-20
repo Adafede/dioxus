@@ -906,3 +906,13 @@ CHEMBL1858005	chembl	decoy		CCOc1cccc(-c2nc(CNC(C)c3ccccc3)co2)c1
 CHEMBL3658950	chembl	decoy		C[C@@H]1CN2c3c(cc4c(-n5cc(I)cn5)noc4c3F)CC3(C(=O)NC(=O)NC3=O)[C@H]2[C@H](C)O1
 CHEMBL4920725	chembl	decoy		CC(C)c1ccc(-c2ccnc3c(C(=O)NCc4ccccn4)cnn23)cc1
 CHEMBL1330100	chembl	decoy		COC(=O)c1oc2nc(C)cc(C)c2c1N
+EX-SALT-001	salt	salt		O=C([O-])c1ccccc1.[Na+]
+EX-SALT-002	salt	salt		CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5.Cl
+EX-SALT-003	salt	salt		COc1ccc2nccc([C@@H](O)[C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)c2c1.OS(=O)(=O)O
+EX-SALT-004	salt	salt		COc1ccc2cc3[n+](cc2c1OC)CCc1cc2OCOc2cc1-3.[Cl-]
+EX-SALT-005	salt	salt		Cn1cnc2c1c(=O)n(C)c(=O)n2C.O
+EX-SALT-006	salt	salt		O=C([O-])[C@H](O)[C@@H](O)C(=O)O.[K+]
+EX-SALT-007	salt	salt		CN1CCC[C@H]1c1cccnc1.O=C(O)[C@H](O)[C@@H](O)C(=O)O
+EX-SALT-008	salt	salt		C[N+](C)(C)CCO.[Cl-]
+EX-SALT-009	salt	salt		CN1[C@H]2CC[C@@H]1C[C@H](C2)OC(=O)C(CO)c1ccccc1.CN1[C@H]2CC[C@@H]1C[C@H](C2)OC(=O)C(CO)c1ccccc1.OS(=O)(=O)O
+EX-SALT-010	salt	salt		[2H]C([2H])([2H])Oc1ccccc1.[Na+].[Cl-]

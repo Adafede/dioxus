@@ -6,6 +6,8 @@ Sources, in order:
   * the 204 curated lipid examples in crates/lipid-core/src/examples/*.rs
   * a seeded, category-stratified sample of LMSD (CC BY 4.0, LIPID MAPS)
   * a seeded sample of ChEMBL non-lipid decoys (CC BY-SA 3.0, EMBL-EBI)
+  * a few hand-written salts and hydrates, so that NP-likeness parity covers
+    the choice of the scored fragment
 
 Usage: python -I oracle/build_panel.py <repo> <lmsd.tsv> <chembl_chemreps.txt.gz>
 The output is committed; re-running with the same inputs gives no diff.
@@ -33,6 +35,19 @@ FAMILY_CODES = {
     "saccharolipids": "SL",
     "polyketides": "PK",
 }
+
+SALTS = [
+    "O=C([O-])c1ccccc1.[Na+]",
+    "CN1CC[C@]23c4c5ccc(O)c4O[C@H]2[C@@H](O)C=C[C@H]3[C@H]1C5.Cl",
+    "COc1ccc2nccc([C@@H](O)[C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)c2c1.OS(=O)(=O)O",
+    "COc1ccc2cc3[n+](cc2c1OC)CCc1cc2OCOc2cc1-3.[Cl-]",
+    "Cn1cnc2c1c(=O)n(C)c(=O)n2C.O",
+    "O=C([O-])[C@H](O)[C@@H](O)C(=O)O.[K+]",
+    "CN1CCC[C@H]1c1cccnc1.O=C(O)[C@H](O)[C@@H](O)C(=O)O",
+    "C[N+](C)(C)CCO.[Cl-]",
+    "CN1[C@H]2CC[C@@H]1C[C@H](C2)OC(=O)C(CO)c1ccccc1.CN1[C@H]2CC[C@@H]1C[C@H](C2)OC(=O)C(CO)c1ccccc1.OS(=O)(=O)O",
+    "[2H]C([2H])([2H])Oc1ccccc1.[Na+].[Cl-]",
+]
 
 PAIR = re.compile(r'\(\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)",?\s*\)', re.S)
 
@@ -88,6 +103,7 @@ def main():
     lmsd_rows, lipid_blocks = lmsd_sample(lmsd, rng)
     rows += lmsd_rows
     rows += chembl_sample(chembl, rng, lipid_blocks)
+    rows += [(f"EX-SALT-{i:03d}", "salt", "salt", "", smi) for i, smi in enumerate(SALTS, 1)]
     out = repo / "oracle" / "panel.tsv"
     with open(out, "w", newline="") as fh:
         fh.write("# Parity panel built by oracle/build_panel.py (seed %d).\n" % SEED)
