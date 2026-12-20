@@ -1,5 +1,9 @@
 # External datasets used by the oracle panel and the benchmarks.
 #
+# `apps/smellfish-rs/public/np_model.bin` is not listed: it is RDKit's own
+# `Contrib/NP_Score/publicnp.model.gz` (BSD-3-Clause), rewritten by
+# `oracle/build_np_model.py` from the RDKit pinned in oracle/requirements.txt.
+#
 # Nothing listed here is committed, except derived indexes built from it
 # (`apps/lipid-selecto-rs/public/lmsd_index.bin`, ADR-0006), which record the
 # checksum of the release they were built from. `data/fetch.sh` downloads each file into

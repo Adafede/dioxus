@@ -66,12 +66,13 @@ script = "cargo run --release -p bench --bin bench --locked"
 
 [tasks."oracle-goldens"]
 cwd = "${REPO_ROOT}"
-description = "Regenerate the RDKit goldens and fail if they differ from the committed ones."
+description = "Regenerate the RDKit goldens and Ertl model and fail if they differ from the committed ones."
 script = """
 #!/usr/bin/env bash
 set -euo pipefail
 "${ORACLE_PYTHON:-python3}" -I oracle/generate.py .
-git diff --exit-code -- crates/bench/golden
+"${ORACLE_PYTHON:-python3}" -I oracle/build_np_model.py .
+git diff --exit-code -- crates/bench/golden apps/smellfish-rs/public/np_model.bin
 """
 
 [tasks."test-evoliposuction"]
