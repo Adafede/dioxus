@@ -6,8 +6,8 @@
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{
-    FIT_FOLDS, FRAGMENT_SEARCH, FragmentRecalibration, MAX_FRAGMENT_SPECTRA, TOP_PEAKS,
-    generate_recalibrated_mgf,
+    FIT_FOLDS, FRAGMENT_SEARCH, FragmentRecalibration, MAX_FRAGMENT_SPECTRA,
+    MAX_RAW_RETENTION_BYTES, TOP_PEAKS, generate_recalibrated_mgf,
 };
 use ui::StyleBuilder;
 
@@ -126,7 +126,7 @@ pub(super) fn RecalibrationPanel(signals: UploadSignals, raw_retention_capped: b
             } else if raw_retention_capped && has_fit {
                 div {
                     style: alert_banner_style("1px solid #fcd34d", "#fffbeb", "#92400e", "1rem"),
-                    "Recalibrated MGF export is disabled for files larger than 64 MiB because raw spectrum lines are not retained above that limit."
+                    {format!("Recalibrated MGF export is disabled for files larger than {} MiB because raw spectrum lines are not retained above that limit.", MAX_RAW_RETENTION_BYTES / (1024 * 1024))}
                 }
             }
         }

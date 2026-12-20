@@ -23,19 +23,7 @@ js-sys = { workspace = true }
 stream-io = { path = "../../crates/stream-io", version = "0.1" }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
-web-sys = {
-  workspace = true,
-  features = [
-    "MessageEvent",
-    "Response",
-    "UrlSearchParams",
-    "Window",
-    "Worker",
-    "WorkerOptions",
-    "WorkerType",
-    "console",
-  ]
-}
+web-sys = { workspace = true, features = ["Response", "Window", "console"] }
 
 [lints]
 workspace = true

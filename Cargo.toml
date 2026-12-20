@@ -93,16 +93,8 @@ web-sys.features = [
   "Document",
   "Element",
   "File",
-  "FileList",
-  "FileReader",
   "HtmlAnchorElement",
-  "HtmlCollection",
   "HtmlElement",
-  "HtmlFormElement",
-  "HtmlInputElement",
-  "HtmlTextAreaElement",
-  "Location",
-  "MediaQueryList",
   "Performance",
   "Url",
   "Window",
@@ -353,8 +345,10 @@ codegen-units = 1
 # What the browser apps are actually built with, by `./mk web-build` and by
 # the Dioxus CLI's `--release`.
 #
-# Note: `wasm32-unknown-unknown` prebuilt `std` compiles with `panic = "abort"`,
-# so pre-parse size/atom bounds in `chem-depict` and `cxsmiles-core` protect
+# Note: `wasm32-unknown-unknown` prebuilt `std` compiles with `panic = "abort"`.
+# `chem-depict` enforces pre-parse SMILES length (`16_384`) and post-parse
+# depiction atom bounds (`512`), while `cxsmiles-core` enforces input-size
+# (`MAX_INPUT_BYTES`) and post-parse atom bounds (`MAX_MOLECULE_ATOMS`), protecting
 # browser tabs against third-party parser panics rather than runtime unwinding.
 [profile.wasm-release]
 inherits = "release"

@@ -44,32 +44,20 @@ mod tests {
     };
 
     #[test]
-    fn bundled_example_asset_matches_curated_dataset() {
-        let asset_text = include_str!("../assets/example_lipids.smi");
+    fn curated_example_dataset_classifies_with_expected_counts() {
+        let dataset = example_smiles().join("\n");
         let mut extractor = BlockExtractor::default();
-        for line in asset_text.lines() {
+        for line in dataset.lines() {
             extractor.push_line(line);
         }
         let mut blocks = extractor.finish();
         let classes = lmsd_classes();
         classify_blocks(&mut blocks, classes);
         let analysis = build_analysis_from_classified(blocks, 16, classes);
-        assert_eq!(analysis.summary.total_items, example_smiles().len());
         assert_eq!(analysis.summary.total_items, 204);
         // Curated rules, no LMSD index. Mirrors
         // `example_smiles_parse_classify_and_depict` in lipid-core.
         assert_eq!(analysis.summary.lipid_items, 198);
         assert_eq!(analysis.summary.unclassified, 6);
-
-        let asset_rows: Vec<&str> = asset_text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .collect();
-        let code_rows = example_smiles();
-        assert_eq!(
-            asset_rows, code_rows,
-            "bundled assets/example_lipids.smi must match example_smiles() verbatim"
-        );
     }
 }

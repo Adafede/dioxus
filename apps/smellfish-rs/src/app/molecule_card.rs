@@ -36,7 +36,7 @@ fn render_np_section(row: &MoleculeRow) -> Element {
                 }
                 if let Some(np) = row.np_score {
                     span {
-                        class: if np.score >= 1.0 { "chip good" } else if np.score >= 0.0 { "chip warn" } else { "chip fail" },
+                        class: np.chip_class(),
                         "{np.score:+.2}"
                     }
                 } else {

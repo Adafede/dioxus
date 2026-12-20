@@ -23,10 +23,7 @@ if command -v cargo-binstall >/dev/null 2>&1; then
   have_binstall=true
 fi
 
-# Named `install_tool`, not `install`: a shell function called `install` shadows
-# the coreutils `install` for the rest of the script, and the tombi step below
-# calls `install -m 755` — which then runs *this* function with `-m` as the crate
-# name and fails with "unexpected argument '-m' found". Cost one confused run.
+# Named `install_tool`, not `install`, so it does not shadow coreutils `install`.
 install_tool() {
   local crate="$1" version="$2"
   local spec="$crate@$version"
@@ -49,31 +46,14 @@ install_tool() {
 install_tool cargo-edit 0.13.13   # `cargo upgrade`, `cargo add`, `cargo rm`
 install_tool cargo-msrv 0.19.3    # the real MSRV, rather than the asserted one
 
-# Supply chain.
-# `cargo udeps` for unused dependencies the manifest scan cannot see. It is on
-# the weekly schedule rather than the gate, so a slow or advisory-heavy run
-# cannot turn the gate red. The transitive unsafe audit beside it used to be
-# `cargo geiger` and is now `make/scripts/unsafe-audit.sh`, which needs nothing
-# installed — `cargo-geiger` 0.13.0 cannot parse this workspace's manifests.
+# Supply chain (run manually via `./mk udeps` and `./mk local:unsafe`).
+# `make/scripts/unsafe-audit.sh` needs nothing installed; `cargo-geiger` 0.13.0
+# cannot parse this workspace's manifests.
 install_tool cargo-udeps 0.1.61
 
-# Coverage and mutation testing. The nextest integration is what makes the
-# coverage report describe the same run the suite performs.
-
-# Build size. `wasm-opt` supersedes `twiggy` for wasm and `cargo bloat` covers
-# the native side; neither is in the gate.
-install_tool cargo-bloat 0.12.1
-
-# The crate READMEs are generated from each crate's `README.tpl` plus its module
-# docs, and the diff is taken against the `panache`-formatted file because a
-# pre-commit hook formats them. Both tools are needed, in that order.
-#
-# `cargo-readme` 3.4.0 specifically: 3.2.0 fails on a manifest that inherits
-# `version` from `[workspace.package]` with "invalid type: map, expected a string
-# for key `package.version`", and every crate here inherits it. The check then
-# reports drift against an empty document rather than saying why.
-# panache is installed by `./mk setup` itself (the `install-panache` task, listed
-# in mk.local), and tombi with the other gate tools from mk.versions.
+# `cargo-readme` (>= 3.4.x; pinned in mk.local) and `panache` (installed via
+# `./mk setup`'s `install-panache` task) regenerate crate READMEs.
+# Gate tools (including `tombi`) are installed and checked via `./mk setup`.
 
 DX_VERSION=$(awk '/^name = "dioxus"$/ { found = 1; next } found && /^version = / { gsub(/"/, "", $3); print $3; exit }' Cargo.lock)
 : "${DX_VERSION:?could not read the resolved dioxus version from Cargo.lock}"

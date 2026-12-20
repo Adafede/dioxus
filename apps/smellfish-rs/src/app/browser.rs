@@ -56,8 +56,6 @@ pub(super) fn attempt_import_from_text(text: &str, signals: &ImportSignals) {
 
     #[cfg(not(target_arch = "wasm32"))]
     {
-        signals
-            .status
-            .set("This app needs to run in a browser.".to_string());
+        signals.status.set(upload::BROWSER_ONLY_MESSAGE.to_string());
     }
 }

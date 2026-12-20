@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the lipid-selecto-rs project
 
-//! Streaming MGF and SMILES line state machine producing [`SpectrumBlock`] records.
+//! Streaming MGF and SMILES line state machine producing [`SpectrumBlock`]
+//! records (retaining verbatim raw text for filtered MGF export).
 
 use chematic::core::Molecule;
 use mgf::is_ions_marker;
@@ -9,7 +10,8 @@ use mgf::is_ions_marker;
 use super::block::SpectrumBlock;
 use crate::format::LipidFormat;
 
-/// Streaming state machine turning MGF or SMILES lines into [`SpectrumBlock`] records.
+/// Streaming state machine turning MGF or SMILES lines into [`SpectrumBlock`]
+/// records with verbatim `raw` text preserved for lipid-positive blocks.
 #[derive(Debug, Default)]
 pub struct BlockExtractor {
     blocks: Vec<SpectrumBlock>,

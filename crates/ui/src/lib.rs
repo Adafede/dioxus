@@ -3,13 +3,14 @@
 
 //! Unified UI design system for Dioxus applications.
 //!
-//! Defines reusable components, light/dark [`ColorScheme`] palettes, spacing
-//! and typography tokens, and [`StyleBuilder`] utilities in Rust.
+//! Defines reusable components, light/dark [`ColorScheme`] palettes (`bg`,
+//! `surface`, `border`, text, and status tokens), spacing and typography
+//! tokens, and [`StyleBuilder`] utilities in Rust.
 //!
 //! # Features
 //!
-//! - **Theme tokens**: Light/dark palettes via `ColorScheme`, `Theme`,
-//!   `StyleBuilder`, `Spacing`, and `Typography`
+//! - **Theme tokens**: Light/dark palettes via `ColorScheme` (`bg`/`surface`/
+//!   status tokens), `Theme`, `StyleBuilder`, `Spacing`, and `Typography`
 //! - **Document head helper**: [`DocumentHead`] manages
 //!   page metadata, theme setup, and JSON-LD directly from Rust
 //! - **Accessible components**: Semantic HTML landmarks, keyboard navigation,

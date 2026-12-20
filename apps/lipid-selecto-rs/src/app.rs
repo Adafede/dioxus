@@ -215,7 +215,7 @@ fn upload_panel(
                     #[cfg(not(target_arch = "wasm32"))]
                     {
                         let mut status = ctx_copy.status;
-                        status.set("This app runs in the browser — open it via `dx serve`.".to_string());
+                        status.set(upload::BROWSER_ONLY_MESSAGE.to_string());
                     }
                 },
                 "Load Example SMILES"
@@ -266,7 +266,6 @@ fn process_file_upload(ctx: &UploadCtx, file: upload::ExtractedFile, format: Opt
     ctx.input_format.set(format);
     ctx.file_name.set(file.name);
     ctx.analysis.set(None);
-    ctx.status
-        .set("This app runs in the browser — open it via `dx serve`.".to_string());
+    ctx.status.set(upload::BROWSER_ONLY_MESSAGE.to_string());
     ctx.busy.set(false);
 }

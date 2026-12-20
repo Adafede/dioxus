@@ -14,7 +14,8 @@
 - `crates/stream-io` --- Portable async chunked byte and line readers
   (`BlobCursor`, `BlobLines`, `ChunkSource`, `SliceSource`, `StreamError`).
 - `crates/upload` --- Browser `BlobSource` (`wasm32`), Dioxus `FileData`
-  extraction (`extract_blob_from_file_data`, `Blob`, `ExtractedFile`),
+  extraction (`dispatch_file_upload`, `UploadGen`, `BROWSER_ONLY_MESSAGE`,
+  `Blob`, `ExtractedFile`),
   `UploadError`, and `download_text` / `download_svg`.
 - Layer 0 domain crates (`crates/{mgf,chem-depict,cxsmiles-core,json-count-core,lipid-core,mgf-analysis-core,ms,smellfish-core,stats-core}`)
   --- Pure-Rust (`ZERO` `dioxus`/`web-sys`) parsers, chemistry, classification,

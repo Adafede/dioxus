@@ -12,12 +12,11 @@ use super::*;
 /// `./mk` must exist, be executable, and hold `--no-workspace`.
 ///
 /// Without the flag cargo-make re-runs every task once per workspace member:
-/// eight executions of everything that is not a Cargo task, and the whole gate
-/// measured at ~2 min against ~17s. There is no config key and no environment
-/// variable for it in 0.37 -- `CARGO_MAKE_CRATE_IS_WORKSPACE`,
-/// `CARGO_MAKE_WORKSPACE_EMULATION` and `CARGO_MAKE_WORKSPACE_SKIP_MEMBERS` were
-/// all tried and all left the fan-out in place -- so the flag in this one file is
-/// the whole mechanism, and a task run without it is a task run eight times.
+/// 20 executions of everything that is not a Cargo task. There is no config
+/// key and no environment variable for it in 0.37 --
+/// `CARGO_MAKE_CRATE_IS_WORKSPACE`, `CARGO_MAKE_WORKSPACE_EMULATION` and
+/// `CARGO_MAKE_WORKSPACE_SKIP_MEMBERS` were all tried and all left the fan-out
+/// in place -- so the flag in `.mk/tier.sh` is the whole mechanism.
 #[test]
 fn mk_holds_the_no_workspace_flag() -> Result<()> {
     let path = repo_root().join("mk");

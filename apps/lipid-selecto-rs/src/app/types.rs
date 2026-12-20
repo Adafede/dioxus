@@ -21,14 +21,9 @@ pub(super) fn section_subheading() -> String {
 
 /// Resolve an optional UI numeric filter bound; blank or unparsable falls back to unbounded (`fallback`).
 pub(super) fn resolve_bound_text(raw: &str, fallback: f64) -> f64 {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return fallback;
-    }
-    trimmed
-        .parse::<f64>()
+    super::filter_controls::parse_optional_bound(raw)
         .ok()
-        .filter(|v| v.is_finite())
+        .flatten()
         .unwrap_or(fallback)
 }
 

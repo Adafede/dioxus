@@ -58,5 +58,4 @@ dx build --profile wasm-release --platform web --package cxsmiles-yoga
 - `chem-depict` --- size-guarded local SVG structure depiction.
 - [`dioxus`](https://dioxuslabs.com) `0.7` --- UI framework.
 - [`ui`](../../crates/ui/README.md) --- shared UI components and theme tokens.
-- `web-sys` --- clipboard API (`Clipboard`, `Navigator`, `Window` features).
-- `wasm-bindgen-futures` & `gloo-timers` --- async clipboard Promise resolution and feedback timer.
+- `gloo-timers` --- async feedback timer for clipboard copy (performed via `dioxus::document::eval`).

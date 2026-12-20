@@ -20,7 +20,7 @@ const BLOCKED_VALUE_SCHEMES: [&str; 4] = [
 ];
 
 /// Returns `true` when `svg` is a plain `<svg>` document free of active scripts,
-/// external references, inline styles, or inline event handlers.
+/// external references, `<style>` elements, or inline event handlers.
 #[must_use]
 pub(crate) fn is_safe_svg(svg: &str) -> bool {
     let trimmed = svg.trim();

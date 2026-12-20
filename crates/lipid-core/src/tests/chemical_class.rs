@@ -141,7 +141,7 @@ fn lmsd_classes_match_all_eight_lipid_families() -> Result<(), Box<dyn std::erro
 }
 
 #[test]
-fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids()
+fn smarts_set_and_summary_match_per_class_smarts_across_all_204_example_lipids()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::bitset::ClassMatchSet;
     use crate::chemical_class::lmsd::lmsd_smarts_set;
@@ -169,23 +169,11 @@ fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids()
         );
 
         let mut expected = ClassMatchSet::empty();
-        let mut prefiltered = ClassMatchSet::empty();
         for class in classes {
-            let raw = class.raw_matches(&mol);
-            let fast = class.matches_with_summary(&mol, &summary);
-            assert_eq!(
-                fast, raw,
-                "QueryPrefilter mismatch for {smiles} on class {}",
-                class.name
-            );
-            if raw {
+            if class.matches(&mol) {
                 expected.insert(class.index);
             }
-            if fast {
-                prefiltered.insert(class.index);
-            }
         }
-        assert_eq!(prefiltered, expected);
 
         let mut batched = ClassMatchSet::empty();
         for idx in smarts_set.matching_indices(&mol) {
@@ -405,4 +393,20 @@ fn curated_rules_assign_textbook_main_classes() -> Result<(), Box<dyn std::error
         assert_eq!(classify_curated(&mol), Some(code), "{smiles}");
     }
     Ok(())
+}
+
+#[test]
+fn custom_class_slice_uses_per_class_smarts_matching() {
+    let custom: Vec<_> = lmsd_classes().to_vec();
+    let mut blocks = crate::tests::extract_blocks("CCCCCCCCCCCCCCCC(=O)O\tpalmitic_acid\n");
+    crate::classify_blocks(&mut blocks, &custom);
+    let block = &blocks[0];
+    assert!(block.is_lipid());
+    assert_eq!(
+        block
+            .classification
+            .map(|c| (c.family, c.derived_from_smiles)),
+        Some((crate::LipidFamily::FattyAcyls, true))
+    );
+    assert!(!block.class_matches().is_empty());
 }

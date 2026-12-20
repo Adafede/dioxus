@@ -91,6 +91,23 @@ pub struct NpScore {
     pub confidence: f64,
 }
 
+impl NpScore {
+    /// CSS badge class reflecting the Ertl score threshold (`"chip good"`,
+    /// `"chip warn"`, or `"chip fail"`). Non-finite scores report `"chip warn"`.
+    #[must_use]
+    pub const fn chip_class(self) -> &'static str {
+        if !self.score.is_finite() {
+            "chip warn"
+        } else if self.score >= crate::evidence::ERTL_MODERATE {
+            "chip good"
+        } else if self.score >= crate::evidence::ERTL_AMBIGUOUS {
+            "chip warn"
+        } else {
+            "chip fail"
+        }
+    }
+}
+
 /// First 14-character skeleton connectivity layer of an `InChIKey`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct InChIKey14(String);
@@ -145,4 +162,28 @@ pub struct LotusCompound {
     pub qid: String,
     /// Whether LOTUS/Wikidata returned at least one source taxon for this item.
     pub has_taxa: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NpScore;
+
+    #[test]
+    fn np_score_chip_class_handles_thresholds_and_non_finite() {
+        let chip = |score| {
+            NpScore {
+                score,
+                confidence: 0.5,
+            }
+            .chip_class()
+        };
+        assert_eq!(chip(1.5), "chip good");
+        assert_eq!(chip(1.0), "chip good");
+        assert_eq!(chip(0.99), "chip warn");
+        assert_eq!(chip(0.0), "chip warn");
+        assert_eq!(chip(-0.01), "chip fail");
+        assert_eq!(chip(f64::NAN), "chip warn");
+        assert_eq!(chip(f64::INFINITY), "chip warn");
+        assert_eq!(chip(f64::NEG_INFINITY), "chip warn");
+    }
 }

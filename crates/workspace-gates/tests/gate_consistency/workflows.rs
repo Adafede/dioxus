@@ -29,12 +29,10 @@ fn every_rust_toolchain_action_passes_its_required_input() -> Result<()> {
     for name in workflow_files()? {
         let file = format!(".github/workflows/{name}");
         let yaml = read(&file)?;
-        let mut saw = false;
         for (n, line) in yaml.lines().enumerate() {
             if !line.contains(REQUIRES_TOOLCHAIN) {
                 continue;
             }
-            saw = true;
             // The `with:` block is the lines indented further than the `- uses:`.
             let rest = yaml.lines().skip(n + 1);
             let inputs: Vec<&str> = rest
@@ -49,7 +47,6 @@ fn every_rust_toolchain_action_passes_its_required_input() -> Result<()> {
                 n + 1
             );
         }
-        let _ = saw;
     }
     Ok(())
 }
@@ -57,8 +54,8 @@ fn every_rust_toolchain_action_passes_its_required_input() -> Result<()> {
 /// Nothing in the hooks or the workflows may invoke `cargo make` directly.
 ///
 /// Every one of them delegates to `./mk`, and a bare `cargo make` in a hook is a
-/// check that runs eight times — which reads as a slow hook and is not noticed,
-/// because a check that runs eight times still passes.
+/// check that runs 20 times (once per workspace member) — which reads as a slow
+/// hook and is not noticed, because it still passes.
 #[test]
 fn no_hook_or_workflow_bypasses_mk() -> Result<()> {
     // Every workflow, listed from the directory, so a new one is covered.
@@ -83,7 +80,7 @@ fn no_hook_or_workflow_bypasses_mk() -> Result<()> {
         if line.contains("entry = \"cargo make") {
             return Err(format!(
                 "prek.toml:{} is a hook that runs `cargo make` directly, so it \
-                 pays the eight-member fan-out on every commit: {line}",
+                 pays the 20-member fan-out on every commit: {line}",
                 n + 1
             )
             .into());

@@ -10,21 +10,6 @@ pub(crate) mod generator;
 pub(crate) mod parsing {
     use crate::numeric::da_to_ppm;
 
-    pub(super) fn parse_fragment_prefix(line: &str) -> Option<(f64, f64)> {
-        let mut cols = line.split_whitespace();
-        let mz = cols
-            .next()?
-            .parse::<f64>()
-            .ok()
-            .filter(|v| v.is_finite() && *v > 0.0)?;
-        let intensity = cols
-            .next()?
-            .parse::<f64>()
-            .ok()
-            .filter(|v| v.is_finite() && *v >= 0.0)?;
-        Some((mz, intensity))
-    }
-
     // Selects closest MS2 peak within 0.02 Da and 100 ppm of header PEPMASS.
     #[must_use]
     pub(crate) fn closest_ms2_precursor_mz(

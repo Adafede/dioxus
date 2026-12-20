@@ -10,9 +10,6 @@ mutants.out.old/
 apps/*/dist/
 apps/*/.dioxus/
 
-# ── Downloaded assets (Ketcher, etc) ─────────────────────────
-**/public/assets/ketcher/
-
 # ── macOS ────────────────────────────────────────────────────────────────────
 .AppleDouble
 .LSOverride
@@ -81,11 +78,9 @@ SESSION_LOG.md
 # happened to write. Nothing here is that.
 #
 # `.gitignore` is not a lock: `git add -f` overrides it, and a file already
-# tracked stays tracked however many rules are added here. The
-# `check-added-large-files` pre-commit hook (`--maxkb=2048`) is the backstop for
-# the two large ones; the small ones are caught by
-# `crates/workspace-gates/tests/gate_consistency/`, which fails if a rule
-# below is deleted, so this list cannot quietly stop working.
+# tracked stays tracked however many rules are added here.
+# `crates/workspace-gates/tests/gate_consistency/` fails if any rule below is
+# deleted, so this list cannot quietly stop working.
 #
 # The tool's own README.md and src/ *are* tracked — only its data is not.
 /apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/LMSD.sdf.zip

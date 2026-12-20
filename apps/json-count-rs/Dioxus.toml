@@ -6,7 +6,7 @@ default_platform = "web"
 pre_compress = true
 
 [web.app]
-title = "JSON Non-Null Field Counter"
+title = "JSON Non-Empty Field Counter"
 
 [web.watcher]
 reload_html = true

@@ -31,12 +31,8 @@ pub struct SpectrumBlock {
     pub psm_smiles: Option<String>,
     /// Annotated molecular formula (`FORMULA=`).
     pub formula: Option<String>,
-    /// Annotated charge (`CHARGE=`).
-    pub charge: Option<String>,
     /// Annotated adduct (`ADDUCT=`, e.g. `"[M+H]+"`).
     pub adduct: Option<String>,
-    /// Normalized lowercase ion mode (`IONMODE=`).
-    pub ion_mode: Option<String>,
     /// Observed precursor m/z from `PEPMASS=` or `PRECURSOR_MZ=`.
     pub precursor_mz: Option<f64>,
     /// Annotated standard `InChIKey` (`INCHIKEY=`, upper-cased).
@@ -82,9 +78,7 @@ impl SpectrumBlock {
             title: None,
             psm_smiles: None,
             formula: None,
-            charge: None,
             adduct: None,
-            ion_mode: None,
             precursor_mz: None,
             inchikey: None,
             lmsd_hit: None,
@@ -155,12 +149,8 @@ impl SpectrumBlock {
             if !value.is_empty() {
                 self.inchikey = Some(value.to_ascii_uppercase());
             }
-        } else if key.eq_ignore_ascii_case("CHARGE") {
-            self.charge = Some(value.to_string());
         } else if key.eq_ignore_ascii_case("ADDUCT") {
             self.adduct = Some(value.to_string());
-        } else if key.eq_ignore_ascii_case("IONMODE") {
-            self.ion_mode = Some(value.to_ascii_lowercase());
         } else if key.eq_ignore_ascii_case("PEPMASS") || key.eq_ignore_ascii_case("PRECURSOR_MZ") {
             if let Some(parsed) = parse_leading_float(value).filter(|v| v.is_finite() && *v > 0.0) {
                 self.precursor_mz = Some(parsed);
@@ -366,7 +356,7 @@ fn custom_class_matches(
         None
     };
     for class in classes {
-        if class.matches_with_summary(molecule, &summary) {
+        if class.matches(molecule) {
             matches.insert(class.index);
         }
     }

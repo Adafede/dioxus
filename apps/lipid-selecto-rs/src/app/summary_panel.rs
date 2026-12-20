@@ -6,7 +6,7 @@
 use dioxus::prelude::*;
 use lipid_core::{
     Analysis, ChemicalClass, ClassMatchSet, LipidFamily, LipidFormat, collect_adduct_options,
-    lmsd_classes_by_family, passes_item_filters,
+    count_filtered_blocks, lmsd_classes_by_family,
 };
 use ui::{ColorScheme, StyleBuilder};
 
@@ -110,6 +110,24 @@ fn class_chip(
     mut selected_classes: Signal<ClassMatchSet>,
 ) -> Element {
     let is_selected = selected_classes.read().contains(class.index);
+    let disabled = class.is_disabled();
+    let chip_title = if disabled {
+        "Legacy SMARTS disabled; curated rules and LMSD lookup remain active"
+    } else {
+        class.smarts
+    };
+    let mut chip_style = StyleBuilder::new()
+        .display("inline-flex")
+        .align_items("center")
+        .gap("0.3rem")
+        .padding("0.2rem 0.5rem")
+        .border_radius("999px")
+        .property("background", "#f1f5f9")
+        .font_size("0.75rem")
+        .font_weight("500");
+    if disabled {
+        chip_style = chip_style.opacity("0.6");
+    }
     rsx! {
         li { key: "{class.index}", style: StyleBuilder::new().display("flex").align_items("center").build(),
             label { style: StyleBuilder::new().display("flex").align_items("center").gap("0.4rem").cursor("pointer").build(),
@@ -124,8 +142,8 @@ fn class_chip(
                     style: checkbox_style("14px"),
                 }
                 span {
-                    title: "{class.smarts}",
-                    style: StyleBuilder::new().display("inline-flex").align_items("center").gap("0.3rem").padding("0.2rem 0.5rem").border_radius("999px").property("background", "#f1f5f9").font_size("0.75rem").font_weight("500").build(),
+                    title: "{chip_title}",
+                    style: chip_style.build(),
                     span { style: StyleBuilder::new().width("8px").height("8px").border_radius("50%").property("background", class.color).build(), }
                     "{class.name}"
                 }
@@ -192,21 +210,7 @@ pub(super) fn SummaryPanel(
         let Some(data) = guard.as_ref() else {
             return 0usize;
         };
-        filters.with_criteria(|criteria| {
-            data.blocks
-                .iter()
-                .filter(|block| {
-                    block.has_class_match()
-                        && passes_item_filters(
-                            block.class_matches(),
-                            block.exact_mass,
-                            block.precursor_mz,
-                            block.adduct.as_deref(),
-                            criteria,
-                        )
-                })
-                .count()
-        })
+        filters.with_criteria(|criteria| count_filtered_blocks(&data.blocks, criteria))
     });
     let families = lmsd_classes_by_family();
     let guard = analysis.read();

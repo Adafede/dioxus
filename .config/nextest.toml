@@ -3,15 +3,15 @@
 #
 # nextest runs each test in its own process, in parallel, and unlike
 # `cargo test` it does not run doctests. The doctest step is therefore a
-# separate command everywhere nextest appears: `./mk test`, `./mk
-# ci-fast`, CI, the git hooks and the contributor docs. A forgotten doctest step
+# separate command everywhere nextest appears: `./mk test`, CI, and the
+# contributor docs (`./mk ci-fast` runs `test-fast` without doctests, and
+# `prek.toml` pre-commit hooks skip tests). A forgotten doctest step
 # is invisible, because a passing test run and a complete one look the same.
 #
 # Several settings that used to live in this file are command-line flags in
 # current nextest, and nextest warns about them as unknown keys:
-# `junit-path`, `no-fail-fast` and `default-test-threads`. Those flags are on the
-# tasks in `make/test.toml` and `junit.path` is the key below. Verified against
-# cargo-nextest 0.9.146 rather than assumed.
+# `junit-path`, `no-fail-fast` and `default-test-threads`. `junit.path` is the
+# key below.
 
 # The everyday loop: stop at the first failure, and do not spend the time a
 # report costs on a run that is already known to be red.
@@ -71,10 +71,10 @@ filter = "package(cxsmiles-core)"
 # No retries here either: a network test that failed once and passed on a retry
 # has still told you something, and the honest thing is to say it.
 #
-# `--run-ignored only` has no profile equivalent, which is why `./mk
-# test-live` is what pairs this profile with it. The profile alone would run
-# every non-ignored test, which is the `ci` profile under another name and not
-# what the task claims to do.
+# `--run-ignored only` has no profile equivalent; pass it explicitly with
+# `cargo nextest run --workspace --profile live --run-ignored only` for any
+# future opt-in live network tests. The profile alone would run every
+# non-ignored test, which is the `ci` profile under another name.
 [profile.live]
 retries = 0
 fail-fast = false

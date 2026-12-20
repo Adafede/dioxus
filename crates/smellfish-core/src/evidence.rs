@@ -12,8 +12,8 @@ pub(crate) mod ring_family;
 pub(crate) mod verdict;
 
 pub(super) const ERTL_STRONG: f64 = 2.0;
-pub(super) const ERTL_MODERATE: f64 = 1.0;
-pub(super) const ERTL_AMBIGUOUS: f64 = 0.0;
+pub(crate) const ERTL_MODERATE: f64 = 1.0;
+pub(crate) const ERTL_AMBIGUOUS: f64 = 0.0;
 pub(super) const ERTL_SYNTHETIC: f64 = -2.0;
 
 /// Minimum share of a molecule's Morgan fragments the Ertl model must know

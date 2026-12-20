@@ -12,7 +12,7 @@ Record structural gate exceptions directly in their enforcing configuration file
    - `multiple_crate_versions = "allow"`: `dioxus` optional subsystems pull two versions of `const-serialize` (`0.7.2` vs `0.8.0-alpha`); duplicate versions remain strictly audited in `deny.toml`.
    - `suboptimal_flops = "allow"`: preserves exact IEEE-754 non-FMA rounding (`min - span * 0.05`) on six cold plot-axis padding expressions.
    - `redundant_pub_crate = "allow"`: mutually exclusive with `rustc`'s `unreachable_pub = "deny"` on crate-internal modules; `unreachable_pub = "deny"` stays enforced.
-2. **Duplicate crate skips (`deny.toml`)**: limited strictly to the 15 transitive splits across `dioxus` optional features, `lotus-search`, and `gloo-timers`; `cargo-deny` fails on any unnecessary skip.
+2. **Duplicate crate skips (`deny.toml`)**: limited strictly to the 19 transitive splits across `dioxus` optional features, `lotus-search`, and `gloo-timers`; `cargo-deny` fails on any unnecessary skip.
 3. **Mutation exclusions (`.cargo/mutants.toml`)**: excludes build scripts, `main.rs`, Dioxus UI modules (`app.rs`, `app/**`, `wasm_entry.rs`), SVG plotters (`plotting/**`), static example lists (`examples/**`), and static SMARTS tables (`lmsd_part*.rs`), while covering all executable domain logic in `MUTANTS_PACKAGES` (`mk.local`).
 
 ## Consequences

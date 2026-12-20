@@ -60,9 +60,8 @@ fn parse_peak_line_trimmed(trimmed: &str) -> Option<MgfPeak> {
 
 /// Parses a single MS2 peak line: a finite positive `m/z`, then an optional
 /// finite non-negative intensity.
-#[cfg(test)]
 #[must_use]
-pub(crate) fn parse_peak_line(line: &str) -> Option<MgfPeak> {
+pub fn parse_peak_line(line: &str) -> Option<MgfPeak> {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.contains('=') {
         return None;

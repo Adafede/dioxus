@@ -13,16 +13,22 @@ lipidmaps/
     ├── Cargo.lock
     ├── README.md
     └── src/
+        ├── cli.rs                CLI argument parsing and subcommand dispatch
         ├── cli/                  subcommand handlers and report/ordering helpers
+        ├── cli_tests.rs          CLI and manifest integration tests
         ├── download/             SDF-to-TSV stream converter (`sdf.rs`)
         ├── download.rs           fetch LMSD.sdf.zip and convert to TSV
         ├── error.rs              CLI error types
-        ├── lib.rs                library exports
-        ├── splitting.rs          split TSV into per-class +/- SMILES pairs
+        ├── evolve/               evaluation progress observer (`observer.rs`)
         ├── evolve.rs             run smarts-evolution GA per class
-        ├── manifest.rs           CSV manifest I/O
+        ├── lib.rs                library exports
         ├── main.rs               CLI binary (download / split / evolve / all)
-        └── results_io.rs         result CSV readers, writers, and resume filter
+        ├── manifest.rs           CSV manifest I/O
+        ├── results_io.rs         result CSV readers, writers, and resume filter
+        ├── splitting/            slug/ranking helpers and split types
+        └── splitting.rs          split TSV into per-class +/- SMILES pairs
+    └── examples/
+        └── bench_smoke.rs        release-mode SDF/split benchmark harness
 ```
 
 Downloaded `LMSD.sdf.zip` and `LMSD.sdf.tsv` artifacts are gitignored and never
@@ -76,13 +82,15 @@ Stages:
 
 Selected SMARTS rules from LMSD evolution are stored statically in
 `crates/lipid-core/src/chemical_class/lmsd_part{1,2}.rs` (exposed publicly via
-`lipid_core::lmsd_classes()`). Each `ChemicalClass` carries `index`, `name`,
-`smarts`, `color`, `family` (such as `"Fatty Acyls"`), a `disabled` flag
-(`ChemicalClass::is_disabled()`; degenerate evolved rules listed in
-`DISABLED_CLASS_CODES` keep their slot but never match), plus an on-demand
-standalone SMARTS query and `O(1)` structural prefilter used when screening
-custom rule slices, while default LMSD screening compiles all 86 rules once
-into a shared `SmartsSet`.
+`lipid_core::lmsd_classes()`). Each `ChemicalClass` carries `index`, `code`
+(crate-internal, e.g. `"FA01"`), `name`, `smarts`, `color`, `family`
+(`LipidFamily` enum), and a `disabled` flag (`ChemicalClass::is_disabled()`;
+degenerate evolved rules listed in `DISABLED_CLASS_CODES` keep their slot but
+never match). The legacy SMARTS set is exposed for comparison via
+`lipid_core::legacy`, while runtime classification looks up structures in the
+LMSD index first and falls back to `curated.rules` (ADR-0006). Default
+`lmsd_smarts_set()` compiles only the 64 enabled rules once into a shared
+`SmartsSet` plus slot-to-index map.
 
 ### 3. UI integration
 

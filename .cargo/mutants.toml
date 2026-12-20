@@ -23,17 +23,17 @@
 #   That is why the split lives in `mk.local` and `make/test.toml` rather than here.
 # * `#[cfg(target_arch = "wasm32")]` code is unreachable from a host test run,
 #   so no mutant in it can be killed either way. Roughly half of these files is
-#   behind that gate. Those paths are covered by `./mk lint-wasm`, which
+#   behind that gate. Those paths are covered by `./mk wasm` (mapped to `lint-wasm`), which
 #   does compile them, not by this.
 
 # Which files inside the mutated packages are worth mutating.
 #
 # Three groups are left out. A `build.rs` runs during every build, so mutating
 # it would rebuild the world once per mutant for a handful of lines of constant
-# folding. And two groups are rendering rather than logic: the Dioxus front ends
-# -- `main.rs`, `app.rs`, `src/app/`, the `depict.rs` SVG renderer, the
-# `examples.rs` doc page -- and `src/plotting/`, which draws SVG through
-# `plotters` and accounts for 338 of `mgf-precursor-erro-rs`'s 1,055 mutants.
+# folding. And two groups are rendering or standalone harnesses rather than
+# core logic: the Dioxus front ends (`main.rs`, `app.rs`, `src/app/`), static
+# examples (`examples.rs`, `examples/`), and `src/plotting/`, which draws SVG
+# through `plotters`.
 # A surviving mutant in any of them is a literal in a `class` attribute or a
 # coordinate, not a behaviour, and killing those means a rendering test per
 # component. What is left is the parsers, the query builders and the numerics,
@@ -49,6 +49,7 @@ exclude_globs = [
   "**/app.rs",
   "**/app/**",
   "**/examples.rs",
+  "**/examples/**",
   "**/plotting/**",
   # Generated / curated static SMARTS lookup tables, not procedural logic.
   "**/lmsd_part*.rs",
@@ -60,9 +61,8 @@ exclude_globs = [
 ]
 
 # A mutant that hangs has found an infinite loop, which is worth knowing about,
-# so the run is not allowed to hang on it. `./mk mutants` passes
-# `--timeout 300` as the per-mutant floor; this is the multiplier on however
-# long the unmutated test run took.
+# so the run is not allowed to hang on it. CI passes `--timeout "${MUTANTS_TIMEOUT:-120}"`
+# when sharding; this is the multiplier on however long the unmutated test run took.
 timeout_multiplier = 1.5
 
 # Fail rather than shrug: a mutant whose test run could not be executed is not

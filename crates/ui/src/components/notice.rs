@@ -82,7 +82,7 @@ pub fn NoticeBar(props: NoticeBarProps) -> Element {
         .border_radius(Radius::MD)
         .property_fmt(
             "background-color",
-            format_args!("color-mix(in srgb, {tone_color} 4%, {})", colors.bg2),
+            format_args!("color-mix(in srgb, {tone_color} 4%, {})", colors.bg),
         )
         .box_shadow(Shadow::XS)
         .font_size(Typography::UI)
@@ -102,7 +102,7 @@ pub fn NoticeBar(props: NoticeBarProps) -> Element {
         .border_radius("999px")
         .property_fmt(
             "background-color",
-            format_args!("color-mix(in srgb, {tone_color} 12%, {})", colors.bg2),
+            format_args!("color-mix(in srgb, {tone_color} 12%, {})", colors.bg),
         )
         .color(tone_color)
         .font_size(Typography::LABEL)

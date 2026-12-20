@@ -1,18 +1,7 @@
-# Compiling without running anything: the checks whose value is that they are
-# fast enough to run on every commit.
-
-[tasks."check"]
-cwd = "${REPO_ROOT}"
-description = "Type-check the whole workspace, all targets."
-script = "cargo check --workspace --all-targets --locked"
+# Workspace-specific build and cleanup tasks.
+# Standard type-checking lives directly in `./mk check`.
 
 # Every feature combination in the workspace.
-#
-# No feature in this workspace enables another, so the powerset is the product
-# of the per-crate counts rather than an explosion, and the whole workspace is
-# checked -- which is also the only version that would catch a feature in a
-# crate somebody forgot to think of as a library. If that ever stops being true
-# the answer is `--each-feature`, not narrowing the scope.
 [tasks."feature-powerset"]
 cwd = "${REPO_ROOT}"
 description = "Check every feature combination in the workspace."

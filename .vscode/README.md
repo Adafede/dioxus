@@ -6,8 +6,8 @@ left to each contributor's defaults. Two of the defaults that matter most here
 are the wrong ones for a Dioxus project, and a mismatch is a diff on every save.
 
 `settings.json` and `extensions.json` are **strict JSON**, not JSONC, so that
-`check-json` can parse them and fail on a real syntax error. The reasoning
-behind individual settings lives here instead of in comments inside the files.
+JSON parsers accept them without syntax errors. The reasoning behind individual
+settings lives here instead of in comments inside the files.
 
 The rules for what is checked are `rustfmt.toml`, `clippy.toml` and
 `.editorconfig`; `settings.json` only makes an editor use them.
@@ -38,13 +38,12 @@ diagnostics in the editor.
 
 ### Formatting
 
-rustfmt only, with the checked-in config. No formatter for TOML or markdown on
-save: `tombi format` and `panache format` are what CI compares against, and an
-editor running a different one is a diff per save.
-
-The generated READMEs are diffed by `./mk local:readme-check`; editing one by
-hand is undone on the next regeneration. Markdown lint is still fixed on save,
-because that is the same rule CI applies.
+rustfmt only for Rust, with the checked-in config. No formatter for TOML on
+save: `tombi format` is what CI compares against, and an editor running a
+different one is a diff per save. Markdown uses `DavidAnson.vscode-markdownlint`
+for general prose; generated crate READMEs are formatted with `panache` and
+diffed by `./mk local:readme-check`, so editing one by hand is undone on the
+next regeneration.
 
 ### Exclusions
 
@@ -60,8 +59,9 @@ Deliberately short. Each one earns its place:
 - **tamasfe.even-better-toml** is a TOML language server, a separate extension
   from the `tombi` formatter the hooks run; they answer different questions and
   neither replaces the other.
-- **DavidAnson.vscode-markdownlint** is the only formatter the prose in
-  `.github/` and the READMEs has.
+- **DavidAnson.vscode-markdownlint** provides markdown linting and formatting
+  for hand-written prose in `.github/` and docs (generated crate READMEs are
+  formatted by `panache`).
 
 `typos` is **not** here on purpose: it is a CLI check, installed by `./mk setup`
 and run by `./mk typos` and the git hook. An editor extension would underline a

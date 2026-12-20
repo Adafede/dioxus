@@ -35,7 +35,9 @@ mod types;
 
 pub use msp::{MspLineParser, parse_msp};
 pub use mzml::{MzmlError, MzmlReader, read_mzml};
-pub use parser::{MgfLineParser, extract_pepmass_from_line, is_ions_marker, parse_leading_float};
+pub use parser::{
+    MgfLineParser, extract_pepmass_from_line, is_ions_marker, parse_leading_float, parse_peak_line,
+};
 pub use types::{MgfBlock, MgfHeader, MgfPeak};
 
 #[cfg(test)]
