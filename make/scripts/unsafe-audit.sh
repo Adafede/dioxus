@@ -64,7 +64,7 @@ root=$(pwd)
 # second being `1`, where the empty slot was. An empty version is how an
 # inherited one is reported, so the field has to survive.
 #
-# The seventeen workspace members leave it empty — they say
+# The workspace members leave it empty — they say
 # `version.workspace = true` and take the number from `[workspace.package]` —
 # and they are also the only crates whose manifest is inside this repository,
 # so the empty field and the location cannot disagree without the workspace

@@ -75,6 +75,7 @@ dioxus/
     ├── json-count-core/      streaming JSON key/value-type counter and column unescaping
     ├── lipid-core/           LIPID MAPS lookup, curated class rules, filtered exports
     ├── mgf-analysis-core/    adduct grammar, precursor statistics, MS2 recalibration
+    ├── ms/                   formula algebra, adduct ions, sub-formula fragment annotation
     ├── smellfish-core/       natural-product evidence, verdicts, CSV, SPARQL queries
     ├── stats-core/           streaming quantiles, moments, reservoirs, line fits
     ├── bench/                RDKit-oracle parity checks and science ratchets (host-only)

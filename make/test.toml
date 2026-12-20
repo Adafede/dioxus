@@ -117,7 +117,7 @@ description = "Coverage report for the logic crates, via nextest."
 script = """
 cargo llvm-cov nextest --locked \\
   -p json-count-core -p cxsmiles-core -p stream-io -p upload \\
-  -p mgf -p chem-depict -p lipid-core -p mgf-analysis-core -p smellfish-core -p stats-core \\
+  -p mgf -p chem-depict -p lipid-core -p mgf-analysis-core -p ms -p smellfish-core -p stats-core \\
   --profile ci --no-fail-fast
 """
 
@@ -158,7 +158,7 @@ script = "./mk mutants -p lipid-selecto-rs -p smellfish-rs"
 cwd = "${REPO_ROOT}"
 description = "List the mutants in the logic crates without running them."
 script = """
-cargo mutants --package json-count-core --package cxsmiles-core --package stream-io --package mgf --package chem-depict --package lipid-core --package mgf-analysis-core --package smellfish-core --package stats-core --list
+cargo mutants --package json-count-core --package cxsmiles-core --package stream-io --package mgf --package chem-depict --package lipid-core --package mgf-analysis-core --package ms --package smellfish-core --package stats-core --list
 """
 
 # ── Mutation testing on a laptop ─────────────────────────────────────────────
