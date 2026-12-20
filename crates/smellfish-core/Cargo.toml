@@ -12,7 +12,8 @@ categories = ["science"]
 publish = false
 
 [dependencies]
-chematic = { workspace = true, features = ["fp", "smiles"] }
+chem-depict = { path = "../chem-depict", version = "0.1" }
+chematic = { workspace = true, features = ["chem", "fp", "smarts", "smiles"] }
 lotus-search = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

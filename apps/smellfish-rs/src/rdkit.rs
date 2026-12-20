@@ -29,7 +29,7 @@ pub(crate) async fn ensure_np_model() -> Result<(), String> {
     if NP_MODEL.with(|cell| cell.borrow().is_some()) {
         return Ok(());
     }
-    let val = bridge_call_arg("getNpModelBytes", None).await?;
+    let val = bridge_call("getNpModelBytes", &[]).await?;
     if val.is_null() || val.is_undefined() {
         return Err("np_model.bin bytes unavailable from JS bridge".to_string());
     }
@@ -43,9 +43,9 @@ pub(crate) async fn ensure_np_model() -> Result<(), String> {
     Ok(())
 }
 
-/// Collects asset-loading warnings reported by the `RDKit.js` and motif-library bridge.
+/// Collects asset-loading warnings reported by the `RDKit.js` bridge.
 pub(crate) async fn bridge_warnings() -> Vec<String> {
-    let value = match bridge_call_arg("diagnostics", None).await {
+    let value = match bridge_call("diagnostics", &[]).await {
         Ok(val) => val,
         Err(err) => {
             return vec![format!("RDKit bridge diagnostics unavailable: {err}")];
@@ -91,13 +91,18 @@ pub(crate) async fn read_file_text(file: &web_sys::Blob) -> Result<String, Strin
         .ok_or_else(|| "file did not resolve to text".to_string())
 }
 
-/// Inspect a SMILES string via the `RDKit.js` bridge.
+/// Depicts a SMILES string with the `RDKit.js` bridge, drawing the
+/// `highlight_json` colours from [`smellfish_core::motifs::Highlight`], and
+/// returns its `InChIKey`, descriptors and stereo tags.
 ///
 /// # Errors
 ///
 /// Returns an error if the bridge call fails or the JSON response cannot be deserialized.
-pub(crate) async fn inspect_smiles(smiles: &str) -> Result<RdkitInspectResponse, String> {
-    let value = bridge_call_arg("inspect", Some(smiles)).await?;
+pub(crate) async fn inspect_smiles(
+    smiles: &str,
+    highlight_json: &str,
+) -> Result<RdkitInspectResponse, String> {
+    let value = bridge_call("inspect", &[smiles, highlight_json]).await?;
     let text = JSON::stringify(&value)
         .ok()
         .and_then(|val| val.as_string())
@@ -105,7 +110,7 @@ pub(crate) async fn inspect_smiles(smiles: &str) -> Result<RdkitInspectResponse,
     parse_rdkit_inspect_json(&text).map_err(|err| err.to_string())
 }
 
-async fn bridge_call_arg(method: &str, arg: Option<&str>) -> Result<JsValue, String> {
+async fn bridge_call(method: &str, args: &[&str]) -> Result<JsValue, String> {
     let window = web_sys::window().ok_or_else(|| "window is unavailable".to_string())?;
     let window_value = JsValue::from(window);
     let bridge = Reflect::get(&window_value, &JsValue::from_str("__smilesRdkit"))
@@ -127,12 +132,12 @@ async fn bridge_call_arg(method: &str, arg: Option<&str>) -> Result<JsValue, Str
         .dyn_into::<js_sys::Function>()
         .map_err(|_| format!("rdkit.js method '{method}' is not callable"))?;
 
-    let result = arg
-        .map_or_else(
-            || function.call0(&bridge),
-            |smiles| function.call1(&bridge, &JsValue::from_str(smiles)),
-        )
-        .map_err(|err| format!("rdkit.js {method} call failed: {err:?}"))?;
+    let result = match args {
+        [] => function.call0(&bridge),
+        [one] => function.call1(&bridge, &JsValue::from_str(one)),
+        [one, two, ..] => function.call2(&bridge, &JsValue::from_str(one), &JsValue::from_str(two)),
+    }
+    .map_err(|err| format!("rdkit.js {method} call failed: {err:?}"))?;
 
     match result.dyn_into::<Promise>() {
         Ok(promise) => JsFuture::from(promise)

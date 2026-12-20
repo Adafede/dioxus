@@ -35,6 +35,10 @@ pub struct GoldenMolecule {
     pub morgan: BTreeMap<u32, u32>,
     /// LMSD codes whose SMARTS match under `RDKit`.
     pub lmsd_codes: BTreeSet<String>,
+    /// Ertl functional-group labels found by `oracle/motifs.py`.
+    pub functional_groups: BTreeSet<String>,
+    /// Ertl substituent labels found by `oracle/motifs.py`, sorted, with repeats.
+    pub substituents: Vec<String>,
 }
 
 /// LMSD codes whose SMARTS `RDKit` cannot parse, from the golden header.
@@ -44,6 +48,13 @@ fn data_rows(text: &str) -> impl Iterator<Item = Vec<&str>> {
     text.lines()
         .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("id\t"))
         .map(|l| l.split('\t').collect())
+}
+
+/// `|`-separated motif labels of one golden cell.
+fn labels(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split('|')
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
 }
 
 fn field<'a>(row: &[&'a str], i: usize) -> &'a str {
@@ -61,6 +72,7 @@ pub fn load_panel(root: &Path) -> io::Result<(Vec<GoldenMolecule>, UnparsableCod
     let molecules = fs::read_to_string(golden.join("molecules.tsv"))?;
     let morgan = fs::read_to_string(golden.join("morgan.tsv"))?;
     let smarts = fs::read_to_string(golden.join("lmsd_smarts.tsv"))?;
+    let motifs = fs::read_to_string(golden.join("motifs.tsv"))?;
 
     let mut by_id: BTreeMap<&str, GoldenMolecule> = BTreeMap::new();
     let mut order = Vec::new();
@@ -123,6 +135,12 @@ pub fn load_panel(root: &Path) -> io::Result<(Vec<GoldenMolecule>, UnparsableCod
                 .filter(|c| !c.is_empty())
                 .map(str::to_string)
                 .collect();
+        }
+    }
+    for row in data_rows(&motifs) {
+        if let Some(m) = by_id.get_mut(field(&row, 0)) {
+            m.functional_groups = labels(field(&row, 1)).collect();
+            m.substituents = labels(field(&row, 2)).collect();
         }
     }
     let out: Vec<GoldenMolecule> = order.iter().filter_map(|id| by_id.remove(id)).collect();

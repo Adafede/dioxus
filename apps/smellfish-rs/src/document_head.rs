@@ -3,7 +3,7 @@
 
 //! Programmatic document `<head>` management for smellfish-rs.
 //!
-//! Sets meta tags, loads CDN scripts, the local motif-library bridge, and the
+//! Sets meta tags, loads the pinned `RDKit.js` CDN script, and the
 //! stylesheet from `assets/smellfish.css`.
 //!
 //! The RDKit/NP-likeness bridge JavaScript lives in [`crate::rdkit_bridge`].
@@ -84,10 +84,10 @@ pub(crate) fn SmellfishDocumentHead() -> Element {
         natural-product originality with Ertl-style NP-likeness, LOTUS/PubChem evidence, \
         and dataset-derived scaffold and decoration motifs.";
 
-    let scripts = vec![
-        ExternalScript::new("motif-library.js"),
-        ExternalScript::with_integrity(RDKIT_SCRIPT_URL, RDKIT_SCRIPT_INTEGRITY),
-    ];
+    let scripts = vec![ExternalScript::with_integrity(
+        RDKIT_SCRIPT_URL,
+        RDKIT_SCRIPT_INTEGRITY,
+    )];
 
     rsx! {
         DocumentHead {

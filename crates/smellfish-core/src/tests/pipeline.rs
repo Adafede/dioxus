@@ -210,31 +210,20 @@ fn prepare_pass1_filters_invalid_inchikeys_and_non_finite_scores() {
 }
 
 #[test]
-fn bridge_diagnostics_parses_and_reports_all_load_failures() {
-    let clean = parse_bridge_diagnostics_json(r#"{"skippedMotifs":0}"#)
+fn bridge_diagnostics_parses_and_reports_model_load_failure() {
+    let clean = parse_bridge_diagnostics_json(r#"{"modelLoaded":true}"#)
         .unwrap_or_else(|err| unreachable!("valid JSON: {err}"));
     assert!(
         clean.into_warnings().is_empty(),
-        "zero errors and skips must emit no warnings"
+        "no error must emit no warning"
     );
 
-    let broken = parse_bridge_diagnostics_json(
-        r#"{
-            "skippedMotifs": 2,
-            "skippedSubstituents": 3,
-            "skippedLotusScaffolds": 1,
-            "motifLibraryError": "HTTP 404",
-            "lotusLoadError": "network",
-            "modelLoadError": "corrupt"
-        }"#,
-    )
-    .unwrap_or_else(|err| unreachable!("valid JSON: {err}"));
-    let warnings = broken.into_warnings();
-    assert_eq!(warnings.len(), 6, "expected all 6 diagnostic warnings");
-    assert!(warnings.iter().any(|w| w.contains("HTTP 404")));
-    assert!(warnings.iter().any(|w| w.contains("2 Ertl motif")));
-    assert!(warnings.iter().any(|w| w.contains("3 Ertl substituent")));
-    assert!(warnings.iter().any(|w| w.contains("1 LOTUS scaffold")));
+    let broken = parse_bridge_diagnostics_json(r#"{"modelLoadError": "corrupt"}"#)
+        .unwrap_or_else(|err| unreachable!("valid JSON: {err}"));
+    assert_eq!(
+        broken.into_warnings(),
+        ["Ertl NP model asset failed to load: corrupt"]
+    );
 }
 
 #[test]

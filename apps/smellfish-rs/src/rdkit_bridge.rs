@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-//! Inline JavaScript bridge for `RDKit.js` + Ertl NP-likeness model, embedded from
+//! Inline JavaScript bridge for `RDKit.js` depiction and the Ertl model bytes, embedded from
 //! `assets/rdkit_bridge.js`.
 
 pub(crate) const RDKIT_BRIDGE_JS: &str = include_str!("../assets/rdkit_bridge.js");
@@ -27,23 +27,25 @@ mod tests {
     }
 
     #[test]
-    fn bridge_uses_spelled_ertl_substituents_checks_ok_and_waits_for_motifs() {
-        let typo = concat!("ERTL_", "SUBSTUENTS");
+    fn bridge_only_depicts_and_leaves_matching_to_rust() {
+        for removed in [
+            "get_qmol",
+            "get_substruct_match",
+            "MOTIF_LIBRARY",
+            "lotus_1percent",
+        ] {
+            assert!(
+                !RDKIT_BRIDGE_JS.contains(removed),
+                "RDKIT_BRIDGE_JS must not match structures ({removed}); smellfish_core::motifs does"
+            );
+        }
         assert!(
-            !RDKIT_BRIDGE_JS.contains(typo),
-            "RDKIT_BRIDGE_JS must not misspell ERTL_SUBSTITUENTS"
+            RDKIT_BRIDGE_JS.contains("inspect(smiles, highlightJson)"),
+            "inspect must take the Rust highlight JSON"
         );
         assert!(
-            RDKIT_BRIDGE_JS.contains("ERTL_SUBSTITUENTS"),
-            "RDKIT_BRIDGE_JS must destructure and map ERTL_SUBSTITUENTS"
-        );
-        assert!(
-            RDKIT_BRIDGE_JS.contains("waitForSmellfishMotifs"),
-            "RDKIT_BRIDGE_JS should wait briefly for motif-library.js if script execution races"
-        );
-        assert!(
-            RDKIT_BRIDGE_JS.contains("response.ok") && RDKIT_BRIDGE_JS.contains("r.ok"),
-            "all bridge fetches (np_model.bin and lotus_1percent_scaffolds.txt) must check .ok"
+            RDKIT_BRIDGE_JS.contains("response.ok"),
+            "the np_model.bin fetch must check .ok"
         );
     }
 }

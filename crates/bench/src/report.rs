@@ -18,6 +18,8 @@ fn describe(metric: &str) -> &'static str {
         "NP_DISTINCT" => "Ertl score within 1e-3 of npscorer, distinct-bit mode",
         "NP_COUNT_WEIGHTED" => "Ertl score within 1e-3 of npscorer, count-weighted mode",
         "LMSD_SMARTS" => "all LMSD class SMARTS give the RDKit answer",
+        "MOTIF_GROUPS" => "Ertl functional-group labels equal those of oracle/motifs.py",
+        "MOTIF_SUBSTITUENTS" => "Ertl substituent labels equal those of oracle/motifs.py",
         "LIPID_RULES_MAIN" => "LMSD rows: curated rules alone give the LMSD main class",
         "LIPID_RULES_DECOY_CLEAN" => "ChEMBL rows: curated rules assign no lipid class",
         "LIPID_LOOKUP_MAIN" => "LMSD rows: shipped LMSD index returns the main class",
