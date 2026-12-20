@@ -5,20 +5,21 @@
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use smarts_evolution::{
-    EvolutionConfig, EvolutionTask, FoldData, FoldSample, SeedCorpus, TaskResult,
-};
+use smarts_evolution::{EvolutionConfig, EvolutionTask, FoldData, SeedCorpus, TaskResult};
 use smarts_rs::PreparedTarget;
 use smiles_rs::Smiles;
 
+mod holdout;
 mod observer;
 #[cfg(test)]
 mod tests;
 
+pub use holdout::HeldOut;
+use holdout::{CrossValidation, Label};
 use observer::TestedSmartsObserver;
 pub use observer::TestedSmartsRecord;
 
@@ -30,6 +31,11 @@ pub struct Config {
     pub stagnation_limit: u64,
     pub seed: Option<u64>,
     pub match_time_limit: Option<Duration>,
+    /// Stratified folds for held-out scoring; below 2, only the in-sample
+    /// score of the full-data run is reported.
+    pub folds: usize,
+    /// SMILES file of non-lipid structures added to every class as negatives.
+    pub decoys: Option<PathBuf>,
 }
 
 /// Input and parse failure counts collected before running evolution.
@@ -39,13 +45,21 @@ pub struct ParseCounts {
     pub negative_total: usize,
     pub positive_failed: usize,
     pub negative_failed: usize,
+    pub decoy_total: usize,
+    pub decoy_failed: usize,
 }
 
 /// Outcome of evolving one positive/negative class split.
 #[derive(Debug)]
 pub enum EvolutionResult {
-    /// Evolution succeeded with `TaskResult`, observed candidates, and parse counts.
-    Ok(TaskResult, Vec<TestedSmartsRecord>, ParseCounts),
+    /// Evolution succeeded with `TaskResult`, observed candidates, parse
+    /// counts, and held-out scores when cross-validation ran.
+    Ok(
+        TaskResult,
+        Vec<TestedSmartsRecord>,
+        ParseCounts,
+        Option<HeldOut>,
+    ),
     /// At least one side had zero valid parsed structures.
     EmptyAfterParse(ParseCounts),
     /// Reading either SMILES file failed.
@@ -67,7 +81,8 @@ impl EvolutionResult {
 }
 
 struct EvolutionSetup {
-    task: EvolutionTask,
+    task_id: String,
+    structures: Vec<(PreparedTarget, Label)>,
     evolution_config: EvolutionConfig,
     seed_corpus: SeedCorpus,
     counts: ParseCounts,
@@ -103,22 +118,35 @@ fn setup_evolution(
         })
     })?;
 
-    let (positive, positive_failed) = prepare_all(&positive_lines);
-    let (negative, negative_failed) = prepare_all(&negative_lines);
-    let counts = ParseCounts {
+    let partial = ParseCounts {
         positive_total: positive_lines.len(),
         negative_total: negative_lines.len(),
-        positive_failed,
-        negative_failed,
+        ..ParseCounts::default()
+    };
+    let decoy_lines = match &config.decoys {
+        Some(path) => read_smiles_lines(path).map_err(|_| SetupError::ReadError(partial))?,
+        None => Vec::new(),
     };
 
-    if positive.is_empty() || negative.is_empty() {
+    let (positive, positive_failed) = prepare_all(&positive_lines);
+    let (negative, negative_failed) = prepare_all(&negative_lines);
+    let (decoys, decoy_failed) = prepare_all(&decoy_lines);
+    let counts = ParseCounts {
+        positive_failed,
+        negative_failed,
+        decoy_total: decoy_lines.len(),
+        decoy_failed,
+        ..partial
+    };
+
+    if positive.is_empty() || (negative.is_empty() && decoys.is_empty()) {
         return Err(SetupError::EmptyAfterParse(counts));
     }
 
-    let mut samples = Vec::with_capacity(positive.len() + negative.len());
-    samples.extend(positive.into_iter().map(FoldSample::positive));
-    samples.extend(negative.into_iter().map(FoldSample::negative));
+    let mut structures = Vec::with_capacity(positive.len() + negative.len() + decoys.len());
+    structures.extend(positive.into_iter().map(|t| (t, Label::Positive)));
+    structures.extend(negative.into_iter().map(|t| (t, Label::Negative)));
+    structures.extend(decoys.into_iter().map(|t| (t, Label::Decoy)));
 
     let evolution_config =
         build_evolution_config(config).map_err(|msg| SetupError::InvalidConfig(msg, counts))?;
@@ -136,7 +164,8 @@ fn setup_evolution(
     );
 
     Ok(EvolutionSetup {
-        task: EvolutionTask::new(task_id, vec![FoldData::new(samples)]),
+        task_id,
+        structures,
         evolution_config,
         seed_corpus: SeedCorpus::builtin(),
         counts,
@@ -168,18 +197,36 @@ fn evolve_inner(
         Err(e) => return e.into_evolution_result(),
     };
 
+    let held_out = match (CrossValidation {
+        task_id: &setup.task_id,
+        structures: &setup.structures,
+        folds: config.folds,
+        seed: config.seed,
+        config: &setup.evolution_config,
+        seed_corpus: &setup.seed_corpus,
+    })
+    .run()
+    {
+        Ok(held_out) => held_out,
+        Err(msg) => return EvolutionResult::EvolutionError(msg, setup.counts),
+    };
+
+    let samples = setup
+        .structures
+        .into_iter()
+        .map(|(target, label)| label.sample(target))
+        .collect();
+    let task = EvolutionTask::new(setup.task_id, vec![FoldData::new(samples)]);
     let tested = Arc::new(Mutex::new(Vec::new()));
     let observer = TestedSmartsObserver::new(Arc::clone(&tested), show_progress);
-    match setup
-        .task
-        .evolve_with_observer(&setup.evolution_config, &setup.seed_corpus, 1, observer)
-    {
+    match task.evolve_with_observer(&setup.evolution_config, &setup.seed_corpus, 1, observer) {
         Ok(result) => EvolutionResult::Ok(
             result,
             tested
                 .lock()
                 .map_or_else(|_| Vec::new(), |mut records| std::mem::take(&mut *records)),
             setup.counts,
+            held_out,
         ),
         Err(e) => EvolutionResult::EvolutionError(e.to_string(), setup.counts),
     }

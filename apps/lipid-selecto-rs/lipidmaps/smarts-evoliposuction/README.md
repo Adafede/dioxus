@@ -44,7 +44,10 @@ Pipeline stages:
    optionally `subclass`.
 3. **Evolve**: runs `smarts-evolution` on each class manifest row, isolating
    parse/evolution errors per class. By default only `category` and `main_class`
-   rows are processed; pass `--with-subclasses` to include subclasses.
+   rows are processed; pass `--with-subclasses` to include subclasses. With
+   `--folds k` (default 5), each class is first evolved k times on k-1
+   stratified folds and the best SMARTS of each run is scored on the fold it
+   did not see; the reported SMARTS then comes from one more run on all data.
 4. **Results**: writes `smarts_results.csv` and per-class
    `smarts_results_tested_smarts/<slug>_tested_smarts.csv` sorted by MCC
    (descending), coverage score (descending), and generation (ascending).
@@ -112,6 +115,8 @@ cargo run --release --locked -- evolve \
   | `--max-negatives`   | `5000`                            | Split       | Cap on negative SMILES per class                              |
   | `--no-tui`          | `false`                           | All, Evolve | Disable stderr progress output; run classes in parallel       |
   | `--with-subclasses` | `false`                           | All, Evolve | Include `subclass` rows (`category` + `main_class` otherwise) |
+  | `--folds`           | `5`                               | All, Evolve | Stratified folds for held-out MCC (`1` = in-sample only)      |
+  | `--decoys`          | `None`                            | All, Evolve | SMILES file of non-lipid decoys added as negatives            |
 
 ## Performance Tuning
 
@@ -173,9 +178,15 @@ The `all` subcommand skips `download` if non-empty `LMSD.sdf.zip` already exists
   | `smarts_results.csv`                                    | Best evolved SMARTS, MCC, coverage, generation count, and status per class                       |
   | `smarts_results_tested_smarts/<slug>_tested_smarts.csv` | Evaluated SMARTS history sorted by MCC descending, coverage descending, and generation ascending |
 
-> **Methodological note**: Reported `best_mcc` values are **in-sample training-set
-> MCC** computed on the class split passed to `smarts-evolution`, without holdout
-> or k-fold cross-validation (`QUESTIONS.md` **H-05**).
+> **Methodological note**: `best_mcc` is the **in-sample** MCC of the final
+> SMARTS on the data it was evolved on, and overstates how it generalizes.
+> `heldout_mcc` (mean) and `heldout_mcc_min` (worst fold) come from the
+> cross-validation runs and are the numbers to quote. They estimate how well
+> the *procedure* generalizes; each fold evolves its own SMARTS, which may
+> differ from `best_smarts`. `heldout_decoy_hits` counts held-out `--decoys`
+> structures matched, summed over folds. Negatives are other LMSD classes
+> unless `--decoys` is given, so without decoys the score says nothing about
+> non-lipids.
 
 ## Integration with `lipid-selecto-rs`
 

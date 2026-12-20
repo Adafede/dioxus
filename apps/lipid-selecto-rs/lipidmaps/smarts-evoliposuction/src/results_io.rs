@@ -10,7 +10,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 /// Column headers for the evolved SMARTS results CSV.
-pub const RESULTS_HEADERS: [&str; 19] = [
+pub const RESULTS_HEADERS: [&str; 25] = [
     "level",
     "label",
     "category",
@@ -30,6 +30,12 @@ pub const RESULTS_HEADERS: [&str; 19] = [
     "status",
     "tested_smarts_count",
     "tested_smarts_path",
+    "decoy_count",
+    "decoy_parse_failures",
+    "folds",
+    "heldout_mcc",
+    "heldout_mcc_min",
+    "heldout_decoy_hits",
 ];
 
 /// File-opening strategy for the evolved SMARTS results CSV.
@@ -86,7 +92,9 @@ pub fn already_done(output: &Path) -> Result<HashSet<String>, crate::CliError> {
         return Ok(HashSet::new());
     }
     let mut done = HashSet::new();
-    let mut reader = csv::Reader::from_path(output)?;
+    // Flexible: results written before the held-out columns existed have
+    // fewer fields per row and still resume.
+    let mut reader = csv::ReaderBuilder::new().flexible(true).from_path(output)?;
     for result in reader.deserialize::<DoneRow>() {
         let record = result?;
         if record.status == "ok" && !record.slug.is_empty() {

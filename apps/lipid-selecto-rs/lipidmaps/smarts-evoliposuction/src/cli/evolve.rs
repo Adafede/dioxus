@@ -33,6 +33,8 @@ pub(crate) struct EvolveOptions<'a> {
     pub(crate) match_timeout_secs: u64,
     pub(crate) show_progress: bool,
     pub(crate) with_subclasses: bool,
+    pub(crate) folds: usize,
+    pub(crate) decoys: Option<&'a Path>,
 }
 
 pub(crate) fn evolve_step(opts: &EvolveOptions<'_>) -> Result<(), CliError> {
@@ -67,6 +69,8 @@ pub(crate) fn evolve_step(opts: &EvolveOptions<'_>) -> Result<(), CliError> {
         stagnation_limit: opts.stagnation,
         seed: opts.seed,
         match_time_limit: Some(Duration::from_secs(opts.match_timeout_secs)),
+        folds: opts.folds,
+        decoys: opts.decoys.map(Path::to_path_buf),
     };
 
     eprintln!(" Evolving SMARTS for {} classes...", rows.len());
