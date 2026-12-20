@@ -65,7 +65,7 @@ pub use parser::analysis::{
     classify_blocks, classify_blocks_with_index,
 };
 pub use parser::block::SpectrumBlock;
-pub use parser::extractor::BlockExtractor;
+pub use parser::extractor::{BlockExtractor, is_smiles_record};
 pub use parser::wire::{WireError, apply_response, classify_request, encode_request};
 
 #[cfg(test)]
