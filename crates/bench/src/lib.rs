@@ -15,6 +15,10 @@
 //! - the Ertl natural-product score of `smellfish-core`;
 //! - the LIPID MAPS class SMARTS of `lipid-core`.
 //!
+//! The crate also builds `metabocheck`, a native command line that runs
+//! lipid classification, Ertl scoring and precursor mass error on files too
+//! large for the browser apps.
+//!
 //! Each rate is a ratchet: `mk.local` holds a `SCIENCE_FLOOR_*` per mille
 //! value that the `parity` test enforces and that may only go up. The
 //! `bench` binary rewrites `docs/benchmarks/parity.md`, and the test fails

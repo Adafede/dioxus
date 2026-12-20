@@ -386,3 +386,22 @@ fn head_group_fragments_are_checked_against_the_assigned_class() {
     );
     assert_eq!((summary.msms_supported, summary.msms_not_observed), (1, 1));
 }
+
+#[test]
+fn taking_blocks_mid_stream_keeps_indices_and_format() {
+    let mut extractor = crate::BlockExtractor::default();
+    extractor.push_line("CCCCCCCCCCCCCCCC(=O)O\tpalmitic");
+    extractor.push_line("CCO\tethanol");
+    assert_eq!(extractor.pending_blocks(), 2);
+    let first = extractor.take_blocks();
+    assert_eq!(extractor.pending_blocks(), 0);
+    extractor.push_line("smiles\tname");
+    extractor.push_line("CCCC(=O)O\tbutyric");
+    let rest = extractor.finish();
+    let indices: Vec<usize> = first.iter().chain(&rest).map(|b| b.index).collect();
+    assert_eq!(
+        indices,
+        [1, 2, 3, 4],
+        "indices continue; later lines are records, not a header"
+    );
+}

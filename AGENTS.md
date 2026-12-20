@@ -29,6 +29,7 @@ binary (`apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction`).
 ./mk ci-core                                                                                     # Blocking PR gates excluding mutants-diff
 ./mk ci                                                                                          # Full CI gate
 cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/Cargo.toml --locked
+cargo run --release -p bench --bin metabocheck -- lipid|np|masserror FILE                          # Native CLI over the same crates (docs/benchmarks/scale.md)
 ```
 
 ## Documentation and Configuration Index

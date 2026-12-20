@@ -75,7 +75,8 @@ impl BlockExtractor {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             return;
         }
-        if self.blocks.is_empty()
+        // Only the first record can be a column header.
+        if self.index == 0
             && let Some((first, second)) = split_smiles_columns(trimmed)
         {
             let looks_like_smiles_header = first.eq_ignore_ascii_case("smiles")
@@ -111,6 +112,24 @@ impl BlockExtractor {
         block.raw.push_str(line);
         block.raw.push('\n');
         self.current = Some(block);
+    }
+
+    /// Number of finished records not yet taken.
+    #[must_use]
+    pub const fn pending_blocks(&self) -> usize {
+        self.blocks.len()
+    }
+
+    /// Takes the finished records so far, for streaming large inputs.
+    ///
+    /// Format detection is frozen at the first call: the input is treated as
+    /// whatever [`detected_format`](Self::detected_format) says at that point.
+    /// Record indices keep counting across calls.
+    pub fn take_blocks(&mut self) -> Vec<SpectrumBlock> {
+        if self.format.is_none() && !self.blocks.is_empty() {
+            self.format = self.detected_format();
+        }
+        std::mem::take(&mut self.blocks)
     }
 
     /// Flush any open block and return all parsed records.
