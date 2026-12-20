@@ -28,6 +28,17 @@ LOCAL_CI_GATES=(license-headers readme-check feature-powerset)
 
 # Ratchet: may only go up (./mk ratchet). Set with ./mk coverage-baseline.
 COVERAGE_FAIL_UNDER_LINES="84"
+# Science ratchets: per mille agreement with the pinned RDKit oracle on
+# oracle/panel.tsv, enforced by `cargo test -p bench` and reported in
+# docs/benchmarks/parity.md. May only go up; raise them when a fix lands.
+SCIENCE_FLOOR_PARSE_PERMILLE="1000"
+SCIENCE_FLOOR_MORGAN_PERMILLE="1000"
+SCIENCE_FLOOR_MASS_PERMILLE="1000"
+SCIENCE_FLOOR_KEY_ISOMERIC_PERMILLE="969"
+SCIENCE_FLOOR_KEY_CONNECTIVITY_PERMILLE="1000"
+SCIENCE_FLOOR_NP_DISTINCT_PERMILLE="0"
+SCIENCE_FLOOR_NP_COUNT_WEIGHTED_PERMILLE="0"
+SCIENCE_FLOOR_LMSD_SMARTS_PERMILLE="856"
 # Mutation testing covers all Layer 0 logic crates; the apps are mostly Dioxus
 # rendering (`./mk local:mutants-ui` and `./mk local:mutants-mgf` run the rest on request).
 MUTANTS_PACKAGES=(json-count-core cxsmiles-core stream-io mgf chem-depict lipid-core mgf-analysis-core smellfish-core stats-core)

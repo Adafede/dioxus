@@ -122,6 +122,7 @@ mod apps;
 mod data_files;
 mod mk_runner;
 mod mutants;
+mod science;
 mod surfaces;
 mod task_files;
 mod workflows;

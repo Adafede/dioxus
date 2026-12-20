@@ -1,0 +1,24 @@
+# External datasets used by the oracle panel and the benchmarks.
+#
+# Nothing listed here is committed. `data/fetch.sh` downloads each file into
+# `target/bench-data/` and checks its SHA-256. LIPID MAPS serves only the
+# current release at a fixed URL, so its checksum changes with each release:
+# update `sha256` and `retrieved` together, then rebuild the panel and goldens.
+
+[lmsd]
+name = "LIPID MAPS Structure Database (LMSD)"
+url = "https://www.lipidmaps.org/files/?file=LMSD&ext=sdf.zip"
+file = "lmsd.sdf.zip"
+licence = "CC BY 4.0"
+retrieved = "2026-12-20"
+records = 50651
+sha256 = "d95bba9ca112b326855747ec44bc3963be0c0c427a8159e2e492068e8b917065"
+
+[chembl]
+name = "ChEMBL chemical representations"
+version = "37"
+url = "https://ftp.ebi.ac.uk/pub/databases/chembl/ChEMBLdb/releases/chembl_37/chembl_37_chemreps.txt.gz"
+file = "chembl_37_chemreps.txt.gz"
+licence = "CC BY-SA 3.0"
+retrieved = "2026-12-20"
+sha256 = "ea6181ce8dc7af41974e35b92e1febb0c9dcbe2c62f7ccc4a5d983ac19f696e7"

@@ -13,6 +13,7 @@ members = [
   "apps/lipid-selecto-rs",
   "apps/mgf-precursor-erro-rs",
   "apps/smellfish-rs",
+  "crates/bench",
   "crates/chem-depict",
   "crates/cxsmiles-core",
   "crates/json-count-core",

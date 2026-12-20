@@ -4,6 +4,9 @@
 extend-exclude = [
   "**/public/assets/",
   "**/i18n/**",
+  # Generated chemistry data: formulas, SMILES and InChIKeys, not prose.
+  "crates/bench/golden/",
+  "oracle/panel.tsv",
 ]
 
 [default.extend-words]

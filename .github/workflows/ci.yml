@@ -160,3 +160,25 @@ jobs:
           install-dx: "false"
 
       - run: ./mk local:test-evoliposuction
+
+  oracle:
+    name: ./mk local:oracle-goldens
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 1 }
+
+      - uses: $/.github/actions/setup-dx
+        with:
+          shared-key: oracle
+          install-dx: "false"
+
+      - name: Install the pinned RDKit oracle
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oracle"
+          "$RUNNER_TEMP/oracle/bin/pip" install --quiet -r oracle/requirements.txt
+
+      - run: ./mk local:oracle-goldens
+        env:
+          ORACLE_PYTHON: ${{ runner.temp }}/oracle/bin/python
