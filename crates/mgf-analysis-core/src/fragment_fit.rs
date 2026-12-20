@@ -30,8 +30,10 @@ pub const SEARCH: Tolerance = Tolerance {
 };
 /// Most intense peaks annotated per spectrum.
 pub const TOP_PEAKS: usize = 30;
-/// Spectra annotated per file (the first ones with a structure and adduct),
-/// which bounds the work in the browser.
+/// Spectra annotated per file, which bounds the work in the browser.
+///
+/// When a file has more spectra with a structure and adduct, a uniform sample
+/// of them is annotated (see `LineIngestor`), not the first ones.
 pub const MAX_FRAGMENT_SPECTRA: usize = 2_000;
 /// Smallest number of spectra per fold.
 const MIN_SPECTRA_PER_FOLD: usize = 3;
@@ -60,21 +62,28 @@ fn neutral_formula(block: &MgfBlock) -> Option<Formula> {
     Formula::from_str(&chematic::chem::calc_mol_formula(&mol)).ok()
 }
 
+/// Precursor ion formula and adduct of `block`, when its structure is known
+/// and its adduct singly charged: the spectra whose peaks can be annotated.
+#[must_use]
+pub(crate) fn annotatable_ion(block: &MgfBlock) -> Option<(Formula, Adduct)> {
+    let adduct = block
+        .header
+        .effective_adduct()
+        .and_then(|a| Adduct::from_str(a).ok())
+        .filter(|a| a.charge.abs() == 1)?;
+    let ion = neutral_formula(block).and_then(|n| adduct.ion_formula(&n))?;
+    Some((ion, adduct))
+}
+
 /// Annotated fragment points of `block`; empty when its structure, adduct or
 /// charge is unknown or not singly charged.
 #[must_use]
 pub fn fragment_points(block: &MgfBlock) -> Vec<FragmentPoint> {
-    let Some(adduct) = block
-        .header
-        .effective_adduct()
-        .and_then(|a| Adduct::from_str(a).ok())
-        .filter(|a| a.charge.abs() == 1)
-    else {
-        return Vec::new();
-    };
-    let Some(ion) = neutral_formula(block).and_then(|n| adduct.ion_formula(&n)) else {
-        return Vec::new();
-    };
+    annotatable_ion(block).map_or_else(Vec::new, |(ion, adduct)| annotate(block, &ion, &adduct))
+}
+
+/// Fragment points of `block` against the precursor ion formula `ion`.
+pub(crate) fn annotate(block: &MgfBlock, ion: &Formula, adduct: &Adduct) -> Vec<FragmentPoint> {
     let mut peaks: Vec<(f64, f64)> = block
         .peaks
         .iter()
@@ -85,7 +94,7 @@ pub fn fragment_points(block: &MgfBlock) -> Vec<FragmentPoint> {
         .into_iter()
         .take(TOP_PEAKS)
         .filter_map(|(mz, _)| {
-            let found = ms::candidates(&ion, adduct.charge, mz, SEARCH);
+            let found = ms::candidates(ion, adduct.charge, mz, SEARCH);
             let mut even = found.iter().filter(|c| c.even_electron);
             match (even.next(), even.next()) {
                 (Some(only), None) => Some(FragmentPoint {

@@ -67,6 +67,10 @@ pub struct LineIngestor {
     smiles_cache: HashMap<String, Option<f64>>,
     formula_cache: HashMap<String, Option<f64>>,
     adduct_cache: HashMap<String, Option<(f64, f64)>>,
+    /// Reservoir of annotated spectra, one slot per sampled spectrum.
+    fragment_slots: Vec<Vec<crate::FragmentPoint>>,
+    /// Annotatable spectra seen so far.
+    fragment_seen: usize,
 }
 
 impl LineIngestor {
@@ -110,12 +114,29 @@ impl LineIngestor {
             &mut self.formula_cache,
             &mut self.adduct_cache,
         );
-        if self.stats.fragment_spectra < crate::MAX_FRAGMENT_SPECTRA && !block.header.is_ms1() {
-            let points = crate::fragment_points(block);
-            if !points.is_empty() {
-                self.stats.fragment_spectra += 1;
-                self.stats.fragment_points.extend(points);
-            }
+        if !block.header.is_ms1() {
+            self.sample_fragments(block);
+        }
+    }
+
+    /// Reservoir sampling over annotatable spectra: the first
+    /// [`MAX_FRAGMENT_SPECTRA`](crate::MAX_FRAGMENT_SPECTRA) fill the slots,
+    /// and each later one replaces a slot with probability `k / seen`. Only
+    /// spectra entering the reservoir are annotated, so the work stays near
+    /// `k (1 + ln(n / k))` annotations for `n` spectra.
+    fn sample_fragments(&mut self, block: &MgfBlock) {
+        let Some((ion, adduct)) = crate::fragment_fit::annotatable_ion(block) else {
+            return;
+        };
+        self.fragment_seen += 1;
+        if self.fragment_slots.len() < crate::MAX_FRAGMENT_SPECTRA {
+            self.fragment_slots
+                .push(crate::fragment_fit::annotate(block, &ion, &adduct));
+        } else if let Some(slot) = self
+            .fragment_slots
+            .get_mut(crate::numeric::reservoir_index(self.fragment_seen))
+        {
+            *slot = crate::fragment_fit::annotate(block, &ion, &adduct);
         }
     }
 
@@ -128,6 +149,11 @@ impl LineIngestor {
             self.feed_block(&block);
         }
         let mut stats = self.stats;
+        let mut slots = self.fragment_slots;
+        slots.retain(|points| !points.is_empty());
+        slots.sort_by_key(|points| points.first().map_or(0, |p| p.spectrum));
+        stats.fragment_spectra = slots.len();
+        stats.fragment_points = slots.into_iter().flatten().collect();
         stats.finalize();
         stats
     }
