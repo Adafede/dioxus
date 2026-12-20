@@ -78,11 +78,23 @@ pub fn cross_validated_precursor_fit(
     points: &[PlotPoint],
     folds: usize,
 ) -> Option<PrecursorRecalibration> {
-    let data: Vec<(f64, f64)> = points
+    precursor_fit_xy(&precursor_xy(points), folds)
+}
+
+/// `(observed m/z, signed ppm error)` of every finite point.
+pub(crate) fn precursor_xy(points: &[PlotPoint]) -> Vec<(f64, f64)> {
+    points
         .iter()
         .map(|p| (p.pepmass_header, p.signed_error_ppm))
         .filter(|(x, y)| x.is_finite() && y.is_finite())
-        .collect();
+        .collect()
+}
+
+/// [`cross_validated_precursor_fit`] over finite `(m/z, ppm)` pairs.
+pub(crate) fn precursor_fit_xy(
+    data: &[(f64, f64)],
+    folds: usize,
+) -> Option<PrecursorRecalibration> {
     if folds < 2 || data.len() < folds * MIN_POINTS_PER_FOLD {
         return None;
     }
@@ -104,7 +116,7 @@ pub fn cross_validated_precursor_fit(
     }
     let mut before: Vec<f64> = data.iter().map(|(_, y)| y.abs()).collect();
     Some(PrecursorRecalibration {
-        fit: theil_sen(&data)?,
+        fit: theil_sen(data)?,
         spectra: data.len(),
         folds,
         before_median_abs_ppm: median(&mut before),

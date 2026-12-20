@@ -44,6 +44,7 @@
 #![warn(missing_docs)]
 
 mod adduct;
+mod fits;
 mod fragment_fit;
 mod ingestor;
 mod mass;
@@ -53,6 +54,10 @@ mod precursor_fit;
 mod recalibration;
 
 pub use adduct::AdductFamily;
+pub use fits::{
+    FIT_FOLDS, FileFits, FitWireError, decode_fit_response, encode_fit_request, fit_file,
+    fit_request,
+};
 pub use fragment_fit::{
     FragmentPoint, FragmentRecalibration, MAX_FRAGMENT_SPECTRA, SEARCH as FRAGMENT_SEARCH,
     TOP_PEAKS, cross_validated_fragment_fit, fragment_points,
