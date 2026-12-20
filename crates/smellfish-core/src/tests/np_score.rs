@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
 use crate::error::SmellfishError;
-use crate::np_score::{N_MODEL_BITS, NpModel, NpScoringMode};
+use crate::np_score::{NpModel, NpScoringMode};
 use std::path::Path;
 
 fn load_checked_in_model() -> NpModel {
@@ -37,10 +37,6 @@ fn validates_model_binary_table_invariants() {
         Err(SmellfishError::InvalidNpModel(_))
     ));
     assert!(matches!(
-        NpModel::from_bytes(&synthetic_model_bytes(&[(N_MODEL_BITS, 1.0)])),
-        Err(SmellfishError::InvalidNpModel(_))
-    ));
-    assert!(matches!(
         NpModel::from_bytes(&synthetic_model_bytes(&[(1, f32::NAN)])),
         Err(SmellfishError::InvalidNpModel(_))
     ));
@@ -67,7 +63,8 @@ fn count_weighting_and_log_compression_match_ertl_2008() {
     };
 
     // Unfolded count weighting: multiplicity 2 doubles contribution.
-    let Some(weighted) = model.score_counts([(1, 2), (2, 0), (99, 2)], 2) else {
+    let cw = NpScoringMode::CountWeighted;
+    let Some(weighted) = model.score_counts_with_mode([(1, 2), (2, 0), (99, 2)], 2, cw) else {
         unreachable!("non-empty counts and atoms");
     };
     assert!(
@@ -82,7 +79,7 @@ fn count_weighting_and_log_compression_match_ertl_2008() {
     );
 
     // Log compression beyond +4 and -4.
-    let Some(high) = model.score_counts([(1 + N_MODEL_BITS, 10)], 2) else {
+    let Some(high) = model.score_counts_with_mode([(1, 10)], 2, cw) else {
         unreachable!("high score");
     };
     // raw_score / heavy = 30 / 2 = 15 -> 4 + log10(15 - 4 + 1) = 4 + log10(12)
@@ -93,7 +90,7 @@ fn count_weighting_and_log_compression_match_ertl_2008() {
         high.score
     );
 
-    let Some(low) = model.score_counts([(2, 10)], 2) else {
+    let Some(low) = model.score_counts_with_mode([(2, 10)], 2, cw) else {
         unreachable!("low score");
     };
     // raw_score / heavy = -50 / 2 = -25 -> -4 - log10(25 - 4 + 1) = -4 - log10(22)
@@ -110,10 +107,9 @@ fn count_weighting_and_log_compression_match_ertl_2008() {
         "zero heavy atoms yields None"
     );
 
-    // Explicit DistinctBits mode collapses multiplicity >= 1 to 1.
-    let Some(distinct) =
-        model.score_counts_with_mode([(1, 3), (99, 1)], 2, NpScoringMode::DistinctBits)
-    else {
+    // The default DistinctBits mode collapses multiplicity >= 1 to 1, and
+    // identifiers are looked up unfolded: 1 + 2^20 is not identifier 1.
+    let Some(distinct) = model.score_counts([(1, 3), (99, 1), (1 + (1 << 20), 1)], 2) else {
         unreachable!("distinct bits score");
     };
     assert!(
@@ -122,8 +118,8 @@ fn count_weighting_and_log_compression_match_ertl_2008() {
         distinct.score
     );
     assert!(
-        (distinct.confidence - 0.5).abs() < 1e-6,
-        "1 of 2 unique bits matched = 0.5, got {}",
+        (distinct.confidence - 1.0 / 3.0).abs() < 1e-6,
+        "1 of 3 unique bits matched, got {}",
         distinct.confidence
     );
 }
@@ -131,7 +127,7 @@ fn count_weighting_and_log_compression_match_ertl_2008() {
 #[test]
 fn golden_ertl_scores_distinguish_natural_products_and_preserve_symmetry_multiplicity() {
     let model = load_checked_in_model();
-    assert_eq!(model.len(), 235_095, "checked-in np_model.bin entry count");
+    assert_eq!(model.len(), 266_104, "every publicnp.model.gz fragment");
 
     // Benzene: 6 identical aromatic CH environments at r=0..2 must count with multiplicity 6,
     // not collapse to 1/6 as binary folded fingerprints do.
@@ -148,7 +144,8 @@ fn golden_ertl_scores_distinguish_natural_products_and_preserve_symmetry_multipl
         "benzene unfolded Morgan counts must preserve 6-fold ring symmetry: {:?}",
         fp_benz.sparse_counts
     );
-    let Ok(benz_count) = model.score_smiles("c1ccccc1") else {
+    let Ok(benz_count) = model.score_smiles_with_mode("c1ccccc1", NpScoringMode::CountWeighted)
+    else {
         unreachable!("benzene count score");
     };
     let binary_counts = fp_benz.sparse_counts.keys().map(|&id| (id, 1u32));
@@ -224,11 +221,32 @@ fn golden_ertl_scores_distinguish_natural_products_and_preserve_symmetry_multipl
     };
     assert!(!tiny.is_empty());
     let big = tiny
-        .score_counts([(2, 0), (42, u32::MAX), (99, u32::MAX)], 2)
+        .score_counts_with_mode(
+            [(2, 0), (42, u32::MAX), (99, u32::MAX)],
+            2,
+            NpScoringMode::CountWeighted,
+        )
         .unwrap_or_else(|| unreachable!("non-empty counts produce score"));
     assert!(
         (big.confidence - 0.5).abs() < 1e-6,
         "half matched huge counts should yield 0.5 confidence, got {}",
         big.confidence
+    );
+}
+
+#[test]
+fn deuterium_counts_as_an_atom_like_npscorer() {
+    let model = load_checked_in_model();
+    // RDKit keeps `[2H]` as atoms, so the score of a deuterated standard is
+    // divided by more atoms than its protiated form.
+    let (Ok(plain), Ok(labelled)) = (
+        model.score_smiles("CCCCCCCCCCCCCCCC(=O)O"),
+        model.score_smiles("[2H]C([2H])([2H])CCCCCCCCCCCCCCC(=O)O"),
+    ) else {
+        unreachable!("both palmitic acids score");
+    };
+    assert!(
+        (plain.score - labelled.score).abs() > 1e-6,
+        "d3-palmitic acid must not score as if its deuteriums were absent"
     );
 }

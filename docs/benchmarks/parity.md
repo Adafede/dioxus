@@ -11,8 +11,8 @@ Panel: 904 molecules (300 chembl, 204 example, 400 lmsd); RDKit parsed 904.
 | `MASS` | 904/904 (1000‰) | 1000 | monoisotopic mass within 1e-4 Da |
 | `KEY_ISOMERIC` | 876/904 (969‰) | 969 | isomeric lookup key equal for input and RDKit canonical SMILES |
 | `KEY_CONNECTIVITY` | 904/904 (1000‰) | 1000 | connectivity lookup key equal for input and RDKit canonical SMILES |
-| `NP_DISTINCT` | 0/904 (0‰) | 0 | Ertl score within 1e-3 of npscorer, distinct-bit mode |
-| `NP_COUNT_WEIGHTED` | 0/904 (0‰) | 0 | Ertl score within 1e-3 of npscorer, count-weighted mode |
+| `NP_DISTINCT` | 904/904 (1000‰) | 1000 | Ertl score within 1e-3 of npscorer, distinct-bit mode |
+| `NP_COUNT_WEIGHTED` | 1/904 (1‰) | 1 | Ertl score within 1e-3 of npscorer, count-weighted mode |
 | `LMSD_SMARTS` | 774/904 (856‰) | 856 | all LMSD class SMARTS give the RDKit answer |
 | `LIPID_RULES_MAIN` | 329/400 (822‰) | 822 | LMSD rows: curated rules alone give the LMSD main class |
 | `LIPID_RULES_DECOY_CLEAN` | 282/300 (940‰) | 940 | ChEMBL rows: curated rules assign no lipid class |

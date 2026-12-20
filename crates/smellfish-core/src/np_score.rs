@@ -4,37 +4,34 @@
 //! Pure-Rust Ertl natural-product-likeness scoring using unfolded radius-2
 //! Morgan fingerprints.
 //!
-//! # Model Contract and Folded Error Bounds
+//! # Model
 //!
-//! The runtime model table (`np_model.bin`) stores sorted little-endian
-//! `(u32, f32)` pairs pre-folded modulo [`N_MODEL_BITS`] (`2^20 = 1_048_576`),
-//! with 235,095 populated buckets (occupancy `p = 235_095 / 1_048_576 ≈ 0.2242`,
-//! Poisson load `λ = -ln(1 - p) ≈ 0.2539`, ~2.7% of all buckets and ~12.2% of
-//! occupied buckets subject to collision summing in the pre-built table).
+//! The runtime table (`np_model.bin`) is `RDKit`'s `Contrib/NP_Score`
+//! `publicnp.model.gz` (Ertl, Roggo & Schuffenhauer, 2008), written by
+//! `oracle/build_np_model.py` as sorted little-endian `(u32, f32)` pairs keyed
+//! by the unfolded radius-2 Morgan identifier. Keys are not folded, so every
+//! fragment keeps its own contribution.
 //!
-//! Scoring via [`NpModel::score_smiles`] defaults to [`NpScoringMode::CountWeighted`]
-//! over `chematic`'s unfolded radius-2 Morgan counts (`sparse_counts`), weighting
-//! each fragment by multiplicity per Ertl, Roggo & Schuffenhauer (2008). Callers
-//! requiring `RDKit` `Contrib/NP_Score` unweighted bit-presence scoring can select
-//! [`NpScoringMode::DistinctBits`] explicitly via [`NpModel::score_smiles_with_mode`].
+//! [`NpModel::score_smiles`] uses [`NpScoringMode::DistinctBits`], the `RDKit`
+//! `npscorer.py` convention the model was published with; `docs/benchmarks/parity.md`
+//! measures agreement with `npscorer`. [`NpScoringMode::CountWeighted`] weights
+//! fragments by multiplicity and is kept for comparison only: it is not on the
+//! scale of the published thresholds.
 
 use crate::error::SmellfishError;
 use crate::model::NpScore;
 
-/// Folding modulus (`2^20`) used by the precomputed `np_model.bin` lookup table.
-pub const N_MODEL_BITS: u32 = 1_048_576;
-
 /// Fragment-contribution weighting convention for Ertl NP-likeness scoring.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NpScoringMode {
-    /// Weight each fragment environment by its occurrence multiplicity (Ertl et al., 2008).
-    #[default]
+    /// Weight each fragment environment by its occurrence multiplicity.
     CountWeighted,
-    /// Weight each distinct fragment environment once regardless of multiplicity (`RDKit` `npscorer.py`).
+    /// Weight each distinct fragment environment once (`RDKit` `npscorer.py`).
+    #[default]
     DistinctBits,
 }
 
-/// Pre-folded Ertl natural-product-likeness fragment contribution table.
+/// Ertl natural-product-likeness fragment contributions by unfolded Morgan identifier.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NpModel {
     keys: Vec<u32>,
@@ -47,8 +44,7 @@ impl NpModel {
     /// # Errors
     ///
     /// Returns [`SmellfishError::InvalidNpModel`] if `bytes` is empty, not a
-    /// multiple of 8 bytes, out of `[0, N_MODEL_BITS)` range, unsorted/duplicate,
-    /// or contains non-finite scores.
+    /// multiple of 8 bytes, unsorted or duplicated, or contains non-finite scores.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, SmellfishError> {
         if bytes.is_empty() || !bytes.len().is_multiple_of(8) {
             return Err(SmellfishError::InvalidNpModel(
@@ -63,11 +59,6 @@ impl NpModel {
         for &[k0, k1, k2, k3, s0, s1, s2, s3] in bytes.as_chunks::<8>().0 {
             let key = u32::from_le_bytes([k0, k1, k2, k3]);
             let score = f32::from_le_bytes([s0, s1, s2, s3]);
-            if key >= N_MODEL_BITS {
-                return Err(SmellfishError::InvalidNpModel(
-                    "bucket key exceeds N_MODEL_BITS",
-                ));
-            }
             if !score.is_finite() {
                 return Err(SmellfishError::InvalidNpModel("non-finite fragment score"));
             }
@@ -86,7 +77,7 @@ impl NpModel {
         Ok(Self { keys, scores })
     }
 
-    /// Number of fragment buckets in the loaded model.
+    /// Number of fragments in the loaded model.
     #[must_use]
     pub const fn len(&self) -> usize {
         self.keys.len()
@@ -98,7 +89,7 @@ impl NpModel {
         self.keys.is_empty()
     }
 
-    /// Computes count-weighted Ertl NP-likeness from unfolded Morgan `(raw_id, count)` pairs.
+    /// Computes Ertl NP-likeness ([`NpScoringMode::DistinctBits`]) from unfolded Morgan `(raw_id, count)` pairs.
     ///
     /// Returns `None` if `heavy_atoms == 0` or the model is empty.
     #[must_use]
@@ -107,7 +98,7 @@ impl NpModel {
         counts: impl IntoIterator<Item = (u32, u32)>,
         heavy_atoms: usize,
     ) -> Option<NpScore> {
-        self.score_counts_with_mode(counts, heavy_atoms, NpScoringMode::CountWeighted)
+        self.score_counts_with_mode(counts, heavy_atoms, NpScoringMode::default())
     }
 
     /// Computes Ertl NP-likeness from unfolded Morgan `(raw_id, count)` pairs under `mode`.
@@ -137,8 +128,7 @@ impl NpModel {
             };
             let mult_u64 = u64::from(effective_mult);
             total_count = total_count.saturating_add(mult_u64);
-            let bucket = raw_id % N_MODEL_BITS;
-            if let Ok(idx) = self.keys.binary_search(&bucket)
+            if let Ok(idx) = self.keys.binary_search(&raw_id)
                 && let Some(&contrib) = self.scores.get(idx)
             {
                 raw_score += f64::from(contrib) * f64::from(effective_mult);
@@ -157,7 +147,7 @@ impl NpModel {
     }
 
     /// Parses `smiles`, extracts unfolded radius-2 `RDKit` Morgan counts, and scores NP-likeness
-    /// using [`NpScoringMode::CountWeighted`].
+    /// using [`NpScoringMode::DistinctBits`].
     ///
     /// # Errors
     ///
@@ -165,7 +155,7 @@ impl NpModel {
     /// heavy atoms, or [`SmellfishError::NpScoringFailed`] if Morgan fingerprint
     /// preprocessing fails.
     pub fn score_smiles(&self, smiles: &str) -> Result<NpScore, SmellfishError> {
-        self.score_smiles_with_mode(smiles, NpScoringMode::CountWeighted)
+        self.score_smiles_with_mode(smiles, NpScoringMode::default())
     }
 
     /// Parses `smiles`, extracts unfolded radius-2 `RDKit` Morgan counts, and scores NP-likeness
@@ -187,9 +177,11 @@ impl NpModel {
         }
         let mol = chematic::smiles::parse(trimmed)
             .map_err(|err| SmellfishError::InvalidSmiles(format!("{err:?}")))?;
+        // RDKit removes plain hydrogens but keeps isotopic ones (`[2H]`) as
+        // atoms, and `npscorer` divides by that atom count.
         let heavy_atoms = mol
             .atoms()
-            .filter(|(_, atom)| atom.element.atomic_number() > 1)
+            .filter(|(_, atom)| atom.element.atomic_number() > 1 || atom.isotope.is_some())
             .count();
         if heavy_atoms == 0 {
             return Err(SmellfishError::InvalidSmiles(

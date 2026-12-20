@@ -2,15 +2,15 @@
 
 Each entry below records a domain or scientific choice that cannot be settled from code or specifications alone. No code path silently hides these choices; each requires explicit input, configuration, or domain curation.
 
-## H-01: Ertl NP-Likeness Scoring Calibration and Folded `np_model.bin` Table
+## H-01: Counterions Before Ertl NP-Likeness Scoring
 
-- **Question**: Is `smellfish` calibrated against the original occurrence-weighted Ertl et al. (2008) formulation (`CountWeighted`) or RDKit's `Contrib/NP_Score/npscorer.py` distinct-bit formulation (`DistinctBits`), and is `apps/smellfish-rs/public/np_model.bin` to be regenerated with unfolded 32-bit Morgan keys and disconnected counterion stripping?
+- **Question**: Should `smellfish` strip counterions and salts (largest organic fragment) before computing the Ertl score, or score the structure exactly as given, as RDKit's `npscorer.py` does?
 - **Options**:
-  1. Keep `CountWeighted` (weights repeated fragments by multiplicity) and regenerate an unfolded 32-bit `np_model.bin` without modulo-`2^20` collision summing (`~12.2%` of occupied buckets currently collide), stripping counterions before scoring.
-  2. Switch to `DistinctBits` (matching RDKit `npscorer.py` `scoreMolWConfidence`) and calibrate verdict thresholds (`+2.0` / `-2.0`) against that distribution.
-- **Consequence of each**: On symmetric molecules such as benzene, `CountWeighted` yields `6x` the raw numerator of `DistinctBits`, changing scores relative to the fixed `+2.0` / `-2.0` verdict thresholds. Collision folding alters individual fragment contributions in `~12.2%` of occupied buckets, and leaving counterions attached alters both heavy-atom denominator and fragment sum.
-- **Recommendation**: Expose the scoring mode explicitly (`CountWeighted` vs `DistinctBits`, defaulting to documented `CountWeighted` without any silent JS fallback), strip counterions to the largest organic fragment, and regenerate `np_model.bin` with unfolded 32-bit hashes once verified against RDKit `publicnp.model.gz`.
-- **Affected code paths**: `crates/smellfish-core/src/np_score.rs`, `apps/smellfish-rs/public/np_model.bin`, `apps/smellfish-rs/src/pipeline.rs`.
+  1. Score as given. This keeps exact parity with `npscorer` (`NP_DISTINCT` in `docs/benchmarks/parity.md`) but lets a sodium or chloride counterion change the fragment sum and the atom count.
+  2. Strip to the largest organic fragment first. The score then describes the parent compound but no longer matches `npscorer` on salts.
+- **Consequence of each**: On salt forms, option 1 shifts the score by the counterion's fragment contributions divided by the atom count, which matters most for small molecules.
+- **Recommendation**: Strip to the parent with `chematic::standardize` before scoring, and compare against `npscorer` on the same stripped structure so parity stays measurable.
+- **Affected code paths**: `crates/smellfish-core/src/np_score.rs`, `apps/smellfish-rs/src/rdkit.rs`.
 
 ## H-02: Kingdom-Enrichment Threshold and Ertl (2017) Functional-Group Extraction
 

@@ -60,7 +60,7 @@ pub(crate) async fn bridge_warnings() -> Vec<String> {
     }
 }
 
-/// Scores a SMILES string using the pure-Rust unfolded count-weighted Morgan model.
+/// Scores a SMILES string with the pure-Rust Ertl model (`npscorer` convention).
 ///
 /// # Errors
 ///
