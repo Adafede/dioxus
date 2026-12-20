@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 #
 # Download every dataset in data/manifest.toml into target/bench-data/ and
-# verify its SHA-256, then convert LMSD to TSV for the panel builder.
+# verify its SHA-256, then derive the TSV tables the panel builder and the
+# `bench lipid` and `bench np` benchmarks read.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$root/target/bench-data"
@@ -17,12 +18,13 @@ value() { # value <section> <key>
     ' "$root/data/manifest.toml"
 }
 
-for section in lmsd chembl; do
+for section in lmsd chembl lotus; do
     file="$(value "$section" file)"
     url="$(value "$section" url)"
     want="$(value "$section" sha256)"
     if [ ! -f "$out/$file" ]; then
         echo "fetching $section from $url"
+        mkdir -p "$(dirname "$out/$file")"
         curl -fsSL --retry 3 -o "$out/$file.part" "$url"
         mv "$out/$file.part" "$out/$file"
     fi
@@ -38,5 +40,11 @@ if [ ! -f "$out/lmsd.tsv" ]; then
 fi
 if [ ! -f "$out/chembl_decoys.tsv" ]; then
     python3 -I "$root/data/build/chembl_decoys.py" "$out/chembl_37_chemreps.txt.gz" "$out/lmsd.tsv" "$out/chembl_decoys.tsv"
+fi
+if [ ! -f "$out/lotus/lotus-wikidata-smiles.csv" ]; then
+    tar -xzf "$out/$(value lotus file)" -C "$out/lotus" lotus-wikidata-smiles.csv
+fi
+if [ ! -f "$out/np_benchmark.tsv" ]; then
+    python3 -I "$root/data/build/np_benchmark.py" "$out/lotus/lotus-wikidata-smiles.csv" "$out/chembl_37_chemreps.txt.gz" "$out/np_benchmark.tsv"
 fi
 echo "datasets ready in $out"

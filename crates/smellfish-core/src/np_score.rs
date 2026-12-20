@@ -179,14 +179,28 @@ impl NpModel {
         }
         let parsed = chematic::smiles::parse(trimmed)
             .map_err(|err| SmellfishError::InvalidSmiles(format!("{err:?}")))?;
-        let mol = parent_fragment(&parsed);
-        let heavy_atoms = scored_atoms(&mol);
+        self.score_molecule(&parent_fragment(&parsed), mode)
+    }
+
+    /// Scores `mol` as given (no fragment is chosen) under `mode`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SmellfishError::InvalidSmiles`] if `mol` has no heavy atoms,
+    /// or [`SmellfishError::NpScoringFailed`] if the fingerprint fails or the
+    /// model is empty.
+    pub fn score_molecule(
+        &self,
+        mol: &Molecule,
+        mode: NpScoringMode,
+    ) -> Result<NpScore, SmellfishError> {
+        let heavy_atoms = scored_atoms(mol);
         if heavy_atoms == 0 {
             return Err(SmellfishError::InvalidSmiles(
                 "molecule has no heavy atoms".to_string(),
             ));
         }
-        let fp = chematic::fp::rdkit_morgan_ecfp4_experimental(&mol)
+        let fp = chematic::fp::rdkit_morgan_ecfp4_experimental(mol)
             .map_err(|err| SmellfishError::NpScoringFailed(err.to_string()))?;
         self.score_counts_with_mode(fp.sparse_counts, heavy_atoms, mode)
             .ok_or_else(|| SmellfishError::NpScoringFailed("Ertl NP model is empty".to_string()))
