@@ -46,6 +46,7 @@ mod ingestor;
 mod mass;
 mod metrics;
 mod numeric;
+mod precursor_fit;
 mod recalibration;
 
 pub use adduct::AdductFamily;
@@ -55,6 +56,7 @@ pub use ingestor::{LineIngestor, MAX_RAW_RETENTION_BYTES, append_retained_line};
 pub use metrics::stats::PrecursorStats;
 pub use metrics::{ErrorBucket, ErrorUnit, HighErrorSmilesDetail, PlotPoint, WarningDetail};
 pub use numeric::{floor_to_usize, usize_to_f64};
+pub use precursor_fit::{PrecursorRecalibration, cross_validated_precursor_fit};
 pub use recalibration::generator::{generate_recalibrated_mgf, recalibrate_fragments};
 pub use recalibration::types::{CalibrationModel, Peak, ShrinkageLambda};
 

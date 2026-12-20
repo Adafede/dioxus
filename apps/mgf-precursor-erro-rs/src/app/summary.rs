@@ -5,7 +5,8 @@
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{
-    CalibrationModel, ErrorUnit, PrecursorStats, ShrinkageLambda, compute_recalibration_diagnostics,
+    CalibrationModel, ErrorUnit, PrecursorRecalibration, PrecursorStats, ShrinkageLambda,
+    compute_recalibration_diagnostics, cross_validated_precursor_fit,
 };
 use ui::StyleBuilder;
 
@@ -133,6 +134,30 @@ fn distribution_cards(m: &PrecursorStats) -> Element {
     }
 }
 
+/// Folds for the cross-validated precursor recalibration estimate.
+const PRECURSOR_FIT_FOLDS: usize = 5;
+
+fn precursor_fit_note(fit: Option<&PrecursorRecalibration>) -> Element {
+    let Some(fit) = fit else {
+        return rsx! {
+            p { style: heading_style("0.75rem 0 0", "0.85rem", "#64748b"),
+                "Precursor recalibration estimate: needs at least {PRECURSOR_FIT_FOLDS * 5} spectra with reference masses spread over more than one m/z."
+            }
+        };
+    };
+    let slope_per_100 = fit.fit.slope * 100.0;
+    rsx! {
+        div { style: StyleBuilder::new().property("margin-top", "0.75rem").build(),
+            h4 { style: heading_style("0 0 0.35rem", "0.95rem", "#0f172a"), "Precursor recalibration estimate ({fit.folds}-fold cross-validated)" }
+            p { style: heading_style("0", "0.85rem", "#475569"),
+                "Fitted error: {fit.fit.intercept:.2} ppm {slope_per_100:+.3} ppm per 100 m/z, over {fit.spectra} sampled spectra. "
+                "Median |error| {fit.before_median_abs_ppm:.2} ppm before; {fit.held_out_median_abs_ppm:.2} ppm on spectra held out of the fit. "
+                "Errors are measured against masses computed from each structure and adduct, so the held-out figure estimates the error after correcting new spectra from the same run."
+            }
+        }
+    }
+}
+
 #[component]
 pub(super) fn ResultsPanel(
     signals: UploadSignals,
@@ -161,6 +186,7 @@ pub(super) fn ResultsPanel(
         "Counts of spectra up to each reported mass-error cutoff (cumulative)",
         |bucket| fmt_bucket_cumul(m, bucket, spectra),
     );
+    let precursor_fit = cross_validated_precursor_fit(&m.plot_points, PRECURSOR_FIT_FOLDS);
     drop(guard);
 
     rsx! {
@@ -175,6 +201,7 @@ pub(super) fn ResultsPanel(
             WarningsPanel { metrics }
             { cards }
             { compliance }
+            { precursor_fit_note(precursor_fit.as_ref()) }
 
             RecalibrationPanel {
                 signals,
