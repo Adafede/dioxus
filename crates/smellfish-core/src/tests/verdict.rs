@@ -165,9 +165,10 @@ fn classifies_scaffolds_pubchem_and_unbacked_verdicts() {
             ev(2.2, false, true, 0, counts(0, 0, 0, 0, 0, 0)),
             VerdictCategory::Skeptical,
         ),
+        // A PubChem hit is not NP evidence: it follows the unbacked ladder.
         (
             ev(1.2, false, true, 0, counts(1, 1, 0, 1, 0, 0)),
-            VerdictCategory::Neutral,
+            VerdictCategory::Skeptical,
         ),
         (
             ev(1.2, false, true, 0, counts(0, 0, 0, 0, 0, 0)),
@@ -175,7 +176,7 @@ fn classifies_scaffolds_pubchem_and_unbacked_verdicts() {
         ),
         (
             ev(0.6, false, true, 0, counts(0, 0, 0, 0, 0, 0)),
-            VerdictCategory::Caution,
+            VerdictCategory::Skeptical,
         ),
         (
             ev(2.6, false, false, 0, counts(2, 1, 0, 4, 0, 1)),
@@ -215,7 +216,7 @@ fn row_verdict_routes_errors_and_database_evidence() {
     assert!(
         row_verdict(&err_row)
             .message
-            .contains("LOTUS organism record (Ertl unavailable)")
+            .contains("LOTUS organism record (Ertl unavailable or low coverage)")
     );
 
     err_row.np_score = Some(NpScore {
@@ -412,15 +413,15 @@ fn verdict_classifier_covers_model_less_lotus_scaffold_pubchem_and_unbacked_edge
     // Without-model matrix: scaffold + support vs lotus + support vs lotus-only vs empty.
     assert_eq!(
         classify_np_evidence(&ev(f64::NAN, false, false, 1, counts(1, 1, 0, 1, 0, 0))).message,
-        "LOTUS-prevalent scaffold + NP structure — supporting evidence (Ertl unavailable)"
+        "LOTUS-prevalent scaffold + NP structure — supporting evidence (Ertl unavailable or low coverage)"
     );
     assert_eq!(
         classify_np_evidence(&ev(f64::NAN, true, false, 0, counts(1, 1, 0, 1, 0, 0))).message,
-        "LOTUS + NP structure (Ertl unavailable)"
+        "LOTUS + NP structure (Ertl unavailable or low coverage)"
     );
     assert_eq!(
         classify_np_evidence(&ev(f64::NAN, true, false, 0, counts(0, 0, 0, 0, 0, 0))).message,
-        "LOTUS organism record (Ertl unavailable)"
+        "LOTUS organism record (Ertl unavailable or low coverage)"
     );
 
     // Boundary tests on exact threshold values (0.0 ambiguous, 1.0 moderate, 2.0 strong).
@@ -612,4 +613,43 @@ fn disconnected_lotus_scaffold_with_a_ring_component_is_informative() {
     assert!(is_informative_lotus_scaffold("C1CCCCC1.CC"));
     // Two acyclic components never count, whatever their size.
     assert!(!is_informative_lotus_scaffold("CCCC.CCCC"));
+}
+
+#[test]
+fn pubchem_hit_never_changes_the_verdict_category() {
+    for score in [-1.5, 0.3, 0.6, 1.2, 2.2, 2.6] {
+        for c in [
+            counts(0, 0, 0, 0, 0, 0),
+            counts(1, 1, 0, 1, 0, 0),
+            counts(2, 1, 0, 3, 0, 1),
+        ] {
+            assert_eq!(
+                classify_np_evidence(&ev(score, false, true, 0, c)).category,
+                classify_np_evidence(&ev(score, false, false, 0, c)).category,
+                "PubChem presence changed the category at score {score} counts {c:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn low_ertl_fragment_coverage_is_treated_as_no_score() {
+    let mut row = MoleculeRow {
+        np_score: Some(NpScore {
+            score: 3.5,
+            confidence: 0.49,
+        }),
+        ..MoleculeRow::default()
+    };
+    let low = row_verdict(&row);
+    let unscored = row_verdict(&MoleculeRow::default());
+    assert_eq!(
+        low, unscored,
+        "a 49% coverage score must not drive the verdict"
+    );
+    row.np_score = Some(NpScore {
+        score: 3.5,
+        confidence: 0.5,
+    });
+    assert!(row_verdict(&row).message.contains("Ertl +3.50"));
 }
