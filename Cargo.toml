@@ -71,11 +71,10 @@ futures-executor = "0.3"
 gloo-timers = { version = "0.4", features = ["futures"] }
 js-sys = "0.3"
 # The transport and query crates of the LOTUS explorer, consumed by
-# `apps/smellfish-rs`. Tracked on a branch rather than a rev so the app keeps
-# up with a crate that is still being split up; the lockfile pins the exact
-# commit, and `./mk mutants` and CI are what notice an API moving
-# underneath.
-lotus-search = { git = "https://github.com/lotusnprod/lotus-explore-rs", branch = "main", version = "0.1" }
+# `apps/smellfish-rs`. Pinned to a rev: the query text decides which
+# compounds smellfish reports as known natural products, so a change to it is
+# a scientific change and moves only through a reviewed bump here.
+lotus-search = { git = "https://github.com/lotusnprod/lotus-explore-rs", rev = "28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9", version = "0.1" }
 rustc-hash = "2.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
