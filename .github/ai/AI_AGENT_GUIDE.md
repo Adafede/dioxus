@@ -16,7 +16,7 @@
 - `crates/upload` --- Browser `BlobSource` (`wasm32`), Dioxus `FileData`
   extraction (`extract_blob_from_file_data`, `Blob`, `ExtractedFile`),
   `UploadError`, and `download_text` / `download_svg`.
-- Layer 0 domain crates (`crates/{mgf,chem-depict,cxsmiles-core,json-count-core,lipid-core,mgf-analysis-core,smellfish-core,stats-core}`)
+- Layer 0 domain crates (`crates/{mgf,chem-depict,cxsmiles-core,json-count-core,lipid-core,mgf-analysis-core,ms,smellfish-core,stats-core}`)
   --- Pure-Rust (`ZERO` `dioxus`/`web-sys`) parsers, chemistry, classification,
   recalibration, and evidence models consumed by `apps/`.
 - `crates/workspace-gates` --- `tests/gate_consistency/` holding repository-wide
@@ -105,7 +105,7 @@ cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction
 ## Audit Pitfalls to Avoid
 
 - **Host builds skip `wasm32` branches**: Run `./mk wasm` (which invokes
-  `local:lint-wasm` in one pass across all 17 wasm32 crates and apps) after
+  `local:lint-wasm` in one pass across all 18 wasm32 crates and apps) after
   editing `ui`, `upload`, or any app component.
 - **UTF-8 BOM in uploaded text inputs**: `str::trim()` does not strip `\u{feff}`
   (`U+FEFF` is Unicode category `Cf`, not whitespace); strip leading `\u{feff}`

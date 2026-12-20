@@ -1,0 +1,15 @@
+[package]
+name = "ms"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Molecular formula algebra, adduct ions and sub-formula annotation of fragment spectra"
+readme.workspace = true
+repository.workspace = true
+license.workspace = true
+keywords = ["chemistry", "formula", "mass-spectrometry", "metabolomics"]
+categories = ["science"]
+publish = false
+
+[lints]
+workspace = true

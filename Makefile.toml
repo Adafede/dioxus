@@ -50,7 +50,7 @@ REPO_ROOT = "${CARGO_MAKE_WORKSPACE_WORKING_DIRECTORY}"
 # `Task "ci" not found`. Verified by removing the line.
 #
 # `./mk` invokes `cargo make --no-workspace` so local tasks run once from the
-# workspace root rather than repeating across all 17 workspace members.
+# workspace root rather than repeating across every workspace member.
 CARGO_MAKE_EXTEND_WORKSPACE_MAKEFILE = "true"
 
 # ── The gate ─────────────────────────────────────────────────────────────────

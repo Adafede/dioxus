@@ -20,6 +20,7 @@ members = [
   "crates/lipid-core",
   "crates/mgf",
   "crates/mgf-analysis-core",
+  "crates/ms",
   "crates/smellfish-core",
   "crates/stats-core",
   "crates/stream-io",

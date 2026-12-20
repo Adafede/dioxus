@@ -19,8 +19,8 @@ Layer 1: Web Adapters, UI Design System & Workspace Gates
             ▼
 Layer 0: Pure Domain & Streaming Core Crates
             │  (stream-io, mgf, chem-depict, cxsmiles-core,
-            │   json-count-core, lipid-core, mgf-analysis-core, smellfish-core,
-            │   stats-core)
+            │   json-count-core, lipid-core, mgf-analysis-core, ms,
+            │   smellfish-core, stats-core)
             │  ZERO dioxus, ZERO web-sys, host + wasm32 portable
 ```
 
@@ -42,6 +42,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `json-count-core`   | Streaming RFC 8259 JSON non-null field counter, string unescaper, and result sorting         |
   | `lipid-core`        | LIPID MAPS taxonomy, LMSD index lookup, curated class rules, tagging, and MGF/SMILES export        |
   | `mgf-analysis-core` | Adduct mass grammar, precursor mass-error statistics, MS2 recalibration, and diagnostics     |
+  | `ms`                | Molecular formula algebra, adduct ion formulas, and sub-formula annotation of fragment peaks  |
   | `smellfish-core`    | Natural-product evidence assessment, Ertl functional groups and LOTUS scaffolds, calibrated NP probability (ADR-0007), typed verdicts, CSV I/O, and generic-HTTP SPARQL client |
   | `stats-core`        | Streaming quantile sketch, running moments, seeded reservoirs, and resistant line fits        |
 
