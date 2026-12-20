@@ -19,6 +19,10 @@ pub struct Summary {
     pub lipid_items: usize,
     /// Blocks whose structure was found in the LMSD index.
     pub lmsd_matches: usize,
+    /// Spectra showing the head-group fragment of their assigned class.
+    pub msms_supported: usize,
+    /// Spectra with a head-group rule whose fragment is absent.
+    pub msms_not_observed: usize,
     /// Blocks with only a lipid family guessed from `FORMULA` (no structure).
     pub formula_only_guesses: usize,
     /// Annotated blocks that matched zero lipid classes.
@@ -45,6 +49,11 @@ pub(crate) fn summarize(blocks: &[SpectrumBlock]) -> Summary {
                 .is_some_and(|s| !s.trim().is_empty());
         if block.lmsd_hit.is_some() {
             summary.lmsd_matches += 1;
+        }
+        match block.msms {
+            crate::msms::HeadGroupCheck::Supported(_) => summary.msms_supported += 1,
+            crate::msms::HeadGroupCheck::NotObserved(_) => summary.msms_not_observed += 1,
+            crate::msms::HeadGroupCheck::NoRule => {}
         }
         if !annotated {
             summary.skipped += 1;
@@ -86,6 +95,8 @@ pub struct GalleryItem {
     pub classification: Option<LipidClassification>,
     /// LMSD record the structure was found as, when an index was supplied.
     pub lmsd_hit: Option<crate::lookup::LmsdHit>,
+    /// Head-group MS/MS check against the assigned class.
+    pub msms: crate::msms::HeadGroupCheck,
 }
 
 /// Specificity priority when multiple LMSD classes match: prefer complex
@@ -167,6 +178,7 @@ pub(crate) fn gallery_item(block: &SpectrumBlock, classes: &[ChemicalClass]) -> 
         primary_class_name,
         classification: block.classification,
         lmsd_hit: block.lmsd_hit.clone(),
+        msms: block.msms,
     }
 }
 

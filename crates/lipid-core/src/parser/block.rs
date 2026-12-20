@@ -43,6 +43,8 @@ pub struct SpectrumBlock {
     pub inchikey: Option<String>,
     /// LMSD record this block's structure was found in, when an index was supplied.
     pub lmsd_hit: Option<LmsdHit>,
+    /// Head-group MS/MS check against the assigned class.
+    pub msms: crate::msms::HeadGroupCheck,
     /// Broad lipid classification assignment.
     pub classification: Option<LipidClassification>,
     /// Compact 128-bit bitset of matched LMSD class indices.
@@ -86,6 +88,7 @@ impl SpectrumBlock {
             precursor_mz: None,
             inchikey: None,
             lmsd_hit: None,
+            msms: crate::msms::HeadGroupCheck::NoRule,
             classification: None,
             gallery_item_matches: None,
             exact_mass: 0.0,
@@ -193,6 +196,31 @@ impl SpectrumBlock {
     /// An LMSD hit sets the curated main class and [`SpectrumBlock::lmsd_hit`];
     /// SMARTS rules and the formula guess only run when there is no hit.
     pub fn classify_with_index(&mut self, classes: &[ChemicalClass], index: Option<&LmsdIndex>) {
+        self.assign_class(classes, index);
+        self.msms = self.check_msms(classes);
+    }
+
+    /// Checks the block's fragment peaks against the head-group rules of its class.
+    fn check_msms(&self, classes: &[ChemicalClass]) -> crate::msms::HeadGroupCheck {
+        use crate::msms::{HeadGroupCheck, check_peaks, peaks_from_mgf};
+        let code = match &self.lmsd_hit {
+            Some(hit) => Some(hit.main_code.as_str()),
+            None if self.is_lipid() => self.primary_class(classes).map(ChemicalClass::code),
+            None => None,
+        };
+        let (Some(code), Some(adduct), Some(precursor)) =
+            (code, self.adduct.as_deref(), self.precursor_mz)
+        else {
+            return HeadGroupCheck::NoRule;
+        };
+        let peaks = peaks_from_mgf(&self.raw);
+        if peaks.is_empty() {
+            return HeadGroupCheck::NoRule;
+        }
+        check_peaks(code, adduct, precursor, &peaks)
+    }
+
+    fn assign_class(&mut self, classes: &[ChemicalClass], index: Option<&LmsdIndex>) {
         let mut smiles_classification = None;
         let mut matches = ClassMatchSet::empty();
 
