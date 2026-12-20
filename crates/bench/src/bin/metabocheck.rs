@@ -31,6 +31,21 @@ fn lines(path: &Path) -> io::Result<impl Iterator<Item = io::Result<String>>> {
     Ok(BufReader::new(File::open(path)?).lines())
 }
 
+/// Classifies `blocks` on every available core.
+fn classify_parallel(
+    blocks: &mut [lipid_core::SpectrumBlock],
+    classes: &[lipid_core::ChemicalClass],
+    index: &LmsdIndex,
+) {
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let per_thread = blocks.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        for chunk in blocks.chunks_mut(per_thread) {
+            scope.spawn(|| classify_blocks_with_index(chunk, classes, index));
+        }
+    });
+}
+
 fn lipid(path: &Path, index_path: &Path) -> io::Result<usize> {
     let index = LmsdIndex::from_bytes(&std::fs::read(index_path)?).map_err(io::Error::other)?;
     let classes = lmsd_classes();
@@ -39,7 +54,7 @@ fn lipid(path: &Path, index_path: &Path) -> io::Result<usize> {
     let mut extractor = BlockExtractor::default();
     let mut total = 0;
     let flush = |blocks: &mut Vec<lipid_core::SpectrumBlock>, out: &mut dyn Write| {
-        classify_blocks_with_index(blocks, classes, &index);
+        classify_parallel(blocks, classes, &index);
         for block in blocks.drain(..) {
             let class = block
                 .lmsd_hit

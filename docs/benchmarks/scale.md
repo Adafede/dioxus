@@ -14,15 +14,18 @@ cargo build --release -p bench --bin metabocheck
 target/release/metabocheck lipid million.smi > million.tsv
 ```
 
-| Measure | Result |
-| --- | --- |
-| Wall time | 200 s (about 5,000 records/s, one thread) |
-| Peak resident memory | 355 MB |
-| Records found in the LMSD index | 999,940 |
+| Measure | One thread | Classification on 4 threads |
+| --- | --- | --- |
+| Wall time | 200 s (about 5,000 records/s) | 78 s (about 12,800 records/s) |
+| Peak resident memory | 355 MB | 357 MB |
+| Records found in the LMSD index | 999,940 | 999,940 |
 
 Machine: 4-core x86_64 cloud container, release profile. Nearly all of the
-time is SMILES parsing and structure-key computation; the index lookup itself is
-a binary search.
+time is SMILES parsing and structure-key computation; the index lookup itself
+is a binary search. Each 50,000-record batch is classified with
+`std::thread::scope` across the available cores. Extraction still runs on one
+thread, because it parses each SMILES to tell the structure column from the
+name column. It is most of the remaining time.
 
 ## `metabocheck masserror` on the MultiMS2 example
 
