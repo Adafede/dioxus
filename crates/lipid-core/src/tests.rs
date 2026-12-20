@@ -6,6 +6,7 @@ mod chemical_class;
 mod export_and_filter;
 mod format;
 mod lipids;
+mod wire;
 
 use crate::parser::analysis::{Summary, summarize};
 use crate::{

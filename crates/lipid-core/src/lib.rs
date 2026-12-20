@@ -66,6 +66,7 @@ pub use parser::analysis::{
 };
 pub use parser::block::SpectrumBlock;
 pub use parser::extractor::BlockExtractor;
+pub use parser::wire::{WireError, apply_response, classify_request, encode_request};
 
 #[cfg(test)]
 #[expect(
