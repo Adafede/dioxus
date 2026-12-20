@@ -51,6 +51,29 @@ cargo run --release -p workspace-gates --example bench_smoke --locked
 cargo run --release --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/Cargo.toml --example bench_smoke --locked
 """
 
+# Science ratchets (ADR-0005).
+#
+# `bench` rewrites docs/benchmarks/parity.md from the committed goldens; the
+# `bench` crate's own test fails when that page is stale or a rate falls below
+# its SCIENCE_FLOOR_* in mk.local, so `./mk test` already enforces both.
+# `oracle-goldens` regenerates the goldens with the pinned RDKit and fails on
+# any difference; it needs `ORACLE_PYTHON` pointing at an interpreter with
+# oracle/requirements.txt installed, and runs in its own CI job.
+[tasks."bench"]
+cwd = "${REPO_ROOT}"
+description = "Rewrite docs/benchmarks/parity.md from the RDKit goldens."
+script = "cargo run --release -p bench --bin bench --locked"
+
+[tasks."oracle-goldens"]
+cwd = "${REPO_ROOT}"
+description = "Regenerate the RDKit goldens and fail if they differ from the committed ones."
+script = """
+#!/usr/bin/env bash
+set -euo pipefail
+"${ORACLE_PYTHON:-python3}" -I oracle/generate.py .
+git diff --exit-code -- crates/bench/golden
+"""
+
 [tasks."test-evoliposuction"]
 cwd = "${REPO_ROOT}"
 description = "Clippy and test the excluded standalone smarts-evoliposuction CLI crate (--locked)."

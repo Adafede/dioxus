@@ -14,7 +14,8 @@ Layer 2: Browser Applications (apps/*) & Standalone CLI
             ▼
 Layer 1: Web Adapters, UI Design System & Workspace Gates
             │  (crates/ui, crates/upload: Layer 0 + browser/Dioxus APIs;
-            │   crates/workspace-gates: host-only governance & bench_smoke)
+            │   crates/workspace-gates: host-only governance & bench_smoke;
+            │   crates/bench: host-only RDKit-oracle parity and science ratchets)
             ▼
 Layer 0: Pure Domain & Streaming Core Crates
             │  (stream-io, mgf, chem-depict, cxsmiles-core,
@@ -36,7 +37,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | ---                 | ---                                                                                          |
   | `stream-io`         | Async chunked byte and line streaming over `ChunkSource` with throttled progress tracking    |
   | `mgf`               | Streaming MGF spectrum block parser and header/peak model                                    |
-  | `chem-depict`       | Input-bounded (native panic-guarded) `chematic` SMILES parsing and 2D SVG depiction          |
+  | `chem-depict`       | Input-bounded `chematic` SMILES parsing, normalised lookup keys, and 2D SVG depiction        |
   | `cxsmiles-core`     | CX-SMILES positional (`m:`) and repeating (`Sg:n:`) generation and round-trip verification   |
   | `json-count-core`   | Streaming RFC 8259 JSON non-null field counter, string unescaper, and result sorting         |
   | `lipid-core`        | LIPID MAPS taxonomy, 86 LMSD SMARTS rules, filtering, tagging, and MGF/SMILES export         |
@@ -51,6 +52,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `upload`          | Browser `BlobSource`, Dioxus `FileData` extraction, and DOM downloads                             |
   | `ui`              | Pure-Rust Dioxus design system, `Theme`, `StyleBuilder`, accessible components, and WebMCP head   |
   | `workspace-gates` | Host-only structural, documentation, workflow, and ratchet integration tests (plus `bench_smoke`) |
+  | `bench`           | Host-only parity against the pinned RDKit oracle and `SCIENCE_FLOOR_*` ratchets (ADR-0005)        |
 
 ### Layer 2 — Applications (`apps/`) & Standalone CLI
 

@@ -1,0 +1,21 @@
+[package]
+name = "bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Host-only parity checks against the RDKit oracle and science ratchet reports"
+readme.workspace = true
+repository.workspace = true
+license.workspace = true
+keywords = ["benchmark", "cheminformatics", "parity", "rdkit", "testing"]
+categories = ["development-tools::testing", "science"]
+publish = false
+
+[dependencies]
+chem-depict = { path = "../chem-depict", version = "0.1" }
+chematic = { workspace = true, features = ["chem", "fp", "smarts", "smiles"] }
+lipid-core = { path = "../lipid-core", version = "0.1" }
+smellfish-core = { path = "../smellfish-core", version = "0.1" }
+
+[lints]
+workspace = true

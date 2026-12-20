@@ -61,13 +61,14 @@ dioxus/
     ├── upload/               browser BlobSource, Dioxus FileData extraction, DOM downloads
     ├── ui/                   Dioxus components, StyleBuilder, and theme tokens
     ├── mgf/                  streaming MGF block parser and header/peak model
-    ├── chem-depict/          panic-guarded SMILES parsing and 2D SVG depiction
+    ├── chem-depict/          panic-guarded SMILES parsing, lookup keys, 2D SVG depiction
     ├── cxsmiles-core/        CX-SMILES positional and repeating series synthesis
     ├── json-count-core/      streaming JSON key/value-type counter and column unescaping
     ├── lipid-core/           LIPID MAPS classification, LMSD SMARTS rules, filtered exports
     ├── mgf-analysis-core/    adduct grammar, precursor statistics, MS2 recalibration
     ├── smellfish-core/       natural-product evidence, verdicts, CSV, SPARQL queries
     ├── stats-core/           streaming quantiles, moments, reservoirs, line fits
+    ├── bench/                RDKit-oracle parity checks and science ratchets (host-only)
     └── workspace-gates/      repository-wide structure, surface, and ratchet checks
 ```
 

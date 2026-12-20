@@ -21,6 +21,9 @@
   recalibration, and evidence models consumed by `apps/`.
 - `crates/workspace-gates` --- `tests/gate_consistency/` holding repository-wide
   structural, documentation, and ratchet integration tests.
+- `crates/bench` --- host-only parity against the pinned RDKit oracle
+  (`oracle/`, `crates/bench/golden/`) and the `SCIENCE_FLOOR_*` ratchets in
+  `mk.local`; `./mk local:bench` rewrites `docs/benchmarks/parity.md`.
 
 ### Applications (`apps/`)
 
