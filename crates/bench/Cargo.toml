@@ -3,7 +3,7 @@ name = "bench"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Host-only parity checks against the RDKit oracle and science ratchet reports"
+description = "Host-only parity checks against the RDKit oracle, science ratchet reports and the metabocheck CLI"
 readme.workspace = true
 repository.workspace = true
 license.workspace = true
@@ -15,6 +15,7 @@ publish = false
 chem-depict = { path = "../chem-depict", version = "0.1" }
 chematic = { workspace = true, features = ["chem", "fp", "smarts", "smiles"] }
 lipid-core = { path = "../lipid-core", version = "0.1" }
+mgf-analysis-core = { path = "../mgf-analysis-core", version = "0.1" }
 smellfish-core = { path = "../smellfish-core", version = "0.1" }
 
 [lints]

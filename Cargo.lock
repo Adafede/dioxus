@@ -197,6 +197,7 @@ dependencies = [
  "chem-depict",
  "chematic",
  "lipid-core",
+ "mgf-analysis-core",
  "smellfish-core",
 ]
 
