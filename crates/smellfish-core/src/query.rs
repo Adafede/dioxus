@@ -4,6 +4,7 @@
 //! SPARQL query builders for `WDQS` and `QLever` endpoints over `InChIKey` batches.
 
 use std::collections::HashSet;
+use std::fmt::Write as _;
 
 /// SPARQL dialect target for LOTUS compound queries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +27,43 @@ fn unique_connectivity_prefixes(inchikeys: &[String]) -> Vec<(String, &str)> {
     prefixes
 }
 
+/// Prefixes used by [`build_lotus_query`].
+const LOTUS_PREFIXES: &str = "PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pr: <http://www.wikidata.org/prop/reference/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+";
+
+/// A LOTUS occurrence, as the pinned `lotus-search` defines it: a
+/// `found in taxon` (`P703`) statement that is not deprecated and cites a
+/// source through `prov:wasDerivedFrom/pr:P248`. An unreferenced `P703`
+/// statement names no taxon here, so the compound counts as a Wikidata
+/// record without LOTUS evidence.
+const LOTUS_OCCURRENCE: &str = "  OPTIONAL {
+    ?related_item p:P703 ?occurrence .
+    ?occurrence ps:P703 ?taxon ;
+                wikibase:rank ?rank ;
+                prov:wasDerivedFrom ?reference .
+    FILTER(?rank != wikibase:DeprecatedRank)
+    ?reference pr:P248 ?source .
+    ?taxon wdt:P225 ?source_taxon .
+  }
+";
+
 /// Builds the Wikidata LOTUS query for the selected SPARQL endpoint dialect.
+///
+/// Both dialects ask the same question: which Wikidata compounds share the
+/// queried `InChIKey`, are its tautomers, or share its 14-character
+/// connectivity block, and in which taxa does LOTUS record them. Only the
+/// way same-connectivity compounds are found differs:
+///
+/// - `QLever` scans the `InChIKey` dictionary by literal prefix, which its
+///   compressed dictionary answers directly.
+/// - WDQS cannot scan all `InChIKey`s, so it walks the stereoisomer
+///   (`P3364`) and subclass (`P279`) links from the exact compound and keeps
+///   those with the same connectivity block.
 #[must_use]
 pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> String {
     let values = format_sparql_values(inchikeys);
@@ -34,64 +71,49 @@ pub(crate) fn build_lotus_query(inchikeys: &[String], dialect: LotusDialect) -> 
         return "SELECT DISTINCT ?inchikey ?related_item ?source_taxon WHERE {} # empty"
             .to_string();
     }
-    let (extra_prefixes, inner_vars, inner_body, matched_bind) = match dialect {
-        LotusDialect::Wdqs => {
-            let exact_branch = format!(
-                r#"        VALUES ?inchikey {{ {values} }}
-        BIND(SUBSTR(?inchikey, 1, 14) AS ?connectivity)
-        ?item wdt:P235 ?inchikey .
-        ?item (wdt:P3364|wdt:P6185|(wdt:P279*)|^(wdt:P279+)) ?related_item .
-        OPTIONAL {{ ?related_item wdt:P235 ?related_inchikey . }}
-        OPTIONAL {{
-          ?item wdt:P6185 ?related_item .
-          BIND("true"^^xsd:boolean AS ?is_tautomer)
-        }}
-        FILTER(((?item = ?related_item) || (BOUND(?is_tautomer))) || (STRSTARTS(?related_inchikey, ?connectivity)))"#
-            );
-            (
-                "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n",
-                "?inchikey ?connectivity ?related_item ?matched_inchikey",
-                exact_branch,
-                "        BIND(?related_inchikey AS ?matched_inchikey)",
-            )
-        }
-        LotusDialect::Qlever => {
-            let mut body = format!(
-                r"      {{
+    let mut body = format!(
+        "      {{
         VALUES ?inchikey {{ {values} }}
         ?item wdt:P235 ?inchikey .
-        ?item wdt:P6185 ?related_item .
-        OPTIONAL {{ ?related_item wdt:P235 ?related_inchikey . }}
+        ?item wdt:P6185? ?related_item .
+        OPTIONAL {{ ?related_item wdt:P235 ?matched_inchikey . }}
       }}"
-            );
-            for (prefix, rep) in unique_connectivity_prefixes(inchikeys) {
+    );
+    match dialect {
+        LotusDialect::Qlever => {
+            for (prefix, representative) in unique_connectivity_prefixes(inchikeys) {
                 body.push_str(
-                    "\n      UNION\n      {\n        # Native QLever compressed dictionary literal prefix lookup\n        ?related_item wdt:P235 ?prefix_inchikey .\n        FILTER(STRSTARTS(?prefix_inchikey, \"",
+                    "\n      UNION\n      {\n        ?related_item wdt:P235 ?matched_inchikey .\n        FILTER(STRSTARTS(?matched_inchikey, \"",
                 );
                 write_escaped_sparql_literal(&mut body, &prefix);
                 body.push_str("\"))\n        BIND(\"");
-                write_escaped_sparql_literal(&mut body, rep);
+                write_escaped_sparql_literal(&mut body, representative);
                 body.push_str("\" AS ?inchikey)\n      }");
             }
-            (
-                "",
-                "?inchikey ?related_item ?matched_inchikey",
-                body,
-                "      BIND(COALESCE(?related_inchikey, ?prefix_inchikey) AS ?matched_inchikey)",
-            )
         }
-    };
+        LotusDialect::Wdqs => {
+            let _ = write!(
+                body,
+                "
+      UNION
+      {{
+        VALUES ?inchikey {{ {values} }}
+        ?item wdt:P235 ?inchikey .
+        ?item (wdt:P3364|^wdt:P3364|wdt:P279+|^wdt:P279+) ?related_item .
+        ?related_item wdt:P235 ?matched_inchikey .
+        FILTER(STRSTARTS(?matched_inchikey, SUBSTR(?inchikey, 1, 14)))
+      }}"
+            );
+        }
+    }
     format!(
-        r"PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-{extra_prefixes}SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {{
+        "{LOTUS_PREFIXES}SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {{
   {{
-    SELECT DISTINCT {inner_vars} WHERE {{
-{inner_body}
-{matched_bind}
+    SELECT DISTINCT ?inchikey ?related_item ?matched_inchikey WHERE {{
+{body}
     }}
   }}
-  OPTIONAL {{ ?related_item (wdt:P703/wdt:P225) ?source_taxon . }}
-}}"
+{LOTUS_OCCURRENCE}}}"
     )
 }
 
