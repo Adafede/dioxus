@@ -17,20 +17,9 @@ use crate::graph::atom_usize;
 pub(crate) struct FloatingDef {
     pub(crate) atoms: Vec<Atom>,
     pub(crate) bonds: Vec<(usize, usize, BondOrder)>,
-    /// Index into `atoms`, bonded to the scaffold or parent split atom.
+    /// Index into `atoms`, joined to the scaffold by a single bond (the only
+    /// bond a CX-SMILES `m:` attachment expresses).
     pub(crate) attachment: usize,
-    /// Bond order joining `attachment` to its target.
-    pub(crate) attach_order: BondOrder,
-    /// `true` when emitted as the second half of a split (double-`m`) group.
-    pub(crate) split: bool,
-}
-
-const fn bond_symbol(order: BondOrder) -> &'static str {
-    match order {
-        BondOrder::Double => "=",
-        BondOrder::Triple => "#",
-        _ => "",
-    }
 }
 
 /// Write a fragment molecule with the attachment atom at index 0.
@@ -65,13 +54,9 @@ pub(crate) fn write_fragment_first(def: &FloatingDef) -> String {
     write(&b.build())
 }
 
-/// Floating fragment SMILES for display and base assembly: `[*]<bond><frag>`.
+/// Floating fragment SMILES for display and base assembly: `[*]<frag>`.
 pub(crate) fn fragment_smiles(def: &FloatingDef) -> String {
-    format!(
-        "[*]{}{}",
-        bond_symbol(def.attach_order),
-        write_fragment_first(def)
-    )
+    format!("[*]{}", write_fragment_first(def))
 }
 
 /// Assemble base SMILES plus star and attachment atom indices for `m:` blocks

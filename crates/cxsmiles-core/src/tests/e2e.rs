@@ -70,12 +70,13 @@ fn positional_biphenyl_cl_and_omf_and_acetyl_double_m() {
     assert_eq!(ac.construct, ConstructKind::Positional);
     assert_roundtrip(&ac, &ac_mols);
     assert!(ac.coverage.is_clean());
-    assert_eq!(ac.floating.len(), 2);
-    assert_eq!(ac.cx_smiles.matches("m:").count(), 2);
-    let o_star = ac.floating.iter().find(|f| !f.split).expect("O* group");
-    let acetyl = ac.floating.iter().find(|f| f.split).expect("acyl group");
-    assert!(o_star.fragment_smiles.contains('O') && o_star.fragment_smiles.contains('*'));
-    assert!(acetyl.fragment_smiles.contains('C') && acetyl.fragment_smiles.contains('*'));
+    assert_eq!(
+        ac.floating.len(),
+        1,
+        "the acetoxy group moves as one fragment"
+    );
+    assert_eq!(ac.cx_smiles.matches("m:").count(), 1);
+    assert_eq!(ac.floating[0].fragment_smiles, "[*]OC(C)=O");
 }
 
 #[test]
@@ -101,7 +102,10 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     assert_roundtrip(&pfas, &pfas_mols);
     assert!(pfas.coverage.is_clean());
     assert_eq!(pfas.scaffold_smiles, "C(F)(F)C(F)(F)C(=O)O");
-    assert_eq!(pfas.cx_smiles, "C(F)(F)C(F)(F)C(=O)O |Sg:n:3,4,5:1-3:ht|");
+    assert_eq!(
+        pfas.cx_smiles,
+        "C(F)(F)C(F)(F)C(=O)O |Sg:n:3,4,5:1-3:ht:2,5::|"
+    );
     let unit = pfas.repeat_unit.expect("repeat unit is populated");
     assert_eq!(unit.atoms, vec![3, 4, 5]);
     assert_eq!((unit.min, unit.max), (1, 3));
@@ -113,7 +117,7 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
     assert_roundtrip(&alkyl, &alkyl_mols);
     assert_eq!(alkyl.scaffold_smiles, "C(CCC)CCC");
     assert!(alkyl.cx_smiles.starts_with("C(CCC)CCC |Sg:n:"));
-    assert!(alkyl.cx_smiles.ends_with(":1-3:ht|"));
+    assert!(alkyl.cx_smiles.contains(":1-3:ht:"));
     assert_eq!(
         alkyl
             .repeat_unit
@@ -146,7 +150,7 @@ fn repeating_pfas_and_alkyl_and_custom_gcd_series() {
         let unit = r.repeat_unit.as_ref().expect("repeat unit is populated");
         assert_eq!(unit.atoms.len(), expected_unit_len);
         assert_eq!((unit.min, unit.max), (1, expected_max));
-        assert!(r.cx_smiles.ends_with(&format!(":1-{expected_max}:ht|")));
+        assert!(r.cx_smiles.contains(&format!(":1-{expected_max}:ht:")));
         assert_eq!(r.enumerated.len(), expected_enum);
         assert!(r.coverage.is_clean());
         assert_roundtrip(&r, &mols);
@@ -247,17 +251,19 @@ O=C=O";
     let identical = generate(&lines("CC\nCC")).unwrap();
     assert_eq!(identical.cx_smiles, "CC");
 
-    let carbonyls = generate(&lines("CC1(F)CC(=O)CCC1\nCC1(F)CCC(=O)CC1")).unwrap();
-    assert_eq!(carbonyls.construct, ConstructKind::Positional);
-    assert!(carbonyls.cx_smiles.contains("[*]=O"));
+    let carbonyls = generate(&lines("CC1(F)CC(=O)CCC1\nCC1(F)CCC(=O)CC1"));
+    assert!(
+        matches!(carbonyls, Err(CxError::MultipleBondAttachment { .. })),
+        "a ring =O cannot move under m:, got {carbonyls:?}"
+    );
 
     let aldehydes = generate(&lines("c1ccc(C=O)cc1-c2ccccc2\nc1cc(C=O)ccc1-c2ccccc2")).unwrap();
     assert_eq!(aldehydes.construct, ConstructKind::Positional);
-    assert!(aldehydes.cx_smiles.contains("[*]=O"));
+    assert!(aldehydes.cx_smiles.contains("[*]C=O"));
 
     let nitriles = generate(&lines("N#Cc1ccccc1-c2ccccc2\nN#Cc1cccc(-c2ccccc2)c1")).unwrap();
     assert_eq!(nitriles.construct, ConstructKind::Positional);
-    assert!(nitriles.cx_smiles.contains("[*]#N"));
+    assert!(nitriles.cx_smiles.contains("[*]C#N"));
 
     let aryl = generate(&lines("Cc1ccccc1\nCCc1ccccc1")).unwrap();
     assert_ne!(aryl.construct, ConstructKind::Repeating);

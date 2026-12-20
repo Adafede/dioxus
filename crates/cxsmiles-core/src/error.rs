@@ -98,6 +98,17 @@ pub enum CxError {
     #[error("a variable group has no positions, so there is nothing to expand")]
     NoVariablePositions,
 
+    /// A moving group joins the scaffold by a double or triple bond, which a
+    /// CX-SMILES `m:` attachment cannot express (it is always a single bond).
+    #[error(
+        "the moving group {fragment} joins the scaffold by a double or triple bond, which \
+         CX-SMILES position variation (m:) cannot express"
+    )]
+    MultipleBondAttachment {
+        /// Fragment SMILES of the moving group.
+        fragment: String,
+    },
+
     /// Base scaffold exceeded the maximum atom limit for positional expansion.
     #[error(
         "a scaffold of {atoms} atoms cannot be expanded {arrangements} times; the limit is \

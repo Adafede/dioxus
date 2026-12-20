@@ -44,24 +44,17 @@ impl Coverage {
     }
 }
 
-/// Attachment target of a floating pendant group during enumeration.
+/// Equivalent scaffold atom indices a floating group may attach to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum AttachmentTarget {
-    /// Attaches to any of the listed equivalent scaffold atom indices.
-    Variable(Vec<usize>),
-    /// Attaches to another floating group's attachment atom (index into `defs`).
-    Fixed(usize),
-}
+pub(crate) struct AttachmentTarget(pub(crate) Vec<usize>);
 
 /// A floating (pendant) group described for serialisation, expansion, and UI display.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FloatingPart {
     /// Equivalent base scaffold atom indices where this group may attach.
     pub equiv: Vec<usize>,
-    /// Raw fragment SMILES (e.g. `[*]O`, `[*]C(=O)C`).
+    /// Fragment SMILES with the attachment atom first (e.g. `[*]O`, `[*]C(C)=O`).
     pub fragment_smiles: String,
-    /// `true` when emitted as the second half of a split (double-`m`) group.
-    pub split: bool,
 }
 
 /// A repeating sub-unit annotated with `Sg:n:`.

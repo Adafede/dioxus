@@ -48,11 +48,11 @@ pub(crate) fn build_positional_with_canons(
     };
     let sc = extract_scaffold(rep, group)?;
     let scaffold_q = crate::graph::molecule_to_query(&sc.mol);
-    let comp_defs: Vec<Vec<FloatingDef>> = sc
+    let defs: Vec<FloatingDef> = sc
         .floating_comps
         .iter()
-        .map(|fc| floating_defs(rep, fc, &sc.keep))
-        .collect();
+        .map(|fc| floating_def(rep, fc, &sc.keep))
+        .collect::<Result<_, _>>()?;
     let comp_positions = collect_positions(
         &sc.floating_comps,
         rep,
@@ -61,12 +61,11 @@ pub(crate) fn build_positional_with_canons(
         &sc.mol,
         aromatic,
     );
-    let targets = build_targets(&comp_defs, comp_positions);
-    let defs: Vec<FloatingDef> = comp_defs.into_iter().flatten().collect();
+    let targets: Vec<AttachmentTarget> = comp_positions.into_iter().map(AttachmentTarget).collect();
     let frag_smiles: Vec<String> = defs.iter().map(fragment_smiles).collect();
-    let (base_smiles, star_indices, attach_idx) =
+    let (base_smiles, star_indices, _attach_idx) =
         build_base_smiles_with_frags(&sc.smiles, &defs, &frag_smiles, sc.mol.atom_count());
-    let ext = format_m_extension(&targets, &star_indices, &attach_idx);
+    let ext = format_m_extension(&targets, &star_indices);
     let enumerated = enumerate(&sc.mol, &defs, &targets)?;
     let (construct, coverage) = evaluate_construct_canons(
         &enumerated,
@@ -77,7 +76,7 @@ pub(crate) fn build_positional_with_canons(
             ConstructKind::Positional
         },
     );
-    let floating = build_floating_parts(&defs, frag_smiles, targets);
+    let floating = build_floating_parts(frag_smiles, targets);
     Ok(CxResult {
         cx_smiles: if ext.is_empty() {
             base_smiles
@@ -141,69 +140,43 @@ fn collect_positions(
         .collect()
 }
 
-fn build_targets(
-    comp_defs: &[Vec<FloatingDef>],
-    comp_positions: Vec<Vec<usize>>,
-) -> Vec<AttachmentTarget> {
-    let mut targets = Vec::with_capacity(comp_defs.iter().map(Vec::len).sum());
-    for (cdefs, positions) in comp_defs.iter().zip(comp_positions) {
-        if cdefs.is_empty() {
-            continue;
-        }
-        let anchor = targets.len();
-        targets.push(AttachmentTarget::Variable(positions));
-        for _ in 1..cdefs.len() {
-            targets.push(AttachmentTarget::Fixed(anchor));
-        }
-    }
-    targets
-}
-
-fn format_m_extension(
-    targets: &[AttachmentTarget],
-    star_indices: &[usize],
-    attach_idx: &[usize],
-) -> String {
+fn format_m_extension(targets: &[AttachmentTarget], star_indices: &[usize]) -> String {
     let mut out = String::new();
     for (idx, (target, &star)) in targets.iter().zip(star_indices).enumerate() {
         if idx > 0 {
             out.push(',');
         }
         let _ = write!(out, "m:{star}:");
-        match target {
-            AttachmentTarget::Variable(positions) => {
-                write_joined_usize(&mut out, positions, '.');
-            }
-            AttachmentTarget::Fixed(other) => {
-                if let Some(&attach) = attach_idx.get(*other) {
-                    let _ = write!(out, "{attach}");
-                }
-            }
-        }
+        write_joined_usize(&mut out, &target.0, '.');
     }
     out
 }
 
 fn build_floating_parts(
-    defs: &[FloatingDef],
     frag_smiles: Vec<String>,
     targets: Vec<AttachmentTarget>,
 ) -> Vec<FloatingPart> {
-    defs.iter()
-        .zip(frag_smiles)
+    frag_smiles
+        .into_iter()
         .zip(targets)
-        .map(|((def, fragment_smiles), target)| FloatingPart {
-            equiv: match target {
-                AttachmentTarget::Variable(p) => p,
-                AttachmentTarget::Fixed(_) => Vec::new(),
-            },
+        .map(|(fragment_smiles, target)| FloatingPart {
+            equiv: target.0,
             fragment_smiles,
-            split: def.split,
         })
         .collect()
 }
 
-pub(crate) fn floating_defs(rep: &Molecule, frag: &[u32], keep: &[bool]) -> Vec<FloatingDef> {
+/// The floating group `frag` of `rep`, with its attachment atom first.
+///
+/// # Errors
+///
+/// [`CxError::MultipleBondAttachment`] when the group joins the scaffold by a
+/// double or triple bond, which an `m:` attachment cannot express.
+pub(crate) fn floating_def(
+    rep: &Molecule,
+    frag: &[u32],
+    keep: &[bool],
+) -> Result<FloatingDef, CxError> {
     let attach = frag
         .iter()
         .copied()
@@ -217,45 +190,23 @@ pub(crate) fn floating_defs(rep: &Molecule, frag: &[u32], keep: &[bool]) -> Vec<
         .neighbors(AtomIdx(attach))
         .find(|(n, _)| is_matched(keep, n.0))
         .map_or(BondOrder::Single, |(_, bi)| rep.bond(bi).order);
-    let is_chain = rep
-        .neighbors(AtomIdx(attach))
-        .filter(|(n, _)| frag.contains(&n.0) && n.0 != attach)
-        .count()
-        == 1;
-    if !is_chain {
-        let (atoms, bonds, att) = extract_subgraph(rep, frag);
-        let (ra, rb, ratt) = reorder_attachment_first(atoms, bonds, att);
-        return vec![FloatingDef {
-            atoms: ra,
-            bonds: rb,
-            attachment: ratt,
-            attach_order: scaffold_order,
-            split: false,
-        }];
+    let (atoms, bonds, att) = extract_subgraph(rep, frag);
+    let (atoms, bonds, attachment) = reorder_attachment_first(atoms, bonds, att);
+    let def = FloatingDef {
+        atoms,
+        bonds,
+        attachment,
+    };
+    if matches!(
+        scaffold_order,
+        BondOrder::Single | BondOrder::Up | BondOrder::Down
+    ) {
+        Ok(def)
+    } else {
+        Err(CxError::MultipleBondAttachment {
+            fragment: fragment_smiles(&def),
+        })
     }
-    let rest: Vec<u32> = frag.iter().copied().filter(|&a| a != attach).collect();
-    let split_order = rep
-        .neighbors(AtomIdx(attach))
-        .find(|(n, _)| rest.contains(&n.0))
-        .map_or(BondOrder::Single, |(_, bi)| rep.bond(bi).order);
-    let (a2, b2, att2) = extract_subgraph(rep, &rest);
-    let (ra2, rb2, ratt2) = reorder_attachment_first(a2, b2, att2);
-    vec![
-        FloatingDef {
-            atoms: vec![rep.atom(AtomIdx(attach)).clone()],
-            bonds: Vec::new(),
-            attachment: 0,
-            attach_order: scaffold_order,
-            split: false,
-        },
-        FloatingDef {
-            atoms: ra2,
-            bonds: rb2,
-            attachment: ratt2,
-            attach_order: split_order,
-            split: true,
-        },
-    ]
 }
 
 fn unmatched_from_rev(rev: &[Option<usize>]) -> Vec<u32> {
@@ -394,56 +345,12 @@ pub(crate) fn is_matched(matched: &[bool], a: u32) -> bool {
 mod tests {
     use super::*;
 
-    fn dummy_def() -> FloatingDef {
-        FloatingDef {
-            atoms: Vec::new(),
-            bonds: Vec::new(),
-            attachment: 0,
-            attach_order: BondOrder::Single,
-            split: false,
-        }
-    }
-
-    #[test]
-    fn build_targets_handles_zero_one_two_and_three_defs() {
-        let comp_defs = vec![
-            vec![],
-            vec![dummy_def()],
-            vec![dummy_def(), dummy_def()],
-            vec![dummy_def(), dummy_def(), dummy_def()],
-        ];
-        let comp_positions = vec![vec![9], vec![0, 1], vec![2, 3], vec![4, 5]];
-
-        let targets = build_targets(&comp_defs, comp_positions);
-        let expected_len: usize = comp_defs.iter().map(Vec::len).sum();
-        assert_eq!(
-            targets.len(),
-            expected_len,
-            "target count must match total floating definitions"
-        );
-        assert_eq!(
-            targets,
-            vec![
-                AttachmentTarget::Variable(vec![0, 1]),
-                AttachmentTarget::Variable(vec![2, 3]),
-                AttachmentTarget::Fixed(1),
-                AttachmentTarget::Variable(vec![4, 5]),
-                AttachmentTarget::Fixed(3),
-                AttachmentTarget::Fixed(3),
-            ],
-            "zero defs emit nothing and N>=2 defs anchor to the component's Variable target"
-        );
-    }
-
     #[test]
     fn format_m_extension_joins_multiple_targets_with_commas() {
-        let targets = [
-            AttachmentTarget::Variable(vec![0, 1]),
-            AttachmentTarget::Fixed(0),
-        ];
+        let targets = [AttachmentTarget(vec![0, 1]), AttachmentTarget(vec![3])];
         assert_eq!(
-            format_m_extension(&targets, &[4, 6], &[5, 7]),
-            "m:4:0.1,m:6:5",
+            format_m_extension(&targets, &[4, 6]),
+            "m:4:0.1,m:6:3",
             "two targets are separated by a single comma"
         );
     }

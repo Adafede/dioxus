@@ -11,7 +11,7 @@ use crate::types::{AttachmentTarget, RepeatUnit};
 fn targets_of(widths: &[usize]) -> Vec<AttachmentTarget> {
     widths
         .iter()
-        .map(|w| AttachmentTarget::Variable((0..*w).collect()))
+        .map(|w| AttachmentTarget((0..*w).collect()))
         .collect()
 }
 
@@ -58,7 +58,7 @@ fn a_group_with_no_positions_is_refused_rather_than_expanded_nothing() {
 #[test]
 fn a_position_past_the_scaffold_is_refused() {
     let scaffold = mol("CC");
-    let err = enumerate(&scaffold, &[], &[AttachmentTarget::Variable(vec![0, 9])])
+    let err = enumerate(&scaffold, &[], &[AttachmentTarget(vec![0, 9])])
         .expect_err("an out-of-range position must return InvalidPosition");
     assert!(
         matches!(

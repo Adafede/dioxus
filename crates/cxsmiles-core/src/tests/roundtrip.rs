@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the cxsmiles-yoga project
 
-use chematic::core::{AtomIdx, BondOrder};
+use chematic::core::AtomIdx;
 use chematic::smiles::canonical_smiles;
 
 use super::mol;
@@ -14,8 +14,6 @@ fn methyl() -> FloatingDef {
         atoms: vec![mol("C").atom(AtomIdx(0)).clone()],
         bonds: Vec::new(),
         attachment: 0,
-        attach_order: BondOrder::Single,
-        split: false,
     }
 }
 
@@ -75,13 +73,6 @@ fn the_wrapped_digit_is_left_at_zero() {
 }
 
 #[test]
-fn no_variable_target_enumerates_the_scaffold_once() {
-    let scaffold = mol("CC");
-    let out = enumerate(&scaffold, &[], &[AttachmentTarget::Fixed(0)]).expect("one arrangement");
-    assert_eq!(out.len(), 1, "one arrangement, not none");
-}
-
-#[test]
 fn no_targets_at_all_still_yields_the_scaffold() {
     let scaffold = mol("CC");
     let out = enumerate(&scaffold, &[], &[]).expect("the empty case is one arrangement");
@@ -91,7 +82,7 @@ fn no_targets_at_all_still_yields_the_scaffold() {
 #[test]
 fn one_variable_target_with_two_positions_enumerates_both() {
     let scaffold = mol("CCO");
-    let targets = [AttachmentTarget::Variable(vec![0, 1])];
+    let targets = [AttachmentTarget(vec![0, 1])];
     let out = enumerate(&scaffold, &[methyl()], &targets).expect("two arrangements");
     assert_eq!(out.len(), 2, "one arrangement per position");
     assert_eq!(dedup_sort(out).len(), 2, "two distinct molecules");
@@ -100,7 +91,7 @@ fn one_variable_target_with_two_positions_enumerates_both() {
 #[test]
 fn two_positions_that_give_the_same_molecule_are_deduplicated() {
     let scaffold = mol("C1CC1");
-    let targets = [AttachmentTarget::Variable(vec![1, 2])];
+    let targets = [AttachmentTarget(vec![1, 2])];
     let out = enumerate(&scaffold, &[methyl()], &targets).expect("one distinct molecule");
     assert_eq!(
         out.len(),
@@ -162,66 +153,45 @@ fn a_duplicate_input_is_counted_once_per_group_member() {
     assert!(cov.is_clean(), "2/2 is clean");
 }
 
-fn single_atom_frag(smiles: &str, attach_order: BondOrder) -> FloatingDef {
+fn single_atom_frag(smiles: &str) -> FloatingDef {
     FloatingDef {
         atoms: vec![mol(smiles).atom(AtomIdx(0)).clone()],
         bonds: Vec::new(),
         attachment: 0,
-        attach_order,
-        split: false,
     }
 }
 
 #[test]
-fn enumerate_enforces_implicit_h_valence_for_double_triple_and_multi_single_bonds() {
+fn enumerate_attaches_by_single_bonds_within_implicit_hydrogen_valence() {
     let benzene = mol("c1ccccc1");
-    let propane = mol("CCC");
-    let oxo = single_atom_frag("O", BondOrder::Double);
-    let nitrido = single_atom_frag("N", BondOrder::Triple);
-    let fluoro = single_atom_frag("F", BondOrder::Single);
+    let neopentane = mol("CC(C)(C)C");
+    let fluoro = single_atom_frag("F");
 
     assert_eq!(
         enumerate(
             &benzene,
-            std::slice::from_ref(&oxo),
-            &[AttachmentTarget::Variable(vec![0])]
+            std::slice::from_ref(&fluoro),
+            &[AttachmentTarget(vec![0])]
         )
         .expect("valid enumeration"),
-        Vec::<String>::new(),
-        "double-bonded attachment requires 2 implicit H; benzene CH has only 1"
+        vec![canonical_smiles(&mol("Fc1ccccc1"))],
+        "a single bond replaces the one hydrogen of an aromatic CH"
     );
-    assert_eq!(
-        enumerate(&propane, &[oxo], &[AttachmentTarget::Variable(vec![1])])
-            .expect("valid enumeration"),
-        vec![canonical_smiles(&mol("CC(=O)C"))],
-        "double-bonded attachment succeeds on CH2 with 2 implicit H"
-    );
-
     assert_eq!(
         enumerate(
-            &propane,
-            std::slice::from_ref(&nitrido),
-            &[AttachmentTarget::Variable(vec![1])]
+            &neopentane,
+            std::slice::from_ref(&fluoro),
+            &[AttachmentTarget(vec![1])]
         )
         .expect("valid enumeration"),
         Vec::<String>::new(),
-        "triple-bonded attachment requires 3 implicit H; propane CH2 has only 2"
+        "a quaternary carbon has no hydrogen to replace"
     );
-    assert_eq!(
-        enumerate(&propane, &[nitrido], &[AttachmentTarget::Variable(vec![0])])
-            .expect("valid enumeration"),
-        vec![canonical_smiles(&mol("CCC#N"))],
-        "triple-bonded attachment succeeds on CH3 with 3 implicit H"
-    );
-
     assert_eq!(
         enumerate(
             &benzene,
             &[fluoro.clone(), fluoro],
-            &[
-                AttachmentTarget::Variable(vec![0]),
-                AttachmentTarget::Variable(vec![0]),
-            ],
+            &[AttachmentTarget(vec![0]), AttachmentTarget(vec![0])],
         )
         .expect("valid enumeration"),
         Vec::<String>::new(),
@@ -257,12 +227,8 @@ fn inverted_repeat_range_returns_error_and_subgraph_preserves_hydrogen_valence()
                 == 7
         })
         .expect("pyrrole has N");
-    let methylated = enumerate(
-        &pyrrole,
-        &[methyl()],
-        &[AttachmentTarget::Variable(vec![n_pos])],
-    )
-    .expect("pyrrole N-methylation succeeds");
+    let methylated = enumerate(&pyrrole, &[methyl()], &[AttachmentTarget(vec![n_pos])])
+        .expect("pyrrole N-methylation succeeds");
     assert_eq!(
         methylated,
         vec![canonical_smiles(&mol("Cn1cccc1"))],
@@ -287,12 +253,8 @@ fn inverted_repeat_range_returns_error_and_subgraph_preserves_hydrogen_valence()
 
     // Untouched chiral center during positional attachment retains @/@@ stereochemistry.
     let chiral_alcohol = mol("C[C@@H](F)CO");
-    let derived = enumerate(
-        &chiral_alcohol,
-        &[methyl()],
-        &[AttachmentTarget::Variable(vec![4])],
-    )
-    .expect("attachment distal to chiral center succeeds");
+    let derived = enumerate(&chiral_alcohol, &[methyl()], &[AttachmentTarget(vec![4])])
+        .expect("attachment distal to chiral center succeeds");
     let first = derived.first().expect("derived SMILES present");
     assert!(
         first.contains('@'),

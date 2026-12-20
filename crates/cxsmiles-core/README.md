@@ -12,6 +12,13 @@ into molecules. 2. Cluster candidates by ECFP4/Tanimoto similarity. 3. Detect
 repeating units (`Sg:n:`) or fall back to MCS positional diffs (`m:`). 4. Expand
 and canonicalise the resulting CX-SMILES to compute round-trip recall.
 
+Variable substituents are single fragments joined by a single bond; a
+substituent that needs a double or triple bond to the scaffold is refused with
+[`CxError::MultipleBondAttachment`]. `Sg:n` blocks list their two crossing bonds
+explicitly. The round-trip recall above uses this crate's own reader;
+`crates/bench` also has `RDKit` parse and enumerate the output
+(`docs/benchmarks/markush.md`).
+
 ## Example
 
 ```rust
