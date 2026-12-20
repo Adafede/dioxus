@@ -21,7 +21,9 @@ use std::time::Instant;
 use lipid_core::lookup::LmsdIndex;
 use lipid_core::msms::HeadGroupCheck;
 use lipid_core::{BlockExtractor, classify_blocks_with_index, lmsd_classes};
-use mgf_analysis_core::{LineIngestor, cross_validated_precursor_fit};
+use mgf_analysis_core::{
+    LineIngestor, cross_validated_fragment_fit, cross_validated_precursor_fit,
+};
 use smellfish_core::np_score::NpModel;
 
 /// Blocks classified per batch, to bound memory on large files.
@@ -157,6 +159,20 @@ fn masserror(path: &Path) -> io::Result<usize> {
         println!("fit_slope_ppm_per_mz\t{:.6}", fit.fit.slope);
         println!(
             "held_out_median_abs_ppm\t{:.4}",
+            fit.held_out_median_abs_ppm
+        );
+    }
+    println!("fragment_spectra\t{}", stats.fragment_spectra);
+    println!("fragment_points\t{}", stats.fragment_points.len());
+    if let Some(fit) = cross_validated_fragment_fit(&stats.fragment_points, 5) {
+        println!("fragment_fit_intercept_ppm\t{:.4}", fit.fit.intercept);
+        println!("fragment_fit_slope_ppm_per_mz\t{:.6}", fit.fit.slope);
+        println!(
+            "fragment_before_median_abs_ppm\t{:.4}",
+            fit.before_median_abs_ppm
+        );
+        println!(
+            "fragment_held_out_median_abs_ppm\t{:.4}",
             fit.held_out_median_abs_ppm
         );
     }
