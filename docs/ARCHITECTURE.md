@@ -62,7 +62,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `apps/index`                                            | Accessible catalogue and navigation hub for the application suite                 | `wasm32` + host tests |
   | `apps/cxsmiles-yoga`                                    | Dioxus UI, memoized SVG depiction, and clipboard adapter for `cxsmiles-core`      | `wasm32` + host tests |
   | `apps/json-count-rs`                                    | Dioxus UI and `BlobSource` adapter for `json-count-core`                          | `wasm32` + host tests |
-  | `apps/lipid-selecto-rs`                                 | Dioxus UI, filter controls, and streaming adapter for `lipid-core`                | `wasm32` + host tests |
+  | `apps/lipid-selecto-rs`                                 | Dioxus UI, filter controls, streaming adapter for `lipid-core`, Web Worker classification (ADR-0008)| `wasm32` + host tests |
   | `apps/mgf-precursor-erro-rs`                            | Dioxus UI, `plotters` SVG adapter, and streaming adapter for `mgf-analysis-core`  | `wasm32` + host tests |
   | `apps/smellfish-rs`                                     | Dioxus UI, RDKit.js depiction, and `ReqwestClient` adapter for `smellfish-core`     | `wasm32` + host tests |
   | `apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction` | Excluded standalone CLI for offline LIPID MAPS SMARTS evolution (`--locked`)      | host native CLI       |
