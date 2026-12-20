@@ -197,7 +197,7 @@ fn example_load_button(signals: UploadSignals) -> Element {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     let mut status = signals.status;
-                    status.set("This app needs to run in a browser.".to_owned());
+                    status.set(upload::BROWSER_ONLY_MESSAGE.to_owned());
                 }
             },
             "Load example MGF"

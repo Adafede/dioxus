@@ -4,8 +4,8 @@
 //! Size-guarded `chematic` SMILES parsing, normalised structure keys for
 //! database lookup, and local 2D SVG depiction.
 //!
-//! Enforces SMILES byte-length (`16_384`) and atom-count (`512`) bounds before
-//! calling `chematic::smiles` or `chematic::depict`. Those pre-parse bounds are
+//! Enforces SMILES byte-length (`16_384`) before calling `chematic::smiles` and
+//! atom-count (`512`) bounds before calling `chematic::depict`. Those bounds are
 //! the primary guard on `panic = "abort"` targets (`wasm32-unknown-unknown` and
 //! `--release`), while `std::panic::catch_unwind` provides additional recovery
 //! on unwinding native targets.

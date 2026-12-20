@@ -14,6 +14,8 @@ const STALE_REMOVED_FILES: &[&str] = &[
     "docs/DEBT.md",
     "PROGRESS.md",
     "PROJECT_METADATA.json",
+    "apps/lipid-selecto-rs/LIPID_ARCHITECTURE.md",
+    "apps/lipid-selecto-rs/assets/example_lipids.smi",
     "apps/lipid-selecto-rs/assets/lipid_rules.yaml",
 ];
 

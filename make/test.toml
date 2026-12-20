@@ -1,53 +1,13 @@
-# Tests, coverage and mutation testing.
-#
-# nextest does not run doctests. That is not a small gap here: several crates
-# carry examples in their module docs, and `./mk test` therefore runs
-# nextest and then `cargo test --doc`, in that order, and so does everything
-# else that runs tests. Dropping the second line leaves those examples unchecked
-# and nothing notices.
-
-# The everyday loop: fail at the first failure. A red run you are about to read
-# in full is not a run worth spending the time on.
-[tasks."test"]
-cwd = "${REPO_ROOT}"
-description = "Run every test: nextest, then the doctests."
-dependencies = ["test-nextest", "test-doc"]
-
-[tasks."test-nextest"]
-cwd = "${REPO_ROOT}"
-description = "Run the test suite with cargo-nextest, fail-fast (uses ci profile when CI is set)."
-script = """
-if [ -n "${CI:-}" ]; then
-  cargo nextest run --workspace --locked --profile ci
-else
-  cargo nextest run --workspace --locked
-fi
-"""
-
-# What CI runs, as one command. The `ci` task calls `test` instead, which is
-# the same two steps by way of its own dependencies; this is for a human who
-# wants the CI profile without the rest of the gate.
-[tasks."test-ci"]
-cwd = "${REPO_ROOT}"
-description = "The CI test run: nextest with the ci profile, then the doctests."
-script = """
-cargo nextest run --workspace --locked --profile ci --no-fail-fast
-./mk test-doc
-"""
-
-# The doctests, on their own. `cargo test --doc` rather than nextest, because
-# nextest does not run them; `--workspace` because the examples live in
-# individual crates rather than in a default workspace member.
-[tasks."test-doc"]
-cwd = "${REPO_ROOT}"
-description = "Run the doctests, including the examples in the module docs."
-script = "cargo test --workspace --doc --locked --quiet"
+# Repository-specific test, smoke-benchmark, and scoped mutation tasks.
+# Standard unit/integration/doctest and coverage runners live directly in `./mk`
+# (`test`, `test-fast`, `coverage`, `mutants`, `mutants-diff`).
 
 [tasks."bench-smoke"]
 cwd = "${REPO_ROOT}"
-description = "Run release-mode benchmark smoke harnesses across workspace crates and standalone CLI."
+description = "Run release-mode benchmark smoke harnesses across workspace crates, plotting, and standalone CLI."
 script = """
 cargo run --release -p workspace-gates --example bench_smoke --locked
+cargo run --release -p mgf-precursor-erro-rs --example plot_bench_smoke --locked
 cargo run --release --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/Cargo.toml --example bench_smoke --locked
 """
 
@@ -84,100 +44,22 @@ cargo clippy --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposucti
 cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/Cargo.toml --locked
 """
 
-# The `#[ignore]`d network tests.
-#
-# There are none today: the SPARQL layer is tested through `lotus-search`'s
-# scripted transport against a recorded conversation, so no test needs to reach
-# a live endpoint. A test that genuinely has to reach the network goes here,
-# opt-in, never in CI.
-#
-# `--run-ignored only` has no profile equivalent in nextest, which is why this
-# is a task and not just a profile: without the flag the `live` profile would run
-# every ordinary test under a different name.
-[tasks."test-live"]
-cwd = "${REPO_ROOT}"
-description = "Run the #[ignore]d network tests. Needs a network and an endpoint."
-script = """
-cargo nextest run --workspace --profile live --run-ignored only \\
-  --locked --no-fail-fast
-"""
-
-# Coverage, for the crates where a line count says something.
-#
-# `cargo llvm-cov nextest` rather than `cargo llvm-cov test`: it runs the suite
-# under nextest, so the report describes the same run CI performs and the
-# parallel overhead is not paid twice. `llvm-tools-preview` is in
-# `rust-toolchain.toml` because this needs it.
-#
-# Scoped to the logic crates for the same reason mutation testing is: the apps
-# are mostly Dioxus rendering, where an executed line is not a tested line, so
-# the number is high there and says nothing.
-[tasks."cov"]
-cwd = "${REPO_ROOT}"
-description = "Coverage report for the logic crates, via nextest."
-script = """
-cargo llvm-cov nextest --locked \\
-  -p json-count-core -p cxsmiles-core -p stream-io -p upload \\
-  -p mgf -p chem-depict -p lipid-core -p mgf-analysis-core -p ms -p smellfish-core -p stats-core \\
-  --profile ci --no-fail-fast
-"""
-
-# The report as text rather than HTML, which is what a diff of two runs needs.
-[tasks."cov-summary"]
-cwd = "${REPO_ROOT}"
-description = "Print the coverage summary table without writing HTML."
-script = "cargo llvm-cov nextest --workspace --all-features --locked --no-tests=pass --summary-only"
-
-# Mutation testing is the standard `./mk mutants` gate: mk's bounded runner
-# over MUTANTS_PACKAGES (mk.local), with nextest, the timeouts and the
-# exclusions in `.cargo/mutants.toml`. The tasks below go through it too, so no
-# run here escapes its limits and watchdog.
-#
-# Its two result words are worth learning, because they are the opposite of what
-# they look like. `CAUGHT` is the test failing on the mutant -- killed, good.
-# `MISSED` is the test still passing -- survived, and that is a gap in the suite.
-
-# The crate that did not fit in a CI job's budget: 717 mutants, about half an
-# hour. A separate task so `mutants` stays inside the job.
+# Separate task so the default `./mk mutants` scope stays bounded to Layer 0 crates.
 [tasks."mutants-mgf"]
 cwd = "${REPO_ROOT}"
-description = "Mutation testing for mgf-precursor-erro-rs. About half an hour."
+description = "Mutation testing for mgf-precursor-erro-rs."
 script = "./mk mutants -p mgf-precursor-erro-rs"
 
-# The Dioxus rendering crates, on request. `.cargo/mutants.toml` excludes their
-# rendering modules, so what is left is their parsing and their numerics; a
-# surviving mutant in a `class` attribute is not worth a test per component.
+# Opt-in mutation sweep for Dioxus app crates outside MUTANTS_PACKAGES.
 [tasks."mutants-ui"]
 cwd = "${REPO_ROOT}"
 description = "Mutation testing for the rendering crates, on request."
 script = "./mk mutants -p lipid-selecto-rs -p smellfish-rs"
 
-# The default scope, listed without running it. Instant, and it is what to run
-# after touching a mutated file: it shows what a change added before paying for
-# the run.
+# Kept in sync with MUTANTS_PACKAGES in mk.local by `workspace-gates::mutants`.
 [tasks."mutants-list"]
 cwd = "${REPO_ROOT}"
 description = "List the mutants in the logic crates without running them."
 script = """
 cargo mutants --package json-count-core --package cxsmiles-core --package stream-io --package mgf --package chem-depict --package lipid-core --package mgf-analysis-core --package ms --package smellfish-core --package stats-core --list
 """
-
-# ── Mutation testing on a laptop ─────────────────────────────────────────────
-#
-# There are no separate laptop-sized tasks any more: every run goes through mk's
-# bounded runner, which is laptop-sized by default. It is still worth knowing why
-# this repository needed one. `mutants` at `--jobs 8` exhausted memory and took
-# the machine down more than once, at 17 GB per job on only two jobs: a mutant
-# in `enumerate_repeating` capped the *number* of repeat counts rather than the
-# size of one expanded molecule, and canonicalisation is superlinear in molecule
-# size. That is fixed (`MAX_MOLECULE_ATOMS`, on both expansions, `const`s that
-# cargo-mutants does not mutate), and a mutant nobody predicted that runs away
-# the same way now meets the runner's memory watchdog instead of the session.
-#
-# Sharding still works, through the runner:
-#
-#   ./mk mutants --shard 0/4                            # a quarter of the scope
-#   ./mk mutants -p mgf-precursor-erro-rs --shard 3/4
-#
-# Randomization happens *after* sharding, so each shard is a real random subset
-# and the four together are the same mutants in a different order.

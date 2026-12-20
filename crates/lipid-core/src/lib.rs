@@ -62,7 +62,7 @@ pub use format::LipidFormat;
 pub use lipids::types::LipidClassification;
 pub use parser::analysis::{
     Analysis, GalleryItem, Summary, build_analysis_from_classified, build_filtered_gallery,
-    classify_blocks, classify_blocks_with_index,
+    classify_blocks, classify_blocks_with_index, count_filtered_blocks,
 };
 pub use parser::block::SpectrumBlock;
 pub use parser::extractor::{BlockExtractor, is_smiles_record};

@@ -9,8 +9,6 @@ use chematic::smiles::parse;
 
 use crate::error::CxError;
 use crate::graph::UnionFind;
-#[cfg(test)]
-pub(crate) use crate::graph::find_root;
 
 pub(crate) const MAX_INPUT_SMILES: usize = 2_000;
 pub(crate) const MAX_INPUT_BYTES: usize = 1_000_000;

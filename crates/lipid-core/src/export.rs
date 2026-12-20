@@ -98,7 +98,7 @@ fn tags_from_matched<'a>(
     }
 }
 
-/// Compute fallback tags directly from a [`SpectrumBlock`].
+/// Compute fallback tags directly from a classified [`SpectrumBlock`].
 #[must_use]
 pub(crate) fn class_tags_from_block(block: &SpectrumBlock, classes: &[ChemicalClass]) -> ClassTags {
     tags_for(block.class_matches(), block.classification, classes)

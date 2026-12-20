@@ -14,7 +14,6 @@ use std::sync::OnceLock;
 use chematic::core::Molecule;
 use chematic::smarts;
 
-use self::prefilter::{MoleculeSummary, QueryPrefilter};
 use crate::family::LipidFamily;
 
 #[expect(
@@ -23,12 +22,6 @@ use crate::family::LipidFamily;
 )]
 pub(crate) fn parse_static_smarts(pat: &'static str) -> smarts::QueryMolecule {
     smarts::parse_smarts(pat).expect("built-in chemical class SMARTS pattern must compile")
-}
-
-#[derive(Clone, Debug)]
-struct CompiledClass {
-    query: smarts::QueryMolecule,
-    prefilter: QueryPrefilter,
 }
 
 /// A chemical class defined by an indexed LMSD name, precompiled SMARTS pattern,
@@ -51,7 +44,7 @@ pub struct ChemicalClass {
     /// assign its class (see [`lmsd::DISABLED_CLASS_CODES`]). The class can
     /// still be assigned by the formula-only `XX00` fallback.
     disabled: bool,
-    compiled: OnceLock<CompiledClass>,
+    compiled: OnceLock<smarts::QueryMolecule>,
 }
 
 impl ChemicalClass {
@@ -91,12 +84,9 @@ impl ChemicalClass {
         self.disabled
     }
 
-    fn compiled(&self) -> &CompiledClass {
-        self.compiled.get_or_init(|| {
-            let query = parse_static_smarts(self.smarts);
-            let prefilter = QueryPrefilter::from_query(&query);
-            CompiledClass { query, prefilter }
-        })
+    fn compiled(&self) -> &smarts::QueryMolecule {
+        self.compiled
+            .get_or_init(|| parse_static_smarts(self.smarts))
     }
 
     /// Returns `true` when the SMARTS string compiles into a valid query.
@@ -107,44 +97,14 @@ impl ChemicalClass {
         true
     }
 
-    /// Returns `true` if `molecule` matches this class's precompiled SMARTS query,
-    /// bypassing the [`QueryPrefilter`] screen (used in tests for parity verification).
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn raw_matches(&self, molecule: &Molecule) -> bool {
-        !self.disabled
-            && smarts::has_match_with_config(
-                &self.compiled().query,
-                molecule,
-                &smarts::MatchConfig::default(),
-            )
-    }
-
-    /// Returns `true` if `molecule` matches this class's precompiled SMARTS query,
-    /// using `summary` to short-circuit impossible rules in `O(1)`.
-    #[must_use]
-    pub(crate) fn matches_with_summary(
-        &self,
-        molecule: &Molecule,
-        summary: &MoleculeSummary,
-    ) -> bool {
-        if self.disabled {
-            return false;
-        }
-        let compiled = self.compiled();
-        compiled.prefilter.may_match(summary)
-            && smarts::has_match_with_config(
-                &compiled.query,
-                molecule,
-                &smarts::MatchConfig::default(),
-            )
-    }
-
     /// Returns `true` if `molecule` matches this class's precompiled SMARTS query.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn matches(&self, molecule: &Molecule) -> bool {
-        let summary = MoleculeSummary::from_molecule(molecule);
-        self.matches_with_summary(molecule, &summary)
+        !self.disabled
+            && smarts::has_match_with_config(
+                self.compiled(),
+                molecule,
+                &smarts::MatchConfig::default(),
+            )
     }
 }

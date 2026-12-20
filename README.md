@@ -20,8 +20,8 @@ json-count-rs is a general utility that shares the workspace, not part of
 that goal.
 
 - **index**: accessible landing page linking all applications in the suite.
-- **json-count-rs**: streaming key and value-type counter (objects, arrays,
-  strings, numbers, booleans, and nulls) for uploaded JSON files.
+- **json-count-rs**: streaming non-empty leaf value counter per JSON key for
+  uploaded JSON files.
 - **mgf-precursor-erro-rs**: precursor mass-error analysis in Da and ppm
   for MGF and MSP files, and fragment *m/z* recalibration fitted on peaks
   annotated with a unique sub-formula, with its held-out error.
@@ -73,7 +73,7 @@ dioxus/
     ├── mgf/                  streaming MGF, MSP and mzML readers, header/peak model
     ├── chem-depict/          panic-guarded SMILES parsing, lookup keys, 2D SVG depiction
     ├── cxsmiles-core/        CX-SMILES positional and repeating series synthesis
-    ├── json-count-core/      streaming JSON key/value-type counter and column unescaping
+    ├── json-count-core/      streaming JSON non-empty field counter and result sorting
     ├── lipid-core/           LIPID MAPS lookup, curated class rules, filtered exports
     ├── mgf-analysis-core/    adduct grammar, precursor statistics, fragment recalibration
     ├── ms/                   formula algebra, adduct ions, sub-formula fragment annotation
@@ -186,8 +186,9 @@ Workflows under `.github/workflows/` run through `./mk`:
   `local:readme-check`, `local:feature-powerset`), `mutants-diff` shards, links
   all six WASM bundles via `./mk web-build-all` + `./mk web-size`, and checks
   the standalone CLI via `./mk local:test-evoliposuction`.
-- **Nightly (`nightly.yml`)**: scheduled daily `./mk ci-nightly` (`mutants`,
-  `coverage`, `powerset`, `miri`, `outdated`).
+- **Nightly (`nightly.yml`)**: scheduled daily `./mk ci-nightly-checks`
+  (`coverage`, `powerset`, `miri`, `outdated`) plus sharded
+  `./mk mutants-affected` (Mon–Sat) or full `./mk mutants` (Sun).
 - **Deploy (`deploy.yml`)**: builds all six apps with `BASE_PATH` and deploys to
   GitHub Pages on pushes to `main`.
 - **Release (`release.yml`)**: runs `./mk ci-release` on `v*` tags (skips

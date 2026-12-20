@@ -4,7 +4,8 @@
 use chematic::core::Molecule;
 
 use super::mol;
-use crate::parse::{cluster, find_root, parse_list};
+use crate::graph::find_root;
+use crate::parse::{cluster, parse_list};
 
 fn mols(smiles: &[&str]) -> Vec<Molecule> {
     smiles.iter().map(|s| mol(s)).collect()

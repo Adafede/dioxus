@@ -57,7 +57,6 @@ fn style_builder_multiple_properties() {
         .margin("0")
         .border("1px solid #000")
         .border_bottom("2px solid #111")
-        .border_left("4px solid #222")
         .font_size(Typography::BODY)
         .font_family(Typography::SANS)
         .font_weight("600")
@@ -77,13 +76,13 @@ fn style_builder_multiple_properties() {
     assert_eq!(displayed, style);
     assert_eq!(
         style.split("; ").count(),
-        25,
-        "Should have 25 CSS properties"
+        24,
+        "Should have 24 CSS properties"
     );
     assert!(style.contains("flex: 1 1 auto"), "missing flex: {style}");
     assert!(
-        style.contains("border-left: 4px solid #222"),
-        "missing border-left: {style}"
+        style.contains("border-bottom: 2px solid #111"),
+        "missing border-bottom: {style}"
     );
     assert!(style.contains("cursor: pointer"), "missing cursor: {style}");
     assert_eq!(StyleBuilder::default().build(), "");

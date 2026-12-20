@@ -12,8 +12,15 @@ use crate::theme::StyleBuilder;
 use crate::url::{is_valid_domain, percent_encode_path};
 use dioxus::prelude::*;
 
+macro_rules! analytics_pixel_decl {
+    () => {
+        "position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none;"
+    };
+}
+
 /// Positions the JavaScript-free Simple Analytics pixel out of flow.
-pub(crate) const ANALYTICS_PIXEL_CSS: &str = ".analytics-pixel { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; }";
+pub(crate) const ANALYTICS_PIXEL_CSS: &str =
+    concat!(".analytics-pixel { ", analytics_pixel_decl!(), " }");
 
 /// Renders the `SimpleAnalytics` badge for `domain` and the JavaScript-free
 /// `noscript.gif` pixel as a centered container.
@@ -86,7 +93,7 @@ pub fn SimpleAnalyticsBadge(
             "fetchpriority": "low",
             "aria-hidden": "true",
             class: "analytics-pixel",
-            style: "position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none;",
+            style: analytics_pixel_decl!(),
         }
     }
 }

@@ -7,8 +7,9 @@
 //!
 //! - `BlobSource` (`wasm32`) — [`stream_io::ChunkSource`] backed by a browser
 //!   `Blob` with a monotonic `performance.now()` clock.
-//! - [`extract_blob_from_file_data`] — unified file-input / drag-drop
-//!   extraction over `&[FileData]`.
+//! - [`dispatch_file_upload`], [`UploadGen`], [`use_upload_gen`],
+//!   [`BROWSER_ONLY_MESSAGE`], and [`report_browser_only_upload`] — unified
+//!   file-input / drag-drop dispatch and generation-guarded upload tracking.
 //! - [`download_text`] / [`download_svg`] — browser download helpers returning
 //!   [`UploadError`].
 //! - `ByteWorker` (`wasm32`) — page side of a module Web Worker that answers
@@ -61,6 +62,6 @@ pub const fn has_window() -> bool {
 pub use download::{download_svg, download_text};
 pub use error::UploadError;
 pub use event::{
-    Blob, ExtractedFile, UploadGen, dispatch_file_upload, extract_blob_from_file_data,
+    BROWSER_ONLY_MESSAGE, Blob, ExtractedFile, UploadGen, dispatch_file_upload,
     report_browser_only_upload, use_upload_gen,
 };

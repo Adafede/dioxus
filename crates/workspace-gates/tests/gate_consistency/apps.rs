@@ -106,21 +106,15 @@ fn every_app_pairs_its_skip_link_with_a_main_landmark() -> Result<()> {
     Ok(())
 }
 
-/// `smarts-evoliposuction` is excluded from the workspace, so nothing in CI
-/// compiles it, tests it, or lints it. It sat that way while not compiling at
-/// all: it imported `smiles_parser`, which is not in its manifest, and the root
-/// `Cargo.toml` claimed it "builds when the line above is uncommented".
+/// `smarts-evoliposuction` is excluded from the workspace and verified
+/// separately in CI via `./mk local:test-evoliposuction`. It previously sat
+/// broken and uncompiled because it imported `smiles_parser`, which is not in
+/// its manifest, while the root `Cargo.toml` claimed it built when uncommented.
 ///
-/// Neither claim is checkable from here -- building it needs its two git
-/// dependencies and a network -- so what this asserts is the part that is: that
-/// it is *excluded* rather than half-membered, that it declares itself a
-/// standalone workspace (without which Cargo refuses to build it at all), and
-/// that it no longer inherits anything, because inheritance requires membership
-/// and would silently reintroduce the state this test exists to catch.
-///
-/// `cargo build` in that directory is still the real check, and still not
-/// something `./mk ci` can run. Kept here so the exclusion is at least a
-/// decision that is written down and checked, rather than a stale comment.
+/// This test asserts the structural contract: that it is *excluded* rather than
+/// half-membered, that it commits its `Cargo.lock`, that it declares itself a
+/// standalone `[workspace]` (without which Cargo refuses to build it at all),
+/// and that it no longer inherits anything from the root workspace.
 #[test]
 fn the_excluded_tool_declares_itself_a_standalone_workspace() -> Result<()> {
     const TOOL: &str = "apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction";
@@ -238,14 +232,22 @@ fn no_source_file_is_longer_than_the_limit() -> Result<()> {
 /// next reader has no way to tell whether the reason still holds, and the list
 /// only ever grows.
 #[test]
-fn the_oversized_list_has_no_stale_entries() {
+fn the_oversized_list_has_no_stale_entries() -> Result<()> {
     for (path, _) in OVERSIZED {
+        let full = repo_root().join(path);
         assert!(
-            repo_root().join(path).exists(),
+            full.exists(),
             "{path} is on the OVERSIZED list but is not in the tree; \
              drop the entry"
         );
+        let lines = std::fs::read_to_string(&full)?.lines().count();
+        assert!(
+            lines > MAX_FILE_LINES,
+            "{path} is on the OVERSIZED list ({lines} lines <= {MAX_FILE_LINES}); \
+             drop the entry"
+        );
     }
+    Ok(())
 }
 
 fn extract_quoted_values(raw: &str) -> Vec<&str> {

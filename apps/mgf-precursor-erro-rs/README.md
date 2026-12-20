@@ -22,6 +22,12 @@ dx serve --package mgf-precursor-erro-rs
 dx build --profile wasm-release --platform web --package mgf-precursor-erro-rs
 ```
 
+## Plot benchmark smoke check
+
+```bash
+cargo run --release -p mgf-precursor-erro-rs --example plot_bench_smoke --locked
+```
+
 ## License
 
 `AGPL-3.0-only` --- see

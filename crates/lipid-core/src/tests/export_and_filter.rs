@@ -332,6 +332,11 @@ fn filter_monotonicity_and_idempotence_hold_under_tightening_bounds() {
     )
     .matches("BEGIN IONS")
     .count();
+    assert_eq!(
+        crate::count_filtered_blocks(&analysis.blocks, &wide),
+        wide_count,
+        "count_filtered_blocks must match wide export count"
+    );
     let tight_first = build_filtered_mgf_content(
         &analysis.blocks,
         &analysis.gallery,
@@ -339,6 +344,11 @@ fn filter_monotonicity_and_idempotence_hold_under_tightening_bounds() {
         &tight,
     );
     let tight_count = tight_first.matches("BEGIN IONS").count();
+    assert_eq!(
+        crate::count_filtered_blocks(&analysis.blocks, &tight),
+        tight_count,
+        "count_filtered_blocks must match tight export count"
+    );
     let tight_reexported = build_analysis(extract_blocks(&tight_first), 16);
     let tight_second = build_filtered_mgf_content(
         &tight_reexported.blocks,

@@ -5,9 +5,8 @@
 
 use std::fmt::Write as _;
 
-use mgf::is_ions_marker;
+use mgf::{is_ions_marker, parse_peak_line};
 
-use super::parsing::parse_fragment_prefix;
 use crate::fragment_fit::FragmentRecalibration;
 
 /// Rewrites MGF text with every fragment `m/z` corrected by `fit`.
@@ -31,9 +30,10 @@ pub fn generate_recalibrated_mgf(original_content: &str, fit: &FragmentRecalibra
             in_block = false;
         } else if in_block
             && !probe.contains('=')
-            && let Some((mz, intensity)) = parse_fragment_prefix(probe)
+            && let Some(peak) = parse_peak_line(probe)
+            && let Some(intensity) = peak.intensity
         {
-            let _ = write!(out, "{} {intensity}", fit.corrected_mz(mz));
+            let _ = write!(out, "{} {intensity}", fit.corrected_mz(peak.mz));
             for extra in probe.split_whitespace().skip(2) {
                 out.push(' ');
                 out.push_str(extra);

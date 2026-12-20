@@ -40,8 +40,6 @@ impl Theme {
 pub struct ColorScheme {
     /// Primary page background.
     pub bg: &'static str,
-    /// Secondary background.
-    pub bg2: &'static str,
     /// Primary card/surface background.
     pub surface: &'static str,
     /// Elevated/nested surface background.
@@ -70,7 +68,6 @@ impl ColorScheme {
     /// Light theme colors optimized for daytime viewing.
     pub const LIGHT: Self = Self {
         bg: "#f7fafc",
-        bg2: "#f7fafc",
         surface: "#ffffff",
         surface2: "#f1f5f9",
         border: "#c3cfdd",
@@ -87,7 +84,6 @@ impl ColorScheme {
     /// Dark theme colors optimized for low-light viewing.
     pub const DARK: Self = Self {
         bg: "#0f172a",
-        bg2: "#0f172a",
         surface: "#111827",
         surface2: "#1e293b",
         border: "#38475a",
@@ -274,7 +270,6 @@ impl StyleBuilder {
         text_decoration => "text-decoration",
         cursor => "cursor",
         border_bottom => "border-bottom",
-        border_left => "border-left",
     }
 
     /// Consumes the builder and returns the assembled CSS string.

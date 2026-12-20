@@ -310,7 +310,7 @@ fn scan_container_chunk(
     }
 }
 
-/// Counts non-null leaf values inside a `{...}` or `[...]` container.
+/// Counts non-empty leaf values inside a `{...}` or `[...]` container.
 pub(crate) async fn scan_container<F: FnMut(u64, u64), S: ChunkSource>(
     cursor: &mut BlobCursor<F, S>,
     bufs: &mut ScanBuffers,

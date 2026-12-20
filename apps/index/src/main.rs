@@ -190,7 +190,7 @@ const APPS: &[AppInfo] = &[
         id: "json-count-rs",
         title: "JSON Count-rs",
         path: "./json-count-rs/",
-        description: "General utility, outside the metabolomics tools: stream gigabyte-scale JSON files in the browser and count keys across objects, arrays, strings, numbers, booleans, and nulls with zero server upload.",
+        description: "General utility, outside the metabolomics tools: stream gigabyte-scale JSON files in the browser and count non-empty fields across objects, arrays, strings, numbers, booleans, and nulls with zero server upload.",
     },
     AppInfo {
         id: "mgf-precursor-erro-rs",

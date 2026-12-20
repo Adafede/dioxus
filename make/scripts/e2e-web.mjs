@@ -499,15 +499,24 @@ async function verifyMgfPrecursor(page) {
     "mgf-precursor-erro-rs summary",
     20_000,
   );
-  await page.eval(`(() => {
-    const sel = document.querySelector('select');
-    if (!sel) throw new Error('calibration select missing');
-    sel.value = 'orbitrap';
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
   await page.waitFor(
-    `document.body.innerText.includes('Recalibration Diagnostics') && document.body.innerText.includes('recalibration')`,
-    "mgf-precursor-erro-rs recalibration diagnostics",
+    `document.body.innerText.includes('MS2 fragment recalibration') && document.body.innerText.includes('Precursor recalibration estimate') && (document.body.innerText.includes('Fitted fragment error:') || document.body.innerText.includes('Too few annotated fragments')) && document.querySelectorAll('svg').length >= 4`,
+    "mgf-precursor-erro-rs fragment recalibration panel and SVG charts",
+    20_000,
+  );
+  const mgfState = await page.eval(`(() => ({
+    hasFit: document.body.innerText.includes('Fitted fragment error:'),
+    hasDownload: [...document.querySelectorAll('button')].some(b => b.textContent.includes('Download recalibrated MGF')),
+    hasRetentionNotice: document.body.innerText.includes('Recalibrated MGF export is disabled for files larger than 64 MiB'),
+    svgCount: document.querySelectorAll('svg').length,
+  }))()`);
+  assert(
+    !mgfState.hasFit || mgfState.hasDownload || mgfState.hasRetentionNotice,
+    "mgf-precursor-erro-rs: fitted fragment error shown without Download recalibrated MGF button or retention-cap notice",
+  );
+  assert(
+    mgfState.svgCount >= 4,
+    `mgf-precursor-erro-rs: expected >=4 SVG charts, got ${mgfState.svgCount}`,
   );
 }
 
@@ -528,17 +537,10 @@ async function verifySmellfish(page) {
     `smellfish-rs: unexpected RDKit SRI ${headCheck.integrity}`,
   );
 
-  const motifs = await page.eval(`(async () => {
-    if (!window.__SMELLFISH_MOTIFS) return null;
-    await window.__SMELLFISH_MOTIFS.ready;
-    return {
-      motifs: window.__SMELLFISH_MOTIFS.MOTIF_LIBRARY.length,
-      substituents: window.__SMELLFISH_MOTIFS.ERTL_SUBSTITUENTS.length,
-    };
-  })()`);
+  const legacyMotifsType = await page.eval(`typeof window.__SMELLFISH_MOTIFS`);
   assert(
-    motifs && motifs.motifs > 0 && motifs.substituents > 0,
-    `smellfish-rs: motif-library.js failed to populate (${JSON.stringify(motifs)})`,
+    legacyMotifsType === "undefined",
+    `smellfish-rs: legacy window.__SMELLFISH_MOTIFS should be absent (motifs run in Rust), got ${legacyMotifsType}`,
   );
 
   if (OFFLINE) {
@@ -557,8 +559,8 @@ async function verifySmellfish(page) {
     };
   })()`);
   assert(
-    rdkitCheck.diag.skippedMotifs === 0,
-    `smellfish-rs: ${rdkitCheck.diag.skippedMotifs} Ertl motif SMARTS failed to compile`,
+    rdkitCheck.diag.modelLoadError === null,
+    `smellfish-rs: np_model.bin load error: ${rdkitCheck.diag.modelLoadError}`,
   );
   assert(
     rdkitCheck.diag.modelLoaded === true,
@@ -583,8 +585,8 @@ async function verifySmellfish(page) {
     `smellfish-rs: invalid caffeine amw ${rdkitCheck.res.descriptors?.amw}`,
   );
   assert(
-    Array.isArray(rdkitCheck.res.motifs) && rdkitCheck.res.motifs.length > 0,
-    "smellfish-rs: expected >0 caffeine motifs",
+    rdkitCheck.res.motifs === undefined,
+    `smellfish-rs: JS bridge must delegate motifs to Rust, got ${JSON.stringify(rdkitCheck.res.motifs)}`,
   );
   assert(
     rdkitCheck.res.np_score === undefined,

@@ -49,7 +49,7 @@ fn mgf_edge_cases_and_stray_end_ions() {
     assert_eq!(stray[0].index, 1);
     assert_eq!(stray[1].psm_smiles.as_deref(), Some("CCO"));
 
-    // Unclosed BEGIN IONS flushed by finish() + lowercase IONMODE + PRECURSOR_MZ + inline PEPMASS
+    // Unclosed BEGIN IONS flushed by finish() + PRECURSOR_MZ + inline PEPMASS
     let edge = "PRE_COMMENT=ignored\nBEGIN IONS\nTITLE=edge1\nIONMODE=Positive\nPRECURSOR_MZ=300.5\nPEPMASS=299.1 1000\nFORMULA=C16H32O2\n";
     let mut ext = BlockExtractor::with_format(None);
     for line in edge.lines() {
@@ -59,7 +59,6 @@ fn mgf_edge_cases_and_stray_end_ions() {
     let parsed = ext.finish();
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].title.as_deref(), Some("edge1"));
-    assert_eq!(parsed[0].ion_mode.as_deref(), Some("positive"));
     assert_eq!(parsed[0].precursor_mz, Some(299.1));
 
     let invalid_follow = "BEGIN IONS\nTITLE=keep_pepmass\nPEPMASS=500.25 1000\nPRECURSOR_MZ=invalid\nPRECURSOR_MZ=NaN\nEND IONS\n";

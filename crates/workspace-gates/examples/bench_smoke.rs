@@ -9,9 +9,6 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use futures_executor::block_on;
-use mgf_precursor_erro_rs::plotting::{
-    render_fragment_error_histogram, render_fragment_error_vs_mz,
-};
 use smellfish_core::csv::{format_csv_rows, parse_csv_rows};
 use smellfish_core::model::{Enrichment, EnrichmentOutcome, RdkitInspectResponse, SourceSummary};
 use smellfish_core::pipeline::{RowInspection, finalize_pass2, prepare_pass1};
@@ -22,11 +19,11 @@ fn measure<T>(
     mut f: impl FnMut() -> Result<T, Box<dyn std::error::Error>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // One warmup pass, then take median of 3 runs.
-    drop(black_box(f()?));
+    let _unused = black_box(f()?);
     let mut times_ms = [0.0f64; 3];
     for slot in &mut times_ms {
         let start = Instant::now();
-        drop(black_box(f()?));
+        let _unused = black_box(f()?);
         *slot = start.elapsed().as_secs_f64() * 1000.0;
     }
     times_ms.sort_by(f64::total_cmp);
@@ -179,7 +176,7 @@ fn bench_lipid_and_mgf_analysis() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn bench_smellfish_and_plotting() -> Result<(), Box<dyn std::error::Error>> {
+fn bench_smellfish() -> Result<(), Box<dyn std::error::Error>> {
     let mut csv_in = String::from("name,smiles\n");
     for i in 0..200 {
         let _ = writeln!(csv_in, "mol_{i},CN1C=NC2=C1C(=O)N(C(=O)N2C)C");
@@ -229,28 +226,6 @@ fn bench_smellfish_and_plotting() -> Result<(), Box<dyn std::error::Error>> {
         assert!(!csv_out.is_empty(), "empty smellfish CSV output");
         Ok((outcome.rows.len(), csv_out.len()))
     })?;
-
-    let before_ppm: Vec<f64> = (0..5_000)
-        .map(|i| (f64::from(i % 100) - 50.0) * 0.2)
-        .collect();
-    let after_ppm: Vec<f64> = (0..5_000)
-        .map(|i| (f64::from(i % 100) - 50.0) * 0.05)
-        .collect();
-    let scatter_points: Vec<(f64, f64, f64)> = before_ppm
-        .iter()
-        .zip(&after_ppm)
-        .enumerate()
-        .map(|(i, (&b, &a))| (f64::from(u32::try_from(i % 900).unwrap_or(0)) + 100.0, b, a))
-        .collect();
-    measure("mgf_plotting_diag_and_hist", || {
-        let p = render_fragment_error_vs_mz(&scatter_points)?;
-        let h = render_fragment_error_histogram(&before_ppm, &after_ppm, 24)?;
-        assert!(
-            !p.is_empty() && !h.is_empty(),
-            "plot rendering produced empty SVG"
-        );
-        Ok(p.len() + h.len())
-    })?;
     Ok(())
 }
 
@@ -258,6 +233,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     bench_stream_and_mgf()?;
     bench_json_and_cxsmiles()?;
     bench_lipid_and_mgf_analysis()?;
-    bench_smellfish_and_plotting()?;
+    bench_smellfish()?;
     Ok(())
 }

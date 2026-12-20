@@ -33,14 +33,17 @@ pub fn use_upload_gen() -> UploadGen {
     UploadGen(use_signal(|| 0u64))
 }
 
-/// Records the selected file `name` and sets the browser-only notice in `status`.
+/// Status message shown when a browser-only upload or dataset action runs on a non-WASM host.
+pub const BROWSER_ONLY_MESSAGE: &str = "This app needs to run in a browser.";
+
+/// Records the selected file `name` and sets [`BROWSER_ONLY_MESSAGE`] in `status`.
 pub fn report_browser_only_upload(
     mut file_name: Signal<String>,
     mut status: Signal<String>,
     name: String,
 ) {
     file_name.set(name);
-    status.set("This app needs to run in a browser.".to_string());
+    status.set(BROWSER_ONLY_MESSAGE.to_string());
 }
 
 /// Extracts the first uploaded file from `files`, writing selection/error status into `status`.
@@ -78,7 +81,14 @@ pub type Blob = ();
 ///
 /// # Errors
 /// Returns [`UploadError::FileExtraction`] if the file cannot be downcast to a `Blob`.
-pub fn extract_blob_from_file_data(
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "wasm32 returns Err(UploadError::FileExtraction) on downcast failure"
+    )
+)]
+pub(crate) fn extract_blob_from_file_data(
     files: &[FileData],
 ) -> Result<Option<ExtractedFile>, UploadError> {
     #[cfg(target_arch = "wasm32")]

@@ -14,7 +14,7 @@ Layer 2: Browser Applications (apps/*) & Standalone CLI
             ▼
 Layer 1: Web Adapters, UI Design System & Workspace Gates
             │  (crates/ui, crates/upload: Layer 0 + browser/Dioxus APIs;
-            │   crates/workspace-gates: host-only governance & bench_smoke;
+            │   crates/workspace-gates: host-only governance & core bench_smoke;
             │   crates/bench: host-only RDKit-oracle parity and science ratchets)
             ▼
 Layer 0: Pure Domain & Streaming Core Crates
@@ -52,7 +52,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | ---               | ---                                                                                               |
   | `upload`          | Browser `BlobSource`, Dioxus `FileData` extraction, DOM downloads, and the Web Worker client      |
   | `ui`              | Pure-Rust Dioxus design system, `Theme`, `StyleBuilder`, accessible components, and WebMCP head   |
-  | `workspace-gates` | Host-only structural, documentation, workflow, and ratchet integration tests (plus `bench_smoke`) |
+  | `workspace-gates` | Host-only structural, documentation, workflow, and ratchet integration tests (plus core `bench_smoke`) |
   | `bench`           | Host-only parity against the pinned RDKit oracle and `SCIENCE_FLOOR_*` ratchets (ADR-0005)        |
 
 ### Layer 2 — Applications (`apps/`) & Standalone CLI

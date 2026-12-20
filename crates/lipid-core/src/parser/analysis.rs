@@ -197,6 +197,24 @@ pub(crate) fn build_gallery(
         .collect()
 }
 
+/// Count blocks in `blocks` that have a class match and satisfy `criteria`.
+#[must_use]
+pub fn count_filtered_blocks(blocks: &[SpectrumBlock], criteria: &FilterCriteria<'_>) -> usize {
+    blocks
+        .iter()
+        .filter(|block| {
+            block.has_class_match()
+                && passes_item_filters(
+                    block.class_matches(),
+                    block.exact_mass,
+                    block.precursor_mz,
+                    block.adduct.as_deref(),
+                    criteria,
+                )
+        })
+        .count()
+}
+
 /// Build up to `limit` [`GalleryItem`] cards from `blocks` matching `criteria`.
 ///
 /// Filters all blocks before applying the `limit` cap so lipids outside the

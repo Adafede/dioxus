@@ -1,32 +1,5 @@
-# Supply-chain and dependency hygiene.
-#
-# These are separated from the gate's compile-time work because they answer a
-# different question: not "is this correct" but "is what this depends on still
-# correct, still licensed compatibly, and still maintained".
-#
-# Each task fails on a missing tool rather than skipping. That is deliberate: a
-# supply-chain check that is silently absent on a machine where it is not
-# installed is a check that reports nothing about the code while appearing green.
-
-# `cargo udeps` rather than only `cargo machete`: machete is fast and reads the
-# manifest and the source text, udeps is slow and needs nightly because it looks
-# at what the compiler actually emitted. The second question is the one that
-# catches a dependency used only behind a cfg -- which is exactly the shape of
-# mistake in this workspace, where several crates are built for wasm and for
-# native from one source and `machete` has to reason about `#[cfg]` in text.
-#
-# So: machete in the gate, udeps on the weekly schedule.
-[tasks."udeps"]
-cwd = "${REPO_ROOT}"
-description = "Find unused dependencies by inspecting compiled code. Needs nightly."
-script = """
-set -e
-if ! command -v cargo-udeps >/dev/null 2>&1; then
-  echo "cargo-udeps is not installed; run './mk setup'" >&2
-  exit 1
-fi
-cargo +nightly udeps --workspace --all-targets
-"""
+# Supply-chain and dependency hygiene tasks not built directly into `./mk`.
+# Standard `deny`, `audit`, `machete`, `udeps`, and `outdated` gates live in `./mk`.
 
 # The full upgrade, applied but not committed. Separate from `outdated` because
 # the two answer different questions and only one of them changes anything: a
@@ -72,10 +45,7 @@ script = "cargo minimal-versions check --workspace --all-features"
 # are different actions in different repositories, and reading the line does not
 # show it — a SHA is a SHA and it looks like a pin.
 #
-# It is a scheduled task and not a gate because it needs the network and the
-# GitHub API, and because the answer changes as upstream moves: a pin is a
-# commit SHA and stays valid forever, but this check is only worth running on the
-# assumption that the pins are still the ones someone intended.
+# Manual network check: requires GitHub API access (`gh api`).
 [tasks."action-pins"]
 cwd = "${REPO_ROOT}"
 description = "Check every action pin in the workflows resolves in its own repository."
