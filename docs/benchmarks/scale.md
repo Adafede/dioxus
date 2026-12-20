@@ -27,6 +27,20 @@ is a binary search. Each 50,000-record batch is classified with
 thread, because it parses each SMILES to tell the structure column from the
 name column. It is most of the remaining time.
 
+## lipid-selecto page responsiveness on 50,000 SMILES rows
+
+Input: 50,000 lines drawn at random from the 204 example lipids and four
+non-lipids, one name column. Served from the release `dx` build, uploaded
+through the file input in headless Chromium (Playwright). Long tasks are
+`PerformanceObserver` `longtask` entries (over 50 ms) from upload to the
+"Done" status.
+
+| Path | Wall time | Long tasks | Longest | Blocked in total |
+| --- | --- | --- | --- | --- |
+| Before ADR-0008 (500-block chunks on the page) | 9.1 s | 102 | 200 ms | 7.8 s |
+| Web Worker (ADR-0008) | 9.0 s | 2 | 184 ms | 0.3 s |
+| Page fallback, 8 ms budget (worker script blocked) | 12.7 s | 2 | 167 ms | 0.3 s |
+
 ## `metabocheck masserror` on the MultiMS2 example
 
 The 43,728-spectrum MGF the mgf-precursor-erro-rs example loads took 1.2 s.

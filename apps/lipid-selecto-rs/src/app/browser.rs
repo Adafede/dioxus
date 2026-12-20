@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the lipid-selecto-rs project
 
-//! WASM streaming file ingestion and cooperative chunked classification.
+//! WASM streaming file ingestion, and classification in a Web Worker with
+//! a time-budgeted fallback on the page.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -20,6 +21,7 @@ use wasm_bindgen_futures::JsFuture;
 
 use super::UploadCtx;
 use super::types::MAX_GALLERY_ITEMS;
+use super::worker_client::{ClassifyWorker, classify_worker};
 
 /// Reads `blob` in chunks via `BlobSource` and classifies parsed spectra asynchronously.
 pub(super) fn start_analysis(
@@ -132,11 +134,17 @@ async fn lmsd_index() -> Result<Rc<LmsdIndex>, String> {
     loaded
 }
 
+/// Page time spent classifying before yielding to the event loop.
+const FRAME_BUDGET_MS: f64 = 8.0;
+/// Blocks per worker request: small enough for progress and cancellation.
+const WORKER_BATCH: usize = 2_000;
+
+/// Classifies on the page, yielding after each [`FRAME_BUDGET_MS`] of work.
 #[expect(
     clippy::future_not_send,
     reason = "wasm32 single-threaded executor captures Dioxus Signals and TimeoutFuture"
 )]
-async fn classify_in_chunks(
+async fn classify_on_page(
     ctx: &UploadCtx,
     blocks: &mut [lipid_core::SpectrumBlock],
     all_classes: &'static [lipid_core::ChemicalClass],
@@ -145,27 +153,61 @@ async fn classify_in_chunks(
 ) -> bool {
     let mut status = ctx.status;
     let total = blocks.len();
-    let mut processed = 0usize;
-    for chunk in blocks.chunks_mut(500) {
-        if is_stale(ctx, expected_gen) {
-            return false;
-        }
+    let mut slice_start = js_sys::Date::now();
+    for (done, block) in blocks.iter_mut().enumerate() {
+        let one = std::slice::from_mut(block);
         match index {
-            Some(index) => classify_blocks_with_index(chunk, all_classes, index),
-            None => classify_blocks(chunk, all_classes),
+            Some(index) => classify_blocks_with_index(one, all_classes, index),
+            None => classify_blocks(one, all_classes),
         }
-        processed += chunk.len();
-        status.set(format!("Classifying… {processed}/{total} entries"));
-        TimeoutFuture::new(0).await;
-        if is_stale(ctx, expected_gen) {
-            return false;
+        if js_sys::Date::now() - slice_start >= FRAME_BUDGET_MS {
+            status.set(format!("Classifying… {}/{total} entries", done + 1));
+            TimeoutFuture::new(0).await;
+            if is_stale(ctx, expected_gen) {
+                return false;
+            }
+            slice_start = js_sys::Date::now();
         }
     }
     true
 }
 
-/// Loads the LMSD index and classifies `blocks`; `None` when the upload went stale.
-/// The returned note explains a missing index (empty when the index loaded).
+/// Classifies in the worker; `Ok(false)` when the upload went stale.
+#[expect(
+    clippy::future_not_send,
+    reason = "wasm32 single-threaded executor captures Dioxus Signals and JsFuture"
+)]
+async fn classify_in_worker(
+    ctx: &UploadCtx,
+    blocks: &mut [lipid_core::SpectrumBlock],
+    worker: &ClassifyWorker,
+    expected_gen: u64,
+) -> Result<bool, String> {
+    let mut status = ctx.status;
+    let total = blocks.len();
+    let mut processed = 0usize;
+    for batch in blocks.chunks_mut(WORKER_BATCH) {
+        status.set(format!(
+            "Classifying in a background worker… {processed}/{total} entries"
+        ));
+        worker.classify(batch).await?;
+        if is_stale(ctx, expected_gen) {
+            return Ok(false);
+        }
+        processed += batch.len();
+    }
+    Ok(true)
+}
+
+fn index_note(err: Option<&str>) -> String {
+    err.map_or_else(String::new, |err| {
+        format!(" LIPID MAPS index unavailable ({err}); classes come from the curated rules alone.")
+    })
+}
+
+/// Classifies `blocks` in the worker, or on the page when the worker is
+/// unavailable; `None` when the upload went stale. The returned note
+/// explains a missing index (empty when the index loaded).
 #[expect(
     clippy::future_not_send,
     reason = "wasm32 single-threaded executor captures Dioxus Signals and TimeoutFuture"
@@ -180,20 +222,31 @@ async fn classify_stage(
     status.set(format!(
         "Parsed {line_count} lines — loading the LIPID MAPS index…"
     ));
+    let worker_failure = match classify_worker().await {
+        Ok(worker) => {
+            if is_stale(ctx, expected_gen) {
+                return None;
+            }
+            match classify_in_worker(ctx, blocks, &worker, expected_gen).await {
+                Ok(true) => return Some(index_note(worker.index_error.as_deref())),
+                Ok(false) => return None,
+                Err(err) => err,
+            }
+        }
+        Err(err) => err,
+    };
+    web_sys::console::warn_1(
+        &format!("Classifying on the page; the worker is unavailable: {worker_failure}").into(),
+    );
     let index = lmsd_index().await;
     if is_stale(ctx, expected_gen) {
         return None;
     }
-    let index_note = match &index {
-        Ok(_) => String::new(),
-        Err(err) => format!(
-            " LIPID MAPS index unavailable ({err}); classes come from the curated rules alone."
-        ),
-    };
+    let note = index_note(index.as_ref().err().map(String::as_str));
     let index_ref = index.as_deref().ok();
-    classify_in_chunks(ctx, blocks, lmsd_classes(), index_ref, expected_gen)
+    classify_on_page(ctx, blocks, lmsd_classes(), index_ref, expected_gen)
         .await
-        .then_some(index_note)
+        .then_some(note)
 }
 
 #[expect(

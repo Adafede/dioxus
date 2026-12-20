@@ -16,6 +16,8 @@ mod filter_controls;
 mod gallery_panel;
 mod summary_panel;
 mod types;
+#[cfg(target_arch = "wasm32")]
+mod worker_client;
 
 use dioxus::events::{DragData, FormData};
 use dioxus::html::HasFileData;
