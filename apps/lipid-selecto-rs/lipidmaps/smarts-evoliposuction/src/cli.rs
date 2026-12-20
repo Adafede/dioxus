@@ -55,6 +55,14 @@ pub(crate) struct CommonEvolveArgs {
     /// Include subclass-level evolution (default: `category` + `main_class` only)
     #[arg(long = "with-subclasses", default_value_t = false)]
     pub(crate) with_subclasses: bool,
+    /// Stratified folds for held-out MCC; each fold reruns evolution on the
+    /// other folds. `1` reports the in-sample MCC only.
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u16).range(1..=20))]
+    pub(crate) folds: u16,
+    /// SMILES file of non-lipid decoys added to every class as negatives
+    /// (for example a `ChEMBL` sample)
+    #[arg(long)]
+    pub(crate) decoys: Option<PathBuf>,
 }
 
 #[derive(Parser, Debug)]
@@ -139,6 +147,8 @@ pub(crate) fn run(args: Args) -> Result<(), CliError> {
             match_timeout_secs: common.match_timeout,
             show_progress: !common.no_tui,
             with_subclasses: common.with_subclasses,
+            folds: usize::from(common.folds),
+            decoys: common.decoys.as_deref(),
         }),
         Command::All { output_dir, common } => all_steps(&PipelineOptions {
             out_dir: &output_dir,
@@ -173,6 +183,8 @@ fn all_steps(opts: &PipelineOptions<'_>) -> Result<(), CliError> {
         match_timeout_secs: opts.common.match_timeout,
         show_progress: !opts.common.no_tui,
         with_subclasses: opts.common.with_subclasses,
+        folds: usize::from(opts.common.folds),
+        decoys: opts.common.decoys.as_deref(),
     })?;
 
     eprintln!("\n=== Step 4/4: Summary");

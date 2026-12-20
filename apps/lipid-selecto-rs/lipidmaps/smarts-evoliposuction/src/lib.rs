@@ -14,7 +14,8 @@ mod splitting;
 pub use download::{LIPIDMAPS_LMSD_URL, MAX_SDF_BYTES, SdfConvertError, sdf_zip_to_tsv};
 pub use error::CliError;
 pub use evolve::{
-    Config, EvolutionResult, ParseCounts, TestedSmartsRecord, evolve_all, evolve_all_with_progress,
+    Config, EvolutionResult, HeldOut, ParseCounts, TestedSmartsRecord, evolve_all,
+    evolve_all_with_progress,
 };
 pub use manifest::{ManifestRow, is_safe_slug, read_manifest, write_manifest};
 pub use results_io::{RESULTS_HEADERS, ResultsOpenMode, already_done, open_results_writer};

@@ -192,6 +192,8 @@ fn process_evolution_result_maps_error_statuses_with_parse_counts() {
         negative_total: 4,
         positive_failed: 1,
         negative_failed: 2,
+
+        ..ParseCounts::default()
     };
     let empty = process_evolution_result(
         &EvolutionResult::EmptyAfterParse(counts_empty),
@@ -215,6 +217,8 @@ fn process_evolution_result_maps_error_statuses_with_parse_counts() {
         negative_total: 0,
         positive_failed: 0,
         negative_failed: 0,
+
+        ..ParseCounts::default()
     };
     let read_err =
         process_evolution_result(&EvolutionResult::ReadError(counts_read), &row, dir.path())
@@ -226,6 +230,8 @@ fn process_evolution_result_maps_error_statuses_with_parse_counts() {
         negative_total: 4,
         positive_failed: 0,
         negative_failed: 0,
+
+        ..ParseCounts::default()
     };
     let evo_err = process_evolution_result(
         &EvolutionResult::EvolutionError("boom".to_string(), counts_evo),
