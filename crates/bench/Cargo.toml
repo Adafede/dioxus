@@ -14,6 +14,7 @@ publish = false
 [dependencies]
 chem-depict = { path = "../chem-depict", version = "0.1" }
 chematic = { workspace = true, features = ["chem", "fp", "smarts", "smiles"] }
+cxsmiles-core = { path = "../cxsmiles-core", version = "0.1" }
 lipid-core = { path = "../lipid-core", version = "0.1" }
 mgf = { path = "../mgf", version = "0.1" }
 mgf-analysis-core = { path = "../mgf-analysis-core", version = "0.1" }

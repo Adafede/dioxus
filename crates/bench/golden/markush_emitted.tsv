@@ -1,0 +1,30 @@
+# CX-SMILES emitted by cxsmiles-core for oracle/markush_series.tsv; written by `bench markush`.
+id	construct	cx_smiles
+biphenyl_cl	Positional	c2ccc(cc2)-c1ccccc1.[*]Cl |m:12:0.2.5|
+methoxy_resorcinol	Positional	c1(O)cc(c(O)cc1)O.[*]C |m:9:1.5.8|
+acetoxy_biphenyl	Positional	c2ccc(cc2)-c1ccccc1.[*]OC(C)=O |m:12:0.2.5|
+two_moving_groups	Positional	c2ccc(cc2)-c1ccccc1.[*]Cl.[*]F |m:12:0.2.5,m:14:9.10.11|
+fluorotoluene	Positional	c1ccc(C)cc1.[*]F |m:7:0.5.6|
+nitroanilines	Positional	c1ccc(cc1)[N+]([O-])=O.[*]N |m:9:0.2.5|
+benzaldehydes	Positional	c2ccc(cc2)-c1ccccc1.[*]C=O |m:12:0.2.5|
+benzonitriles	Positional	c2ccc(cc2)-c1ccccc1.[*]C#N |m:12:0.2.5|
+methylpyridines	BestEffort	c1ccncc1.[*]C |m:6:0.1|
+chloronaphthalenes	BestEffort	c12c(cccc2Cl)cccc1
+hydroxyquinolines	Positional	c12cccnc1cccc2.[*]O |m:10:1.6.8|
+cresols_partial	Positional	c1ccc(C)cc1.[*]O |m:7:0.5|
+pfas_h_terminal	Repeating	C(F)(F)C(F)(F)C(=O)O |Sg:n:3,4,5:1-3:ht:2,5::|
+pfas_carboxylic	Repeating	C(O)(=O)C(F)(F)F |Sg:n:3,4,5:1-3:ht:2,5::|
+pfas_sulfonic	Repeating	FC(C(F)(F)S(=O)(=O)O)(C(F)(F)C(F)(F)F)F |Sg:n:0,1,9,10,11,16:1-3:ht:1,11::|
+alkanes	Repeating	C(CCC)CCC |Sg:n:2:1-3:ht:1,2::|
+alkanes_gap	Repeating	C(C)CCCC |Sg:n:2,3:1-3:ht:1,3::|
+diacids	Repeating	C(C(O)=O)CC(O)=O |Sg:n:4:1-3:ht:3,4::|
+diols	Repeating	OCCCO |Sg:n:2:1-3:ht:1,2::|
+peg	Repeating	O(CCO)CCO |Sg:n:0,4,5:1-3:ht:0,5::|
+fatty_acids	Repeating	C(CCCCCC)CCCCC(O)=O |Sg:n:4,5:1-4:ht:3,5::|
+alkylbenzenes	Repeating	c1ccc(cc1)CC |Sg:n:6:0-2:ht:5,6::|
+alkyl_amines	Repeating	C(CN)C |Sg:n:1:1-4:ht:0,1::|
+butanol_isomers	Positional	CCC.[*]C.[*]O |m:3:1.2,m:5:0.1.2|
+ether_isomers	Positional	O(CC)C.[*]C |m:4:2.3|
+cyclohexanones	Error	the moving group [*]O joins the scaffold by a double or triple bond, which CX-SMILES position variation (m:) cannot express
+halobenzenes	BestEffort	c1ccccc1.[*]F |m:6:0|
+outlier	BestEffort	c2ccc(cc2)-c1ccccc1.[*]Cl |m:12:0.2.5|
