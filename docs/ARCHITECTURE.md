@@ -41,7 +41,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `cxsmiles-core`     | CX-SMILES positional (`m:`) and repeating (`Sg:n:`) generation and round-trip verification   |
   | `json-count-core`   | Streaming RFC 8259 JSON non-null field counter, string unescaper, and result sorting         |
   | `lipid-core`        | LIPID MAPS taxonomy, LMSD index lookup, curated class rules, tagging, and MGF/SMILES export        |
-  | `mgf-analysis-core` | Adduct mass grammar, precursor mass-error statistics, MS2 recalibration, and diagnostics     |
+  | `mgf-analysis-core` | Adduct mass grammar, precursor mass-error statistics, fragment recalibration from annotated peaks |
   | `ms`                | Molecular formula algebra, adduct ion formulas, and sub-formula annotation of fragment peaks  |
   | `smellfish-core`    | Natural-product evidence assessment, Ertl functional groups and LOTUS scaffolds, calibrated NP probability (ADR-0007), typed verdicts, CSV I/O, and generic-HTTP SPARQL client |
   | `stats-core`        | Streaming quantile sketch, running moments, seeded reservoirs, and resistant line fits        |
@@ -104,5 +104,5 @@ Canonical domain and system terms shared across crate APIs, CLI help, and UI cop
   | `ChemicalClass`   | Indexed LMSD main class entry with on-demand standalone SMARTS query/prefilter and parent `LipidFamily` |
   | `LipidFamily`     | Top-level LIPID MAPS structural category (`FA`, `GL`, `GP`, `SP`, `ST`, `PR`, `SL`, `PK`) |
   | `PrecursorStats`  | Bounded streaming summary of precursor mass errors and sampled scatter points             |
-  | `CalibrationModel` | MS2 fragment mass-error correction mode (`None`, `OrbitrapPPM`, `TOFDa`) parameterized by `ShrinkageLambda` |
+  | `FragmentRecalibration` | Line of fragment ppm error against *m/z*, fitted on peaks with one sub-formula annotation and cross-validated across spectra |
   | `EvidenceInputs`  | Descriptor, motif and stereoisomer-mismatch signals behind the evidence notes; the `VerdictCategory` comes from the LOTUS record or the calibrated probability (ADR-0007) |

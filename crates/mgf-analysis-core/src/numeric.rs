@@ -44,9 +44,3 @@ pub(crate) fn reservoir_index(seen: usize) -> usize {
     let mixed = state ^ (state >> 31);
     usize::try_from(mixed % n).unwrap_or(0)
 }
-
-pub(crate) fn write_reservoir_slot(buf: &mut [f64], slot_idx: usize, val: f64) {
-    if let Some(cell) = buf.get_mut(slot_idx) {
-        *cell = val;
-    }
-}

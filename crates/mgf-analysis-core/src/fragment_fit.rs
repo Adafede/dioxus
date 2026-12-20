@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
+
+//! Fragment recalibration from annotated peaks: `ppm error = a + b * m/z`.
+//!
+//! A spectrum whose structure (`FORMULA=`, else `SMILES=`) and singly charged
+//! adduct are known has a precursor ion formula. Its most intense peaks are
+//! annotated with [`ms::candidates`]; a peak explained by exactly one
+//! even-electron sub-formula within [`SEARCH`] (20 ppm, 5 mDa floor) gives
+//! one point: its `m/z` and its error against that formula.
+//!
+//! A Theil–Sen line through the points is cross-validated by spectrum: the
+//! line is fitted on all but one fold of spectra and scored on the held-out
+//! fold, so the reported "after" error is an estimate for spectra the fit has
+//! not seen. Errors larger than the search window are not seen at all, and a
+//! peak with two even-electron candidates is left out rather than guessed.
+
+use std::str::FromStr;
+
+use mgf::MgfBlock;
+use ms::{Adduct, Formula, Tolerance};
+use stats_core::{LineFit, theil_sen};
+
+use crate::precursor_fit::median;
+
+/// Window used to find each peak's formula.
+pub const SEARCH: Tolerance = Tolerance {
+    ppm: 20.0,
+    da: 0.005,
+};
+/// Most intense peaks annotated per spectrum.
+pub const TOP_PEAKS: usize = 30;
+/// Spectra annotated per file (the first ones with a structure and adduct),
+/// which bounds the work in the browser.
+pub const MAX_FRAGMENT_SPECTRA: usize = 2_000;
+/// Smallest number of spectra per fold.
+const MIN_SPECTRA_PER_FOLD: usize = 3;
+
+/// One annotated fragment peak.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FragmentPoint {
+    /// Index of the spectrum the peak belongs to.
+    pub spectrum: usize,
+    /// Observed `m/z`.
+    pub mz: f64,
+    /// `(observed − theoretical) / theoretical`, in ppm.
+    pub ppm: f64,
+}
+
+fn neutral_formula(block: &MgfBlock) -> Option<Formula> {
+    let header = &block.header;
+    if let Some(formula) = header
+        .formula
+        .as_deref()
+        .and_then(|f| Formula::from_str(f.trim()).ok())
+    {
+        return Some(formula);
+    }
+    let mol = chem_depict::parse_smiles_safe(header.smiles.as_deref()?.trim()).ok()?;
+    Formula::from_str(&chematic::chem::calc_mol_formula(&mol)).ok()
+}
+
+/// Annotated fragment points of `block`; empty when its structure, adduct or
+/// charge is unknown or not singly charged.
+#[must_use]
+pub fn fragment_points(block: &MgfBlock) -> Vec<FragmentPoint> {
+    let Some(adduct) = block
+        .header
+        .effective_adduct()
+        .and_then(|a| Adduct::from_str(a).ok())
+        .filter(|a| a.charge.abs() == 1)
+    else {
+        return Vec::new();
+    };
+    let Some(ion) = neutral_formula(block).and_then(|n| adduct.ion_formula(&n)) else {
+        return Vec::new();
+    };
+    let mut peaks: Vec<(f64, f64)> = block
+        .peaks
+        .iter()
+        .map(|p| (p.mz, p.intensity.unwrap_or(0.0)))
+        .collect();
+    peaks.sort_by(|a, b| b.1.total_cmp(&a.1));
+    peaks
+        .into_iter()
+        .take(TOP_PEAKS)
+        .filter_map(|(mz, _)| {
+            let found = ms::candidates(&ion, adduct.charge, mz, SEARCH);
+            let mut even = found.iter().filter(|c| c.even_electron);
+            match (even.next(), even.next()) {
+                (Some(only), None) => Some(FragmentPoint {
+                    spectrum: block.index,
+                    mz,
+                    ppm: only.ppm,
+                }),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// Result of [`cross_validated_fragment_fit`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct FragmentRecalibration {
+    /// Line fitted on every point, to apply to the file.
+    pub fit: LineFit,
+    /// Annotated peaks used.
+    pub points: usize,
+    /// Spectra they come from.
+    pub spectra: usize,
+    /// Number of cross-validation folds.
+    pub folds: usize,
+    /// Median absolute fragment error before correction (ppm).
+    pub before_median_abs_ppm: f64,
+    /// Median absolute fragment error of held-out spectra after correction
+    /// by a line fitted without them (ppm).
+    pub held_out_median_abs_ppm: f64,
+    /// Per finite input point, in input order: `(m/z, error before
+    /// correction, held-out error after it)`, errors in ppm.
+    pub residuals_ppm: Vec<(f64, f64, f64)>,
+}
+
+impl FragmentRecalibration {
+    /// `mz` corrected by the fitted line.
+    #[must_use]
+    pub fn corrected_mz(&self, mz: f64) -> f64 {
+        let ppm = self.fit.predict(mz);
+        let corrected = mz / ppm.mul_add(1e-6, 1.0);
+        if corrected.is_finite() && corrected > 0.0 {
+            corrected
+        } else {
+            mz
+        }
+    }
+}
+
+/// Fits fragment ppm error against `m/z` with `folds`-fold cross-validation
+/// grouped by spectrum (`spectrum % folds`).
+///
+/// Returns `None` with fewer than two folds, a fold with fewer than three
+/// spectra, or a training set with a single `m/z`.
+///
+/// ```rust
+/// use mgf_analysis_core::{FragmentPoint, cross_validated_fragment_fit};
+///
+/// // 4 ppm everywhere, measured on 20 spectra of 5 peaks each.
+/// let points: Vec<FragmentPoint> = (0..100)
+///     .map(|i| FragmentPoint {
+///         spectrum: i / 5,
+///         mz: 100.0 + 7.0 * f64::from(u32::try_from(i).unwrap_or(0)),
+///         ppm: 4.0,
+///     })
+///     .collect();
+/// let fit = cross_validated_fragment_fit(&points, 5).expect("enough spectra");
+/// assert_eq!(fit.spectra, 20);
+/// assert!((fit.before_median_abs_ppm - 4.0).abs() < 1e-9);
+/// assert!(fit.held_out_median_abs_ppm < 1e-6);
+/// assert!((fit.corrected_mz(500.002) - 500.0).abs() < 1e-6);
+/// ```
+#[must_use]
+pub fn cross_validated_fragment_fit(
+    points: &[FragmentPoint],
+    folds: usize,
+) -> Option<FragmentRecalibration> {
+    let data: Vec<&FragmentPoint> = points
+        .iter()
+        .filter(|p| p.mz.is_finite() && p.ppm.is_finite())
+        .collect();
+    if folds < 2 {
+        return None;
+    }
+    let mut spectra: Vec<usize> = data.iter().map(|p| p.spectrum).collect();
+    spectra.sort_unstable();
+    spectra.dedup();
+    let fold_of = |p: &FragmentPoint| p.spectrum % folds;
+    for fold in 0..folds {
+        let in_fold = spectra.iter().filter(|s| *s % folds == fold).count();
+        if in_fold < MIN_SPECTRA_PER_FOLD {
+            return None;
+        }
+    }
+    let mut lines = Vec::with_capacity(folds);
+    for fold in 0..folds {
+        let train: Vec<(f64, f64)> = data
+            .iter()
+            .filter(|p| fold_of(p) != fold)
+            .map(|p| (p.mz, p.ppm))
+            .collect();
+        lines.push(theil_sen(&train)?);
+    }
+    let residuals_ppm: Vec<(f64, f64, f64)> = data
+        .iter()
+        .map(|p| {
+            let after = lines
+                .get(fold_of(p))
+                .map_or(f64::NAN, |line| p.ppm - line.predict(p.mz));
+            (p.mz, p.ppm, after)
+        })
+        .collect();
+    let mut held_out: Vec<f64> = residuals_ppm.iter().map(|r| r.2.abs()).collect();
+    let all: Vec<(f64, f64)> = data.iter().map(|p| (p.mz, p.ppm)).collect();
+    let mut before: Vec<f64> = data.iter().map(|p| p.ppm.abs()).collect();
+    Some(FragmentRecalibration {
+        fit: theil_sen(&all)?,
+        points: data.len(),
+        spectra: spectra.len(),
+        folds,
+        before_median_abs_ppm: median(&mut before),
+        held_out_median_abs_ppm: median(&mut held_out),
+        residuals_ppm,
+    })
+}

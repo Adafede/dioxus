@@ -110,6 +110,13 @@ impl LineIngestor {
             &mut self.formula_cache,
             &mut self.adduct_cache,
         );
+        if self.stats.fragment_spectra < crate::MAX_FRAGMENT_SPECTRA && !block.header.is_ms1() {
+            let points = crate::fragment_points(block);
+            if !points.is_empty() {
+                self.stats.fragment_spectra += 1;
+                self.stats.fragment_points.extend(points);
+            }
+        }
     }
 
     /// Consumes the ingestor and returns finalized [`PrecursorStats`].

@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
 mod adduct;
-mod calibration;
-mod diagnostics;
+mod fragment_fit;
 mod generator;
 mod ingestor;
 mod mass;

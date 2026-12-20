@@ -32,7 +32,7 @@ pub struct PrecursorRecalibration {
     pub held_out_median_abs_ppm: f64,
 }
 
-fn median(values: &mut [f64]) -> f64 {
+pub(crate) fn median(values: &mut [f64]) -> f64 {
     values.sort_by(f64::total_cmp);
     let n = values.len();
     match n {

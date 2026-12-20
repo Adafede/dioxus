@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use futures_executor::block_on;
 use mgf_precursor_erro_rs::plotting::{
-    render_recalibration_diagnostic_histogram, render_recalibration_diagnostic_ppm,
+    render_fragment_error_histogram, render_fragment_error_vs_mz,
 };
 use smellfish_core::csv::{format_csv_rows, parse_csv_rows};
 use smellfish_core::model::{Enrichment, EnrichmentOutcome, RdkitInspectResponse, SourceSummary};
@@ -165,18 +165,15 @@ fn bench_lipid_and_mgf_analysis() -> Result<(), Box<dyn std::error::Error>> {
             ingestor.feed_line(line);
         }
         let stats = ingestor.finish();
-        let model = mgf_analysis_core::CalibrationModel::orbitrap(0.8);
-        let diag = mgf_analysis_core::compute_recalibration_diagnostics(&stats, model);
-        let recalibrated = mgf_analysis_core::generate_recalibrated_mgf(&mgf_small, model);
+        let fit = mgf_analysis_core::cross_validated_fragment_fit(&stats.fragment_points, 5);
+        let recalibrated = fit
+            .as_ref()
+            .map(|fit| mgf_analysis_core::generate_recalibrated_mgf(&mgf_small, fit));
         assert_eq!(stats.spectra, 5_000, "unexpected MGF ingest spectrum count");
-        assert!(
-            diag.is_some() && !recalibrated.is_empty(),
-            "recalibration failed to produce diagnostics/MGF"
-        );
         Ok((
             stats.spectra,
-            diag.map(|d| d.total_count),
-            recalibrated.len(),
+            stats.fragment_points.len(),
+            recalibrated.map(|out| out.len()),
         ))
     })?;
     Ok(())
@@ -239,9 +236,15 @@ fn bench_smellfish_and_plotting() -> Result<(), Box<dyn std::error::Error>> {
     let after_ppm: Vec<f64> = (0..5_000)
         .map(|i| (f64::from(i % 100) - 50.0) * 0.05)
         .collect();
+    let scatter_points: Vec<(f64, f64, f64)> = before_ppm
+        .iter()
+        .zip(&after_ppm)
+        .enumerate()
+        .map(|(i, (&b, &a))| (f64::from(u32::try_from(i % 900).unwrap_or(0)) + 100.0, b, a))
+        .collect();
     measure("mgf_plotting_diag_and_hist", || {
-        let p = render_recalibration_diagnostic_ppm(&before_ppm, &after_ppm)?;
-        let h = render_recalibration_diagnostic_histogram(&before_ppm, &after_ppm, 24)?;
+        let p = render_fragment_error_vs_mz(&scatter_points)?;
+        let h = render_fragment_error_histogram(&before_ppm, &after_ppm, 24)?;
         assert!(
             !p.is_empty() && !h.is_empty(),
             "plot rendering produced empty SVG"

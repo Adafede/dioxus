@@ -22,8 +22,9 @@ that goal.
 - **index**: accessible landing page linking all applications in the suite.
 - **json-count-rs**: streaming key and value-type counter (objects, arrays,
   strings, numbers, booleans, and nulls) for uploaded JSON files.
-- **mgf-precursor-erro-rs**: MGF precursor *m/z* recalibration, mass-error
-  analysis in Da and ppm, and SVG histogram plotting.
+- **mgf-precursor-erro-rs**: precursor mass-error analysis in Da and ppm
+  for MGF and MSP files, and fragment *m/z* recalibration fitted on peaks
+  annotated with a unique sub-formula, with its held-out error.
 - **lipid-selecto-rs**: browser-side MGF/SMILES lipid classification and
   filtering: an LMSD lookup by structure key or `InChIKey`, then curated
   LIPID MAPS main-class rules for structures not in LMSD (see *Known
@@ -74,7 +75,7 @@ dioxus/
     ├── cxsmiles-core/        CX-SMILES positional and repeating series synthesis
     ├── json-count-core/      streaming JSON key/value-type counter and column unescaping
     ├── lipid-core/           LIPID MAPS lookup, curated class rules, filtered exports
-    ├── mgf-analysis-core/    adduct grammar, precursor statistics, MS2 recalibration
+    ├── mgf-analysis-core/    adduct grammar, precursor statistics, fragment recalibration
     ├── ms/                   formula algebra, adduct ions, sub-formula fragment annotation
     ├── smellfish-core/       natural-product evidence, verdicts, CSV, SPARQL queries
     ├── stats-core/           streaming quantiles, moments, reservoirs, line fits

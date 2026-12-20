@@ -2397,6 +2397,7 @@ dependencies = [
  "chematic",
  "mgf",
  "molecular-formulas",
+ "ms",
  "stats-core",
 ]
 

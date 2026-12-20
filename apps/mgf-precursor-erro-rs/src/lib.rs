@@ -21,7 +21,7 @@
 
 pub(crate) mod app;
 pub(crate) mod errors;
-/// SVG chart renderers used by the web UI and `recalibration_demo`.
+/// SVG chart renderers used by the web UI.
 pub mod plotting;
 
 pub use app::app;

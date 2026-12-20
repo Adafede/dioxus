@@ -367,7 +367,7 @@ fn high_error_smiles_tracks_strict_max_and_preserves_ties() -> Result<(), Box<dy
 
 #[test]
 fn numeric_helpers_running_means_and_band_boundaries_hold() {
-    use crate::numeric::{da_to_ppm, floor_to_usize, reservoir_index, write_reservoir_slot};
+    use crate::numeric::{da_to_ppm, floor_to_usize, reservoir_index};
     use crate::tests::assert_close;
 
     assert_eq!(floor_to_usize(-1.0), 0, "negative float floors to 0");
@@ -385,9 +385,6 @@ fn numeric_helpers_running_means_and_band_boundaries_hold() {
     let seen = 10_000usize;
     let idx = reservoir_index(seen);
     assert!(idx < seen, "reservoir_index must lie within 0..seen");
-    let mut slots = [1.0, 2.0, 3.0];
-    write_reservoir_slot(&mut slots, 1, 42.0);
-    assert_eq!(slots, [1.0, 42.0, 3.0], "write_reservoir_slot updates slot");
 
     let mut stats = PrecursorStats::default();
     let sample = |da: f64, ppm: f64, mz: f64, smiles: Option<&'static str>| ErrorMeasurement {
