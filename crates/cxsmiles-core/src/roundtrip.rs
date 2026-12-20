@@ -21,13 +21,7 @@ pub(crate) fn enumerate(
     defs: &[FloatingDef],
     targets: &[AttachmentTarget],
 ) -> Result<Vec<String>, CxError> {
-    let ranges: Vec<&[usize]> = targets
-        .iter()
-        .filter_map(|t| match t {
-            AttachmentTarget::Variable(pos) => Some(pos.as_slice()),
-            AttachmentTarget::Fixed(_) => None,
-        })
-        .collect();
+    let ranges: Vec<&[usize]> = targets.iter().map(|t| t.0.as_slice()).collect();
     let mut rem_h = Vec::with_capacity(scaffold.atom_count());
     let base_rem_h: Vec<u8> = (0..scaffold.atom_count())
         .map(|i| scaffold.implicit_hydrogen_count(crate::graph::atom_idx(i)))
@@ -115,14 +109,6 @@ pub(crate) fn next_combo(combo: &mut [usize], ranges: &[&[usize]]) -> bool {
     false
 }
 
-const fn bond_valence_cost(order: BondOrder) -> u8 {
-    match order {
-        BondOrder::Double => 2,
-        BondOrder::Triple => 3,
-        _ => 1,
-    }
-}
-
 /// Build one concrete molecule for a given variable-position choice.
 fn build_one(
     scaffold: &Molecule,
@@ -136,27 +122,18 @@ fn build_one(
     rem_h.extend_from_slice(base_rem_h);
     let mut added_cost = vec![0u8; scaffold.atom_count()];
     let mut resolved_edges: Vec<(usize, usize)> = Vec::new();
-    let mut fixed_edges: Vec<(usize, usize, BondOrder)> = Vec::new();
     let mut choices = combo.iter();
-    for (idx, (def, target)) in defs.iter().zip(targets).enumerate() {
-        let cost = bond_valence_cost(def.attach_order);
-        match target {
-            AttachmentTarget::Variable(positions) => {
-                let pos = *choices.next().and_then(|&c| positions.get(c))?;
-                let slot = rem_h.get_mut(pos)?;
-                if *slot < cost {
-                    return None;
-                }
-                *slot -= cost;
-                if let Some(acc) = added_cost.get_mut(pos) {
-                    *acc = acc.saturating_add(cost);
-                }
-                resolved_edges.push((idx, pos));
-            }
-            AttachmentTarget::Fixed(other) => {
-                fixed_edges.push((idx, *other, def.attach_order));
-            }
+    for (idx, target) in targets.iter().enumerate().take(defs.len()) {
+        let pos = *choices.next().and_then(|&c| target.0.get(c))?;
+        let slot = rem_h.get_mut(pos)?;
+        if *slot == 0 {
+            return None;
         }
+        *slot -= 1;
+        if let Some(acc) = added_cost.get_mut(pos) {
+            *acc = acc.saturating_add(1);
+        }
+        resolved_edges.push((idx, pos));
     }
 
     let mut b = MoleculeBuilder::new();
@@ -182,21 +159,15 @@ fn build_one(
             let _ = b.add_bond(ma, mc, be.order);
         }
     }
-    let mut part_attach: Vec<(AtomIdx, BondOrder)> = Vec::with_capacity(defs.len());
+    let mut part_attach: Vec<AtomIdx> = Vec::with_capacity(defs.len());
     for def in defs {
         let pmap = add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds);
-        let attachment = *pmap.get(def.attachment)?;
-        part_attach.push((attachment, def.attach_order));
+        part_attach.push(*pmap.get(def.attachment)?);
     }
     for (idx, pos) in resolved_edges {
-        let &(attach, order) = part_attach.get(idx)?;
+        let attach = *part_attach.get(idx)?;
         let p = *sc.get(pos)?;
-        let _ = b.add_bond(attach, p, order);
-    }
-    for (idx, other, order) in fixed_edges {
-        let &(attach, _) = part_attach.get(idx)?;
-        let &(target_attach, _) = part_attach.get(other)?;
-        let _ = b.add_bond(attach, target_attach, order);
+        let _ = b.add_bond(attach, p, BondOrder::Single);
     }
     Some(b.build())
 }

@@ -9,6 +9,7 @@ use chematic::core::{AtomIdx, BondOrder, Molecule};
 use chematic::smarts::{QueryMolecule, find_matches};
 use chematic::smiles::{canonical_smiles, parse};
 
+use crate::bond_order::bonds_in_text_order;
 use crate::error::CxError;
 use crate::graph::{
     atom_idx, molecule_to_query, u32_to_usize, unmatched_components, usize_to_u32,
@@ -139,16 +140,38 @@ fn compute_unit_size(ordered: &[&Molecule], shortest_atoms: usize) -> usize {
         .max(1)
 }
 
+/// `RDKit` indices (see [`bonds_in_text_order`]) of the bonds of
+/// `scaffold_smiles` with exactly one atom in `unit`; `None` when the text
+/// cannot be numbered.
+fn crossing_bonds(scaffold_smiles: &str, unit: &[usize]) -> Option<Vec<usize>> {
+    let crossing: Vec<usize> = bonds_in_text_order(scaffold_smiles)?
+        .iter()
+        .enumerate()
+        .filter(|(_, (a, b))| unit.contains(a) != unit.contains(b))
+        .map(|(i, _)| i)
+        .collect();
+    (crossing.len() == 2).then_some(crossing)
+}
+
+/// `scaffold_smiles` with an `Sg:n` block: unit atoms, repeat-count label,
+/// head-to-tail connection and, when the text can be numbered, the two
+/// crossing bonds, so a reader need not infer them.
 fn format_repeat_cx(scaffold_smiles: &str, unit: &RepeatUnit) -> String {
-    let mut out = String::with_capacity(scaffold_smiles.len() + 24 + unit.atoms.len() * 3);
+    let mut out = String::with_capacity(scaffold_smiles.len() + 32 + unit.atoms.len() * 3);
     out.push_str(scaffold_smiles);
     out.push_str(" |Sg:n:");
     write_joined_usize(&mut out, &unit.atoms, ',');
     if unit.min == unit.max {
-        let _ = write!(out, ":{}:ht|", unit.min);
+        let _ = write!(out, ":{}:ht", unit.min);
     } else {
-        let _ = write!(out, ":{}-{}:ht|", unit.min, unit.max);
+        let _ = write!(out, ":{}-{}:ht", unit.min, unit.max);
     }
+    if let Some(bonds) = crossing_bonds(scaffold_smiles, &unit.atoms) {
+        out.push(':');
+        write_joined_usize(&mut out, &bonds, ',');
+        out.push_str("::");
+    }
+    out.push('|');
     out
 }
 

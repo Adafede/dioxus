@@ -80,12 +80,8 @@ fn floating_badges(res: &CxResult) -> Element {
         div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").gap("0.4rem").property("margin-top", "0.4rem").build(),
             for part in &res.floating {
                 {
-                    let target_desc = if part.split {
-                        "attached to parent group".to_string()
-                    } else {
-                        let idx = part.equiv.iter().map(ToString::to_string).collect::<Vec<_>>().join(".");
-                        format!("atoms {idx}")
-                    };
+                    let idx = part.equiv.iter().map(ToString::to_string).collect::<Vec<_>>().join(".");
+                    let target_desc = format!("atoms {idx}");
                     rsx! {
                         span { style: "{badge_style}", "{part.fragment_smiles} → {target_desc}" }
                     }

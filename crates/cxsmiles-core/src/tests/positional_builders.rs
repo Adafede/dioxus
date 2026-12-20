@@ -1,39 +1,52 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the cxsmiles-yoga project
 
-use chematic::core::BondOrder;
-
 use super::mol;
+use crate::error::CxError;
 use crate::fragment::{
-    FloatingDef, build_base_smiles, extract_subgraph, reorder_attachment_first,
+    FloatingDef, build_base_smiles, extract_subgraph, fragment_smiles, reorder_attachment_first,
     write_fragment_first,
 };
 use crate::graph::molecule_to_query;
-use crate::positional::{build_positional_with_options, equiv_positions, floating_defs};
+use crate::positional::{build_positional_with_options, equiv_positions, floating_def};
 
 #[test]
-fn a_single_atom_floating_group_is_never_split() {
-    let c = mol("CCO");
-    let defs = floating_defs(&c, &[1], &[true, false, true]);
-    assert_eq!(defs.len(), 1, "one atom is one group, not two");
-    assert!(!defs[0].split, "and it is not the split variant");
+fn a_floating_group_is_one_fragment_with_its_attachment_first() {
+    for (smiles, frag, keep, expected) in [
+        ("CCO", vec![1u32], vec![true, false, true], "[*]C"),
+        ("CCCO", vec![0, 1], vec![false, false, true, true], "[*]CC"),
+        (
+            "CC(C)CO",
+            vec![0, 1, 2],
+            vec![false, false, false, true, true],
+            "[*]C(C)C",
+        ),
+        (
+            "O=CCC",
+            vec![0, 1],
+            vec![false, false, true, true],
+            "[*]C=O",
+        ),
+    ] {
+        let def = floating_def(&mol(smiles), &frag, &keep);
+        let Ok(def) = def else {
+            unreachable!(
+                "{smiles}: single-bonded group must build, got {:?}",
+                def.err()
+            )
+        };
+        assert_eq!(fragment_smiles(&def), expected, "{smiles}");
+    }
 }
 
 #[test]
-fn a_pendant_two_atom_chain_splits_into_two_defs() {
-    let c = mol("CCCO");
-    let defs = floating_defs(&c, &[0, 1], &[false, false, true, true]);
-    assert_eq!(defs.len(), 2, "a chain of two becomes two defs");
-    assert!(!defs[0].split, "the first half carries the attachment");
-    assert!(defs[1].split, "the second half is the split variant");
-}
-
-#[test]
-fn a_branched_floating_group_is_not_split() {
-    let c = mol("CC(C)CO");
-    let defs = floating_defs(&c, &[0, 1, 2], &[false, false, false, true, true]);
-    assert_eq!(defs.len(), 1, "a branch stays whole");
-    assert!(!defs[0].split, "and is not the split variant");
+fn a_group_joined_by_a_double_bond_is_refused() {
+    let def = floating_def(&mol("CC(=O)C"), &[2], &[true, true, false, true]);
+    assert!(
+        matches!(def, Err(CxError::MultipleBondAttachment { .. })),
+        "m: cannot express =O at a variable position: {:?}",
+        def.err()
+    );
 }
 
 #[test]
@@ -57,8 +70,6 @@ fn a_fragment_is_written_with_a_star_and_the_attachment_first() {
         atoms,
         bonds,
         attachment: attach,
-        attach_order: BondOrder::Single,
-        split: false,
     };
     let smi = write_fragment_first(&def);
     assert!(
@@ -75,8 +86,6 @@ fn base_smiles_offsets_the_star_indices_by_the_scaffold_length() {
         atoms,
         bonds,
         attachment: attach,
-        attach_order: BondOrder::Single,
-        split: false,
     };
     let (_smiles, star_idx, attach_idx) = build_base_smiles("CO", &[def], 2);
     assert_eq!(star_idx, vec![2], "the star follows the scaffold");
@@ -91,8 +100,6 @@ fn two_defs_skip_past_each_fragments_star_and_atoms() {
         atoms,
         bonds,
         attachment: attach,
-        attach_order: BondOrder::Single,
-        split: false,
     };
     let two = one.clone();
     let (_smiles, star_idx, attach_idx) = build_base_smiles("C", &[one, two], 1);
@@ -124,8 +131,6 @@ fn reorder_and_write_fragment_handle_empty_and_out_of_range_attachment() {
         atoms: Vec::new(),
         bonds: Vec::new(),
         attachment: 0,
-        attach_order: BondOrder::Single,
-        split: false,
     };
     assert_eq!(
         write_fragment_first(&empty_def),
@@ -143,8 +148,6 @@ fn reorder_and_write_fragment_handle_empty_and_out_of_range_attachment() {
         atoms: atoms.clone(),
         bonds: bonds.clone(),
         attachment: 99,
-        attach_order: BondOrder::Single,
-        split: false,
     };
     assert_eq!(
         write_fragment_first(&oob_def),
@@ -165,8 +168,6 @@ fn write_fragment_first_remaps_nonzero_in_range_attachment() {
         atoms,
         bonds,
         attachment: 1,
-        attach_order: BondOrder::Single,
-        split: false,
     };
     assert_eq!(
         write_fragment_first(&def),

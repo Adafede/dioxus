@@ -175,7 +175,7 @@ fn non_single_external_bonds_are_not_internal_and_ring_repeats_are_rejected() {
     assert_eq!(tfa_res.construct, ConstructKind::Repeating);
     assert!(tfa_res.coverage.is_clean());
     assert!(
-        tfa_res.cx_smiles.contains(":1-3:ht|"),
+        tfa_res.cx_smiles.contains(":1-3:ht:"),
         "expected :1-3:ht bounds in {}",
         tfa_res.cx_smiles
     );
@@ -189,7 +189,7 @@ fn non_single_external_bonds_are_not_internal_and_ring_repeats_are_rejected() {
     assert_eq!(oxalic_res.construct, ConstructKind::Repeating);
     assert!(oxalic_res.coverage.is_clean());
     assert!(
-        oxalic_res.cx_smiles.contains(":0-2:ht|"),
+        oxalic_res.cx_smiles.contains(":0-2:ht:"),
         "expected :0-2:ht bounds in {}",
         oxalic_res.cx_smiles
     );
