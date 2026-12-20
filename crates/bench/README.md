@@ -22,6 +22,11 @@ The [`np`] module fits and validates the natural-product probability of
 `smellfish-core` on LOTUS against `ChEMBL` (`docs/benchmarks/np.md`), and scores
 the committed held-out sample against the `NP_AUC` and `NP_BRIER_SKILL` floors.
 
+The [`markush`] module checks `cxsmiles-core` output with an independent reader:
+`RDKit` parses and enumerates each emitted CX-SMILES, and the enumeration is
+scored against the input series (`docs/benchmarks/markush.md`, floors
+`CXSMILES_PARSE`, `CXSMILES_RECALL` and `CXSMILES_PRECISION`).
+
 The crate also builds `metabocheck`, a native command line that runs lipid
 classification, Ertl scoring and precursor mass error on files too large for the
 browser apps.

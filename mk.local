@@ -46,6 +46,9 @@ SCIENCE_FLOOR_LIPID_RULES_DECOY_CLEAN_PERMILLE="940"
 SCIENCE_FLOOR_LIPID_LOOKUP_MAIN_PERMILLE="1000"
 SCIENCE_FLOOR_NP_AUC_PERMILLE="974"
 SCIENCE_FLOOR_NP_BRIER_SKILL_PERMILLE="762"
+SCIENCE_FLOOR_CXSMILES_PARSE_PERMILLE="1000"
+SCIENCE_FLOOR_CXSMILES_RECALL_PERMILLE="916"
+SCIENCE_FLOOR_CXSMILES_PRECISION_PERMILLE="927"
 # Mutation testing covers all Layer 0 logic crates; the apps are mostly Dioxus
 # rendering (`./mk local:mutants-ui` and `./mk local:mutants-mgf` run the rest on request).
 MUTANTS_PACKAGES=(json-count-core cxsmiles-core stream-io mgf chem-depict lipid-core mgf-analysis-core ms smellfish-core stats-core)

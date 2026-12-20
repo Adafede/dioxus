@@ -7,6 +7,8 @@
 //! `bench lipid` rewrites `lipid.md` from the datasets `data/fetch.sh` downloads.
 //! `bench np` refits the natural-product probability model, rewrites `np.md`,
 //! the embedded coefficients and the committed held-out sample.
+//! `bench markush` writes the CX-SMILES `cxsmiles-core` emits for the markush
+//! panel and, from the `RDKit` reading of it, `markush.md`.
 
 use std::fmt::Write as _;
 use std::io;
@@ -45,6 +47,26 @@ fn lipid(root: &Path) -> io::Result<()> {
     let page = bench::render_lipid_markdown(&result, index.source());
     std::fs::write(root.join("docs/benchmarks/lipid.md"), &page)?;
     print!("{page}");
+    Ok(())
+}
+
+fn markush(root: &Path) -> io::Result<()> {
+    use bench::markush;
+    let emitted = markush::emit(&markush::load_series(root)?);
+    std::fs::write(
+        root.join("crates/bench/golden/markush_emitted.tsv"),
+        &emitted,
+    )?;
+    match markush::load_judged(root) {
+        Ok(judged) => {
+            let page = markush::render_markdown(&judged, &emitted);
+            std::fs::write(root.join("docs/benchmarks/markush.md"), &page)?;
+            print!("{page}");
+        }
+        Err(err) => eprintln!(
+            "no RDKit reading yet ({err}); run oracle/markush.py, then bench markush again"
+        ),
+    }
     Ok(())
 }
 
@@ -101,6 +123,7 @@ fn main() -> ExitCode {
             "parity" => parity(&root),
             "lipid" => lipid(&root),
             "np" => np(&root),
+            "markush" => markush(&root),
             other => Err(io::Error::other(format!(
                 "unknown task `{other}` (expected parity, lipid or np)"
             ))),

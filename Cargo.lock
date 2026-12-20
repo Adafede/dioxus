@@ -196,6 +196,7 @@ version = "0.1.0"
 dependencies = [
  "chem-depict",
  "chematic",
+ "cxsmiles-core",
  "lipid-core",
  "mgf",
  "mgf-analysis-core",

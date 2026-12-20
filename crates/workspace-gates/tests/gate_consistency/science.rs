@@ -26,6 +26,9 @@ const SCIENCE_MINIMUMS: &[(&str, u32)] = &[
     ("LIPID_LOOKUP_MAIN", 1000),
     ("NP_AUC", 974),
     ("NP_BRIER_SKILL", 762),
+    ("CXSMILES_PARSE", 1000),
+    ("CXSMILES_RECALL", 916),
+    ("CXSMILES_PRECISION", 927),
 ];
 
 fn science_floor(mk_local: &str, name: &str) -> Option<u32> {
