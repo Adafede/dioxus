@@ -39,6 +39,7 @@ mod error;
 mod evidence;
 pub mod model;
 pub mod motifs;
+pub mod np_probability;
 pub mod np_score;
 pub mod pipeline;
 pub mod qlever;
