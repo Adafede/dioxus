@@ -208,12 +208,19 @@ Workflows under `.github/workflows/` run through `./mk`:
   `docs/benchmarks/lipid.md`. Fatty acyls, prenols and sterols are the weakest
   categories there. The genetic-algorithm SMARTS remain only as
   `lipid_core::legacy` for comparison and for custom class lists.
-- **smellfish-rs verdicts are heuristic**: verdict thresholds (Ertl ±2.0) and
-  evidence weights are not calibrated against a held-out NP/synthetic set.
-  LOTUS 1%-prevalence scaffolds only count as evidence when they contain a
-  ring and at least 7 heavy atoms, so ubiquitous fragments such as `CC(C)C`,
-  `OC(C)C`, `C1CCCCC1`, or `O1CCCC1` no longer push verdicts towards
-  "Likely NP".
+- **smellfish-rs probabilities assume a 1:1 prior**: the natural-product
+  probability (ADR-0007) is calibrated on equal numbers of LOTUS natural
+  products and `ChEMBL` molecules absent from LOTUS (`docs/benchmarks/np.md`).
+  Some of those `ChEMBL` molecules are unrecorded natural products, and a
+  collection with another NP fraction needs the prior adjusted
+  (`QUESTIONS.md`).
+- **CX-SMILES output has refusals and over-generation**: a substituent joined
+  to the scaffold by a double or triple bond is refused, and a series with
+  several independently moving groups enumerates more structures than it was
+  given (ADR-0004, `docs/benchmarks/markush.md`).
+- **Evolved SMARTS are scored against other lipids by default**:
+  `smarts-evoliposuction` reports held-out MCC over stratified folds, but its
+  negatives are other LMSD classes unless `--decoys` is given.
 - **Excluded CLI lockfile**: `smarts-evoliposuction` depends on
   `smarts-evolution` (`smiles-rs` 0.1.5) while `smarts-rs` `main` has moved to
   `smiles-rs` 0.2.1; always pass `--locked` rather than regenerating its
