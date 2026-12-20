@@ -182,7 +182,7 @@ pub struct RdkitInspectResponse {
     pub inchikey: Option<String>,
     /// Generated 2D SVG markup.
     pub svg: Option<String>,
-    /// Matched motif records.
+    /// Ertl functional groups, filled in from [`crate::motifs`].
     pub motifs: Option<Vec<RdkitMotifHit>>,
     /// Computed descriptors.
     pub descriptors: Option<RdkitDescriptors>,
@@ -197,10 +197,10 @@ pub struct RdkitInspectResponse {
     /// Heavy-atom count used for normalization.
     #[serde(default)]
     pub num_atoms: Option<usize>,
-    /// Ertl 2022 natural-product substituent matches.
+    /// Ertl 2022 natural-product substituents, filled in from [`crate::motifs`].
     #[serde(default)]
     pub substituents: Vec<String>,
-    /// LOTUS 1%-prevalent scaffold SMILES matches.
+    /// LOTUS 1 % scaffolds equal to a scaffold of the molecule, filled in from [`crate::motifs`].
     #[serde(default)]
     pub lotus_scaffolds: Vec<String>,
     /// Structure parsing error from `RDKit.js`, if any.
@@ -216,60 +216,22 @@ pub fn parse_rdkit_inspect_json(json: &str) -> Result<RdkitInspectResponse, Smel
     Ok(serde_json::from_str(json)?)
 }
 
-/// Asset and SMARTS compilation diagnostics returned by `window.__smilesRdkit.diagnostics()`.
+/// Asset-load diagnostics returned by `window.__smilesRdkit.diagnostics()`.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BridgeDiagnostics {
-    /// Count of Ertl functional-group SMARTS patterns skipped by `RDKit.js`.
-    #[serde(default)]
-    pub skipped_motifs: usize,
-    /// Count of Ertl substituent SMARTS patterns skipped by `RDKit.js`.
-    #[serde(default)]
-    pub skipped_substituents: usize,
-    /// Count of LOTUS scaffold SMARTS patterns skipped by `RDKit.js`.
-    #[serde(default)]
-    pub skipped_lotus_scaffolds: usize,
-    /// Asset-load error reported by `motif-library.js`, if any.
-    pub motif_library_error: Option<String>,
-    /// Asset-load error for `lotus_1percent_scaffolds.txt`, if any.
-    pub lotus_load_error: Option<String>,
     /// Asset-load error for `np_model.bin`, if any.
     pub model_load_error: Option<String>,
 }
 
 impl BridgeDiagnostics {
-    /// Converts non-empty diagnostics failures and skipped pattern counts into user-visible warnings.
+    /// Converts asset-load failures into user-visible warnings.
     #[must_use]
     pub fn into_warnings(self) -> Vec<String> {
-        let mut warnings = Vec::new();
-        if let Some(err) = self.motif_library_error {
-            warnings.push(format!("Ertl motif library failed to load: {err}"));
-        }
-        if let Some(err) = self.lotus_load_error {
-            warnings.push(format!("LOTUS 1% scaffolds failed to load: {err}"));
-        }
-        if let Some(err) = self.model_load_error {
-            warnings.push(format!("Ertl NP model asset failed to load: {err}"));
-        }
-        if self.skipped_motifs > 0 {
-            warnings.push(format!(
-                "{} Ertl motif SMARTS failed to compile in RDKit.js",
-                self.skipped_motifs
-            ));
-        }
-        if self.skipped_substituents > 0 {
-            warnings.push(format!(
-                "{} Ertl substituent SMARTS failed to compile in RDKit.js",
-                self.skipped_substituents
-            ));
-        }
-        if self.skipped_lotus_scaffolds > 0 {
-            warnings.push(format!(
-                "{} LOTUS scaffold SMARTS failed to compile in RDKit.js",
-                self.skipped_lotus_scaffolds
-            ));
-        }
-        warnings
+        self.model_load_error
+            .map(|err| format!("Ertl NP model asset failed to load: {err}"))
+            .into_iter()
+            .collect()
     }
 }
 
@@ -282,7 +244,7 @@ pub fn parse_bridge_diagnostics_json(json: &str) -> Result<BridgeDiagnostics, Sm
     Ok(serde_json::from_str(json)?)
 }
 
-/// Single structural motif match returned by `RDKit.js`.
+/// One Ertl functional group found by [`crate::motifs`].
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct RdkitMotifHit {
     /// Human-readable motif label.

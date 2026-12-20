@@ -11,7 +11,7 @@ use crate::rdkit::{
 use dioxus::prelude::{Signal, WritableExt, spawn};
 use lotus_search::reqwest_client::ReqwestClient;
 use smellfish_core::csv::parse_csv_rows;
-use smellfish_core::model::{EndpointStatus, Enrichment, EnrichmentOutcome};
+use smellfish_core::model::{EndpointStatus, Enrichment, EnrichmentOutcome, RdkitInspectResponse};
 use smellfish_core::pipeline::{ImportOutcome, RowInspection, finalize_pass2, prepare_pass1};
 use smellfish_core::qlever::enrich_sources;
 use upload::UploadGen;
@@ -54,6 +54,70 @@ pub(crate) fn begin_import(
     signals.import_task.set(Some(task));
 }
 
+/// Rows that `RDKit.js` drew but a Rust step could not process.
+#[derive(Default)]
+struct RowFailures {
+    motifs: usize,
+    np_score: usize,
+}
+
+impl RowFailures {
+    fn warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.motifs > 0 {
+            out.push(format!(
+                "Motif search could not read {} structure(s) that RDKit.js drew",
+                self.motifs
+            ));
+        }
+        if self.np_score > 0 {
+            out.push(format!(
+                "Rust Ertl NP-likeness scoring unavailable for {} row(s)",
+                self.np_score
+            ));
+        }
+        out
+    }
+}
+
+/// Finds motifs in Rust, depicts the structure with their highlights in
+/// `RDKit.js`, and scores it with the Rust Ertl model.
+#[expect(
+    clippy::future_not_send,
+    reason = "wasm32 JS bridge futures are single-threaded (!Send)"
+)]
+async fn inspect_row(
+    smiles: &str,
+    failures: &mut RowFailures,
+) -> Result<RdkitInspectResponse, String> {
+    let motifs = smellfish_core::motifs::inspect_smiles(smiles);
+    let highlight = motifs
+        .as_ref()
+        .map_or_else(|_| "{}".to_string(), |found| found.highlight.to_json());
+    let mut outcome = inspect_smiles(smiles, &highlight).await;
+    if let Ok(ref mut inspect) = outcome
+        && inspect.error.is_none()
+    {
+        match motifs {
+            Ok(found) => {
+                inspect.motifs = Some(found.motifs);
+                inspect.substituents = found.substituents;
+                inspect.lotus_scaffolds = found.lotus_scaffolds;
+            }
+            Err(_) => failures.motifs += 1,
+        }
+        if let Ok(np) = score_smiles_rust(smiles) {
+            inspect.np_score = Some(np.score);
+            inspect.np_confidence = Some(np.confidence);
+        } else {
+            failures.np_score += 1;
+            inspect.np_score = None;
+            inspect.np_confidence = None;
+        }
+    }
+    outcome
+}
+
 #[expect(
     clippy::future_not_send,
     reason = "wasm32 JS Blob/bridge futures are single-threaded (!Send)"
@@ -81,7 +145,7 @@ async fn run_import(
     if let Err(err) = ensure_np_model().await {
         local_warnings.push(format!("Rust NP-likeness model unavailable: {err}"));
     }
-    let mut np_score_failures = 0usize;
+    let mut failures = RowFailures::default();
     let mut inspections = Vec::with_capacity(total);
     for (idx, raw) in raw_rows.into_iter().enumerate() {
         if !generation.is_current(expected_gen) {
@@ -98,29 +162,13 @@ async fn run_import(
         if !generation.is_current(expected_gen) {
             return Err("cancelled".to_string());
         }
-        let mut outcome = inspect_smiles(&raw.smiles).await;
-        if let Ok(ref mut inspect) = outcome
-            && inspect.error.is_none()
-        {
-            if let Ok(np) = score_smiles_rust(&raw.smiles) {
-                inspect.np_score = Some(np.score);
-                inspect.np_confidence = Some(np.confidence);
-            } else {
-                np_score_failures += 1;
-                inspect.np_score = None;
-                inspect.np_confidence = None;
-            }
-        }
+        let outcome = inspect_row(&raw.smiles, &mut failures).await;
         if !generation.is_current(expected_gen) {
             return Err("cancelled".to_string());
         }
         inspections.push(RowInspection { raw, outcome });
     }
-    if np_score_failures > 0 {
-        local_warnings.push(format!(
-            "Rust Ertl NP-likeness scoring unavailable for {np_score_failures} row(s)"
-        ));
-    }
+    local_warnings.extend(failures.warnings());
 
     if !generation.is_current(expected_gen) {
         return Err("cancelled".to_string());

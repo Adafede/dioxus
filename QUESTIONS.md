@@ -12,26 +12,6 @@ Each entry below records a domain or scientific choice that cannot be settled fr
 - **Recommendation**: Strip to the parent with `chematic::standardize` before scoring, and compare against `npscorer` on the same stripped structure so parity stays measurable.
 - **Affected code paths**: `crates/smellfish-core/src/np_score.rs`, `apps/smellfish-rs/src/rdkit.rs`.
 
-## H-02: Kingdom-Enrichment Threshold and Ertl (2017) Functional-Group Extraction
-
-- **Question**: After fixing the `100x` unit bug (`0.05` on `0–100%` data) in `apps/smellfish-rs/public/motif-library.js`, what kingdom-enrichment cutoff (`5.0%`, `1.0%`, or statistical odds ratio) and functional-group matcher (`Ertl 2017` algorithmic extractor vs constrained SMARTS) define a kingdom-enriched natural-product motif?
-- **Options**:
-  1. Keep the corrected `5.0%` percentage threshold with constrained SMARTS for `O[Cal]`, `O[Car]`, `N[Cal]`, `[R]C(O)=O`, and related Ertl notation, or replace all SMARTS translations with a direct implementation of Ertl's 2017 functional-group algorithm.
-  2. Use a `1.0%` cutoff or an explicit enrichment-ratio test across the four kingdoms (`animals`, `plants`, `fungi`, `bacteria`).
-- **Consequence of each**: `kingdom_enriched > 0` gates the `"Likely novel NP"` verdict when no database record exists; broad SMARTS or a sub-percent cutoff inflates `"Likely novel NP"` classifications on routine synthetic esters, ethers, and alcohols.
-- **Recommendation**: Implement Ertl's 2017 algorithmic functional-group detector in Rust (`smellfish-core`) paired with a `5.0%` cutoff (or configurable threshold) and resolve the 6 source-class conflicts between `ertl_source_vs_synthetic.txt` and `ertl_kingdom_enrichment.txt`.
-- **Affected code paths**: `apps/smellfish-rs/public/motif-library.js`, `apps/smellfish-rs/public/ertl_kingdom_enrichment.txt`, `apps/smellfish-rs/public/ertl_source_vs_synthetic.txt`, `crates/smellfish-core/src/evidence/verdict.rs`.
-
-## H-03: Filtering vs Exact Scaffold Matching for `lotus_1percent_scaffolds.txt`
-
-- **Question**: Should ubiquitous fragments (`c1ccccc1`, `CC(C)C`, `OC(C)C`, `O=C(O)C`, `O=COC`, `O=C(OC)C`) be removed from `apps/smellfish-rs/public/lotus_1percent_scaffolds.txt`, or matched strictly as extracted Murcko/MORTAR scaffolds rather than raw SMARTS substructure queries?
-- **Options**:
-  1. Match `lotus_1percent_scaffolds.txt` strictly against extracted Murcko/MORTAR scaffolds (canonical SMILES equality) instead of `get_qmol` substructure matching.
-  2. Curate out acyclic/monocyclic ubiquitous fragments (`<= 6` heavy atoms or benzene/acetate) from `lotus_1percent_scaffolds.txt`.
-- **Consequence of each**: Substructure matching `c1ccccc1` or `O=C(O)C` flags virtually any phenyl- or acetate-containing synthetic molecule as having a LOTUS-prevalent scaffold, which promotes `"Citation needed"` verdicts to `"Likely NP"`.
-- **Recommendation**: Use canonical equality over extracted Murcko/MORTAR scaffolds rather than raw SMARTS substructure matching.
-- **Affected code paths**: `apps/smellfish-rs/public/lotus_1percent_scaffolds.txt`, `apps/smellfish-rs/assets/rdkit_bridge.js`, `crates/smellfish-core/src/evidence/verdict.rs`.
-
 ## H-05: Cross-Validation vs Held-Out Evaluation in `smarts-evoliposuction`
 
 - **Question**: Should `smarts-evoliposuction` replace single-fold in-sample evaluation with k-fold cross-validation or a stratified train/validation split when reporting `best_mcc` and `best_coverage_score`?

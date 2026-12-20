@@ -7,6 +7,11 @@ license](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](https://www.
 Pure natural-product originality assessment, CSV I/O, SPARQL queries, and
 Pass-1/Pass-2 dataset pipeline for `smellfish-rs`.
 
+Structure work runs here, not in the browser: [`motifs`] finds Ertl functional
+groups (Ertl's 2017 algorithm), Ertl substituents and LOTUS scaffolds, and
+[`np_score`] computes the Ertl NP-likeness score. `RDKit.js` in the app only
+draws the structure and computes descriptors and the `InChIKey`.
+
 All domain logic in this crate compiles for both native hosts and
 `wasm32-unknown-unknown` with zero Dioxus or browser dependencies, using
 [`lotus_search::Http`] for transport-agnostic SPARQL queries.

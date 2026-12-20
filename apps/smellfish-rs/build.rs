@@ -12,27 +12,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         "build.rs",
         "assets/smellfish.css",
         "assets/rdkit_bridge.js",
-        "public/ertl_source_vs_synthetic.txt",
-        "public/ertl_kingdom_enrichment.txt",
-        "public/motif-library.js",
-        "public/ertl_npsubstituents.txt",
-        "public/lotus_1percent_scaffolds.txt",
         "public/np_model.bin",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
 
-    for required in [
-        "public/ertl_source_vs_synthetic.txt",
-        "public/ertl_kingdom_enrichment.txt",
-        "public/ertl_npsubstituents.txt",
-        "public/lotus_1percent_scaffolds.txt",
-        "public/np_model.bin",
-    ] {
-        let full = manifest_dir.join(required);
-        if !full.metadata().is_ok_and(|m| m.len() > 0) {
-            return Err(format!("missing or empty checked-in asset: {}", full.display()).into());
-        }
+    let model = manifest_dir.join("public/np_model.bin");
+    if !model.metadata().is_ok_and(|m| m.len() > 0) {
+        return Err(format!("missing or empty checked-in asset: {}", model.display()).into());
     }
     Ok(())
 }

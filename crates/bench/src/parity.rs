@@ -69,6 +69,10 @@ pub struct ParityReport {
     pub np_count_weighted: Rate,
     /// All LMSD class SMARTS agree with `RDKit` on the molecule.
     pub lmsd_smarts: Rate,
+    /// Ertl functional-group labels equal those of `oracle/motifs.py`.
+    pub motif_groups: Rate,
+    /// Ertl substituent labels (with repeats) equal those of `oracle/motifs.py`.
+    pub motif_substituents: Rate,
     /// Panel LMSD rows: the curated rules (no index) give the LMSD main class.
     pub lipid_rules_main: Rate,
     /// Panel `ChEMBL` rows the curated rules leave unclassified.
@@ -94,6 +98,8 @@ impl ParityReport {
             ("NP_DISTINCT", self.np_distinct),
             ("NP_COUNT_WEIGHTED", self.np_count_weighted),
             ("LMSD_SMARTS", self.lmsd_smarts),
+            ("MOTIF_GROUPS", self.motif_groups),
+            ("MOTIF_SUBSTITUENTS", self.motif_substituents),
             ("LIPID_RULES_MAIN", self.lipid_rules_main),
             ("LIPID_RULES_DECOY_CLEAN", self.lipid_rules_decoy_clean),
             ("LIPID_LOOKUP_MAIN", self.lipid_lookup_main),
@@ -123,6 +129,18 @@ fn lmsd_queries() -> Vec<LmsdQuery> {
 fn morgan_counts(mol: &Molecule) -> Option<BTreeMap<u32, u32>> {
     let fp = chematic::fp::rdkit_morgan_ecfp4_experimental(mol).ok()?;
     Some(fp.sparse_counts.into_iter().collect())
+}
+
+/// Compares the Rust motif search with `oracle/motifs.py` on one molecule.
+fn score_motifs(report: &mut ParityReport, m: &GoldenMolecule, mol: &Molecule) {
+    let found = smellfish_core::motifs::inspect_molecule(mol);
+    let groups: BTreeSet<String> = found.motifs.into_iter().map(|hit| hit.label).collect();
+    report.motif_groups.add(groups == m.functional_groups);
+    let mut substituents = found.substituents;
+    substituents.sort_unstable();
+    report
+        .motif_substituents
+        .add(substituents == m.substituents);
 }
 
 fn close(a: f64, b: f64, tol: f64) -> bool {
@@ -195,6 +213,8 @@ pub fn measure(
                 &mut report.np_distinct,
                 &mut report.np_count_weighted,
                 &mut report.lmsd_smarts,
+                &mut report.motif_groups,
+                &mut report.motif_substituents,
             ] {
                 rate.add(false);
             }
@@ -257,6 +277,7 @@ pub fn measure(
             }
         }
         report.lmsd_smarts.add(all_agree);
+        score_motifs(&mut report, m, &mol);
     }
     Ok(report)
 }

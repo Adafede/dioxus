@@ -9,9 +9,11 @@ Outputs (committed, diffable TSV) under crates/bench/golden/:
                    monoisotopic mass, heavy atoms, Ertl NP score and confidence
   morgan.tsv       unfolded radius-2 Morgan ids with counts
   lmsd_smarts.tsv  LMSD class codes whose lipid-core SMARTS match under RDKit
+  motifs.tsv       Ertl functional groups and substituents (oracle/motifs.py)
 Re-running with the pinned RDKit gives no diff.
 """
 
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -48,6 +50,14 @@ def lmsd_smarts(repo):
     return out
 
 
+def load_motifs(repo):
+    # Loaded by path: `python -I` keeps the script directory off sys.path.
+    spec = importlib.util.spec_from_file_location("motifs", repo / "oracle/motifs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Library(repo)
+
+
 def main():
     repo = Path(sys.argv[1])
     golden = repo / "crates/bench/golden"
@@ -59,7 +69,12 @@ def main():
 
     with open(golden / "molecules.tsv", "w") as mol_fh, open(
         golden / "morgan.tsv", "w"
-    ) as fp_fh, open(golden / "lmsd_smarts.tsv", "w") as sm_fh:
+    ) as fp_fh, open(golden / "lmsd_smarts.tsv", "w") as sm_fh, open(
+        golden / "motifs.tsv", "w"
+    ) as motif_fh:
+        motifs = load_motifs(repo)
+        motif_fh.write(header)
+        motif_fh.write("id\tfunctional_groups\tsubstituents\n")
         mol_fh.write(header)
         mol_fh.write(
             "id\tcanonical\tcanonical_flat\tinchikey\tformula\tmono_mass\theavy_atoms\tnp_score\tnp_confidence\n"
@@ -92,6 +107,9 @@ def main():
             )
             matched = [c for c, _, q in patterns if q is not None and mol.HasSubstructMatch(q)]
             sm_fh.write(f"{ident}\t{','.join(matched)}\n")
+            groups = "|".join(motifs.functional_groups(mol))
+            subs = "|".join(motifs.substituent_labels(mol))
+            motif_fh.write(f"{ident}\t{groups}\t{subs}\n")
 
 
 if __name__ == "__main__":

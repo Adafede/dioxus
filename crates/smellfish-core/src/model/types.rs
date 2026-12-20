@@ -6,7 +6,7 @@
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 
-/// Motif origin class reported by `motif-library.js`.
+/// Whether Ertl's tables find a functional group more often in natural products or synthetic molecules.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SourceClass {
     /// Natural-product origin.

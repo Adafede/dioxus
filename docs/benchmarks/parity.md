@@ -14,6 +14,8 @@ Panel: 904 molecules (300 chembl, 204 example, 400 lmsd); RDKit parsed 904.
 | `NP_DISTINCT` | 904/904 (1000‰) | 1000 | Ertl score within 1e-3 of npscorer, distinct-bit mode |
 | `NP_COUNT_WEIGHTED` | 1/904 (1‰) | 1 | Ertl score within 1e-3 of npscorer, count-weighted mode |
 | `LMSD_SMARTS` | 774/904 (856‰) | 856 | all LMSD class SMARTS give the RDKit answer |
+| `MOTIF_GROUPS` | 904/904 (1000‰) | 1000 | Ertl functional-group labels equal those of oracle/motifs.py |
+| `MOTIF_SUBSTITUENTS` | 904/904 (1000‰) | 1000 | Ertl substituent labels equal those of oracle/motifs.py |
 | `LIPID_RULES_MAIN` | 329/400 (822‰) | 822 | LMSD rows: curated rules alone give the LMSD main class |
 | `LIPID_RULES_DECOY_CLEAN` | 282/300 (940‰) | 940 | ChEMBL rows: curated rules assign no lipid class |
 | `LIPID_LOOKUP_MAIN` | 400/400 (1000‰) | 1000 | LMSD rows: shipped LMSD index returns the main class |
