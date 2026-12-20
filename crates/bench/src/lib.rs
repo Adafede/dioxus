@@ -29,6 +29,7 @@
 
 mod floors;
 mod golden;
+mod lipid;
 mod parity;
 mod report;
 
@@ -36,6 +37,7 @@ use std::path::PathBuf;
 
 pub use floors::Floors;
 pub use golden::{GoldenMolecule, UnparsableCodes, load_panel};
+pub use lipid::{LipidBench, measure_lipids, render_lipid_markdown};
 pub use parity::{ParityReport, Rate, measure};
 pub use report::render_markdown;
 

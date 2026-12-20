@@ -14,6 +14,7 @@ static MEASURED: LazyLock<Measured> = LazyLock::new(|| {
         &molecules,
         &skipped,
         &root.join("apps/smellfish-rs/public/np_model.bin"),
+        &root.join("apps/lipid-selecto-rs/public/lmsd_index.bin"),
     )
     .map_err(|e| e.to_string())?;
     let mk_local = std::fs::read_to_string(root.join("mk.local")).map_err(|e| e.to_string())?;
@@ -56,6 +57,32 @@ fn parity_report_is_current() -> Result<(), String> {
     assert!(
         actual == expected,
         "docs/benchmarks/parity.md is stale; run `cargo run -p bench --bin bench --release`"
+    );
+    Ok(())
+}
+
+#[test]
+fn shipped_lmsd_index_names_the_manifest_release() -> Result<(), String> {
+    let root = bench::workspace_root();
+    let bytes = std::fs::read(root.join("apps/lipid-selecto-rs/public/lmsd_index.bin"))
+        .map_err(|e| e.to_string())?;
+    let index = lipid_core::lookup::LmsdIndex::from_bytes(&bytes).map_err(|e| e.to_string())?;
+    let manifest =
+        std::fs::read_to_string(root.join("data/manifest.toml")).map_err(|e| e.to_string())?;
+    let lmsd = manifest
+        .split("\n[")
+        .find(|section| section.starts_with("lmsd]"))
+        .ok_or("data/manifest.toml lacks [lmsd]")?;
+    let sha = lmsd
+        .lines()
+        .find_map(|l| l.strip_prefix("sha256 = \""))
+        .and_then(|v| v.strip_suffix('"'))
+        .ok_or("[lmsd] lacks sha256")?;
+    assert!(
+        index.source().contains(sha) && index.source().contains("CC BY 4.0"),
+        "lmsd_index.bin was not built from the manifest's LMSD release; \
+         rerun `cargo run -p bench --bin build-lmsd-index --release`: {}",
+        index.source()
     );
     Ok(())
 }

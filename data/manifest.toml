@@ -1,6 +1,8 @@
 # External datasets used by the oracle panel and the benchmarks.
 #
-# Nothing listed here is committed. `data/fetch.sh` downloads each file into
+# Nothing listed here is committed, except derived indexes built from it
+# (`apps/lipid-selecto-rs/public/lmsd_index.bin`, ADR-0006), which record the
+# checksum of the release they were built from. `data/fetch.sh` downloads each file into
 # `target/bench-data/` and checks its SHA-256. LIPID MAPS serves only the
 # current release at a fixed URL, so its checksum changes with each release:
 # update `sha256` and `retrieved` together, then rebuild the panel and goldens.

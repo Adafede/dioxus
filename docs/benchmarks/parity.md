@@ -14,6 +14,11 @@ Panel: 904 molecules (300 chembl, 204 example, 400 lmsd); RDKit parsed 904.
 | `NP_DISTINCT` | 0/904 (0‰) | 0 | Ertl score within 1e-3 of npscorer, distinct-bit mode |
 | `NP_COUNT_WEIGHTED` | 0/904 (0‰) | 0 | Ertl score within 1e-3 of npscorer, count-weighted mode |
 | `LMSD_SMARTS` | 774/904 (856‰) | 856 | all LMSD class SMARTS give the RDKit answer |
+| `LIPID_RULES_MAIN` | 329/400 (822‰) | 822 | LMSD rows: curated rules alone give the LMSD main class |
+| `LIPID_RULES_DECOY_CLEAN` | 282/300 (940‰) | 940 | ChEMBL rows: curated rules assign no lipid class |
+| `LIPID_LOOKUP_MAIN` | 400/400 (1000‰) | 1000 | LMSD rows: shipped LMSD index returns the main class |
+
+The `LIPID_*` rows are not RDKit comparisons: they score lipid-core against the LMSD main class recorded in the panel, and count the ChEMBL rows it leaves unclassified. Half of the LMSD rows fall in the half of LMSD the curated rules were tuned on; `lipid.md` has the full-LMSD figures.
 
 ## LMSD SMARTS disagreements
 
