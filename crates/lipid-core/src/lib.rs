@@ -6,6 +6,12 @@
 //! Moves the core chemistry, SMARTS matching, MGF block state machine,
 //! metadata tagging, and export builders out of the Dioxus browser shell.
 //!
+//! Classification looks a structure up in an LMSD index first
+//! ([`lookup::LmsdIndex`], via [`classify_blocks_with_index`]) and falls back
+//! to an ordered list of curated LIPID MAPS main-class rules. The older
+//! genetic-algorithm SMARTS are kept in [`legacy`] for comparison
+//! (ADR-0006; accuracy in `docs/benchmarks/lipid.md`).
+//!
 //! # Example
 //!
 //! ```rust
@@ -37,7 +43,9 @@ mod export;
 mod family;
 mod filter;
 mod format;
+pub mod legacy;
 mod lipids;
+pub mod lookup;
 mod parser;
 
 pub use bitset::ClassMatchSet;
@@ -53,7 +61,7 @@ pub use format::LipidFormat;
 pub use lipids::types::LipidClassification;
 pub use parser::analysis::{
     Analysis, GalleryItem, Summary, build_analysis_from_classified, build_filtered_gallery,
-    classify_blocks,
+    classify_blocks, classify_blocks_with_index,
 };
 pub use parser::block::SpectrumBlock;
 pub use parser::extractor::BlockExtractor;

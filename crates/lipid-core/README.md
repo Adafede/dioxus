@@ -10,6 +10,12 @@ filtering.
 Moves the core chemistry, SMARTS matching, MGF block state machine, metadata
 tagging, and export builders out of the Dioxus browser shell.
 
+Classification looks a structure up in an LMSD index first
+([`lookup::LmsdIndex`], via [`classify_blocks_with_index`]) and falls back to an
+ordered list of curated LIPID MAPS main-class rules. The older genetic-algorithm
+SMARTS are kept in [`legacy`] for comparison (ADR-0006; accuracy in
+`docs/benchmarks/lipid.md`).
+
 ## Example
 
 ```rust
