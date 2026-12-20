@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-//! Size-guarded `chematic` SMILES parsing and local 2D SVG depiction.
+//! Size-guarded `chematic` SMILES parsing, normalised structure keys for
+//! database lookup, and local 2D SVG depiction.
 //!
 //! Enforces SMILES byte-length (`16_384`) and atom-count (`512`) bounds before
 //! calling `chematic::smiles` or `chematic::depict`. Those pre-parse bounds are
@@ -23,10 +24,12 @@
 #![warn(missing_docs)]
 
 mod error;
+mod keys;
 mod parse;
 mod svg;
 
 pub use error::ChemParseError;
+pub use keys::{StructureKeys, key_hash, structure_keys};
 pub use parse::parse_smiles_safe;
 pub use svg::{
     empty_compact_svg, render_molecule_svg_compact, render_smiles_svg, render_smiles_svg_compact,
