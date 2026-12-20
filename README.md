@@ -67,6 +67,7 @@ dioxus/
     ├── lipid-core/           LIPID MAPS classification, LMSD SMARTS rules, filtered exports
     ├── mgf-analysis-core/    adduct grammar, precursor statistics, MS2 recalibration
     ├── smellfish-core/       natural-product evidence, verdicts, CSV, SPARQL queries
+    ├── stats-core/           streaming quantiles, moments, reservoirs, line fits
     └── workspace-gates/      repository-wide structure, surface, and ratchet checks
 ```
 

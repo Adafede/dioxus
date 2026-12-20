@@ -1,0 +1,15 @@
+[package]
+name = "stats-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Streaming quantile sketches, running moments, seeded reservoirs, and resistant line fits"
+readme.workspace = true
+repository.workspace = true
+license.workspace = true
+keywords = ["quantile", "regression", "reservoir", "statistics", "streaming"]
+categories = ["mathematics", "science"]
+publish = false
+
+[lints]
+workspace = true

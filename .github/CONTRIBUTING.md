@@ -63,7 +63,7 @@ Run `./mk --list` for the available standard gates and `local:*` tasks, or
   | `./mk tools`, `./mk actions`, `./mk shell`                                             | pinned tool versions match `mk.versions`, workflow security (`zizmor`), shell scripts (`shellcheck`)                                                                            |
   | `commits`, `ratchet`                                                                   | Conventional Commits subjects and non-decreasing coverage/debt ratchets (`mk.local`, `Cargo.toml`)                                                                              |
   | `fmt`, `tombi`, `typos`                                                                | `rustfmt`, TOML formatting & schema (`tombi`), and spelling (`.typos.toml`)                                                                                                     |
-  | `lint`, `lints-inherit`, `wasm` (`lint-wasm`)                                          | host `--all-targets --all-features` clippy (`-D warnings`), `[lints] workspace = true`, and unified `wasm32-unknown-unknown` clippy across all 16 crates/apps             |
+  | `lint`, `lints-inherit`, `wasm` (`lint-wasm`)                                          | host `--all-targets --all-features` clippy (`-D warnings`), `[lints] workspace = true`, and unified `wasm32-unknown-unknown` clippy across all 17 crates/apps             |
   | `test`                                                                                 | `cargo nextest run --workspace --locked` (host unit & integration tests, including `crates/workspace-gates/tests/gate_consistency/`) followed by `cargo test --workspace --doc --locked` |
   | `doc`                                                                                  | rustdoc across all workspace crates with `-D warnings`                                                                                                                          |
   | `deny`, `audit`, `machete`, `msrv`, `echoes`, `refquiem`, `semver`                     | licenses/bans (`deny.toml`), advisories, unused deps, declared MSRV check, duplicate code/doctest detection, removed-name check, and semver check                               |
@@ -72,9 +72,9 @@ Run `./mk --list` for the available standard gates and `local:*` tasks, or
 
 `./mk ci-nightly` runs the slower scheduled suite (`mutants`, `coverage`,
 `powerset`, `miri`, `outdated`). `.cargo/mutants.toml` scopes heavy UI/SVG/WASM
-glue exclusions and `mk.local` sets `MUTANTS_PACKAGES` to all eight Layer 0
+glue exclusions and `mk.local` sets `MUTANTS_PACKAGES` to all nine Layer 0
 domain crates (`json-count-core`, `cxsmiles-core`, `stream-io`, `mgf`,
-`chem-depict`, `lipid-core`, `mgf-analysis-core`, `smellfish-core`).
+`chem-depict`, `lipid-core`, `mgf-analysis-core`, `smellfish-core`, `stats-core`).
 
 `crates/workspace-gates/tests/gate_consistency/` checks structural invariants across the
 repository (`apps`, `.gitignore` data exclusions, `mk`, `mutants` scope,

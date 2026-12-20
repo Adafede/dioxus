@@ -18,7 +18,8 @@ Layer 1: Web Adapters, UI Design System & Workspace Gates
             ▼
 Layer 0: Pure Domain & Streaming Core Crates
             │  (stream-io, mgf, chem-depict, cxsmiles-core,
-            │   json-count-core, lipid-core, mgf-analysis-core, smellfish-core)
+            │   json-count-core, lipid-core, mgf-analysis-core, smellfish-core,
+            │   stats-core)
             │  ZERO dioxus, ZERO web-sys, host + wasm32 portable
 ```
 
@@ -41,6 +42,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `lipid-core`        | LIPID MAPS taxonomy, 86 LMSD SMARTS rules, filtering, tagging, and MGF/SMILES export         |
   | `mgf-analysis-core` | Adduct mass grammar, precursor mass-error statistics, MS2 recalibration, and diagnostics     |
   | `smellfish-core`    | Natural-product evidence assessment, typed verdicts, CSV I/O, and generic-HTTP SPARQL client |
+  | `stats-core`        | Streaming quantile sketch, running moments, seeded reservoirs, and resistant line fits        |
 
 ### Layer 1 — Web Adapters, UI & Governance (`crates/`)
 
