@@ -21,7 +21,7 @@ LOCAL_SETUP=(install-panache)
 
 # Standard gates this repository runs its own way.
 LOCAL_OVERRIDES=(
-  wasm=lint-wasm  # clippy + check all 16 wasm32 crates and apps in one pass
+  wasm=lint-wasm  # clippy + check all 17 wasm32 crates and apps in one pass
 )
 # Repository gates added to ./mk ci.
 LOCAL_CI_GATES=(license-headers readme-check feature-powerset)
@@ -30,7 +30,7 @@ LOCAL_CI_GATES=(license-headers readme-check feature-powerset)
 COVERAGE_FAIL_UNDER_LINES="84"
 # Mutation testing covers all Layer 0 logic crates; the apps are mostly Dioxus
 # rendering (`./mk local:mutants-ui` and `./mk local:mutants-mgf` run the rest on request).
-MUTANTS_PACKAGES=(json-count-core cxsmiles-core stream-io mgf chem-depict lipid-core mgf-analysis-core smellfish-core)
+MUTANTS_PACKAGES=(json-count-core cxsmiles-core stream-io mgf chem-depict lipid-core mgf-analysis-core smellfish-core stats-core)
 # `unsafe_code = "forbid"` holds workspace-wide; the remaining crates have
 # heavy chemistry/large-buffer tests or WASM/I/O dependencies that exceed
 # Miri's nightly budget.
