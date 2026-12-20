@@ -5,13 +5,11 @@
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{
-    CalibrationModel, ErrorUnit, PrecursorRecalibration, PrecursorStats, ShrinkageLambda,
-    compute_recalibration_diagnostics, cross_validated_precursor_fit,
+    ErrorUnit, PrecursorRecalibration, PrecursorStats, cross_validated_precursor_fit,
 };
 use ui::StyleBuilder;
 
 use super::UploadSignals;
-use super::diag_ui::DiagnosticsPanel;
 use super::format_ui::{compliance_grid, fmt_bucket_cumul, fmt_num, heading_style, surface_box};
 use super::plot_ui::{AbsoluteMassBiasPlot, EcdfPlot};
 use super::recalibration_ui::RecalibrationPanel;
@@ -159,19 +157,8 @@ fn precursor_fit_note(fit: Option<&PrecursorRecalibration>) -> Element {
 }
 
 #[component]
-pub(super) fn ResultsPanel(
-    signals: UploadSignals,
-    calibration_model: Signal<CalibrationModel>,
-    preferred_lambda: Signal<ShrinkageLambda>,
-    cumulative_dist_tab: Signal<ErrorUnit>,
-) -> Element {
+pub(super) fn ResultsPanel(signals: UploadSignals) -> Element {
     let metrics = signals.metrics;
-    let diagnostics = use_memo(move || {
-        let model = *calibration_model.read();
-        let guard = metrics.read();
-        let m = guard.as_ref()?;
-        compute_recalibration_diagnostics(m, model)
-    });
 
     let guard = metrics.read();
     let Some(m) = guard.as_ref() else {
@@ -203,22 +190,13 @@ pub(super) fn ResultsPanel(
             { compliance }
             { precursor_fit_note(precursor_fit.as_ref()) }
 
-            RecalibrationPanel {
-                signals,
-                calibration_model,
-                preferred_lambda,
-                diagnostics,
-                raw_retention_capped,
-            }
-
-            DiagnosticsPanel { diagnostics, cumulative_dist_tab }
+            RecalibrationPanel { signals, raw_retention_capped }
 
             div {
                 EcdfPlot {
                     title: "Observed MS1 precursor-error cumulative distribution (mDa)",
                     subtitle: "Cumulative fraction of observed MS1 errors below each tolerance cutoff (log10 scale)",
                     metrics,
-                    diagnostics,
                     unit: ErrorUnit::Mda,
                     status: signals.status,
                 }
@@ -226,7 +204,6 @@ pub(super) fn ResultsPanel(
                     title: "Observed MS1 precursor-error cumulative distribution (ppm)",
                     subtitle: "Cumulative fraction of observed MS1 errors below each ppm tolerance cutoff (log10 scale)",
                     metrics,
-                    diagnostics,
                     unit: ErrorUnit::Ppm,
                     status: signals.status,
                 }
@@ -252,9 +229,7 @@ pub(super) fn ResultsPanel(
 #[cfg(test)]
 mod tests {
     use dioxus::prelude::*;
-    use mgf_analysis_core::{
-        AdductFamily, CalibrationModel, ErrorUnit, PlotPoint, PrecursorStats, ShrinkageLambda,
-    };
+    use mgf_analysis_core::{AdductFamily, FragmentPoint, PlotPoint, PrecursorStats};
 
     use super::ResultsPanel;
     use crate::app::UploadSignals;
@@ -287,6 +262,16 @@ mod tests {
             expected_mass: Some(399.999),
         }];
         stats.unrecognized_adducts.insert("[M+UNKNOWN]+".into(), 1);
+        stats.fragment_points = (0..20_u32)
+            .flat_map(|spectrum| {
+                [100.0, 200.0, 300.0].map(|mz| FragmentPoint {
+                    spectrum: spectrum as usize,
+                    mz,
+                    ppm: 3.0 + 0.01 * mz,
+                })
+            })
+            .collect();
+        stats.fragment_spectra = 20;
 
         let mut dom = VirtualDom::new_with_props(
             |stats: PrecursorStats| {
@@ -299,16 +284,8 @@ mod tests {
                     original_mgf_content: use_signal(|| "BEGIN IONS\nEND IONS\n".to_owned()),
                     analysis_generation: upload::use_upload_gen(),
                 };
-                let calibration_model = use_signal(|| CalibrationModel::orbitrap(1.0));
-                let preferred_lambda = use_signal(ShrinkageLambda::default);
-                let cumulative_dist_tab = use_signal(|| ErrorUnit::Ppm);
                 rsx! {
-                    ResultsPanel {
-                        signals,
-                        calibration_model,
-                        preferred_lambda,
-                        cumulative_dist_tab,
-                    }
+                    ResultsPanel { signals }
                 }
             },
             stats,
@@ -325,6 +302,10 @@ mod tests {
         assert!(
             rendered.contains("<svg"),
             "ResultsPanel should render embedded SVG diagnostic charts: {rendered}"
+        );
+        assert!(
+            rendered.contains("from 60 annotated peaks in 20 spectra"),
+            "ResultsPanel should summarise the fragment fit: {rendered}"
         );
     }
 }

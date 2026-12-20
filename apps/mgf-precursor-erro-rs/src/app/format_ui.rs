@@ -4,7 +4,7 @@
 //! Shared surface styles, numeric and compliance formatters, and compliance grid.
 
 use dioxus::prelude::*;
-use mgf_analysis_core::{ErrorBucket, PrecursorStats, RecalibrationStats, usize_to_f64};
+use mgf_analysis_core::{ErrorBucket, PrecursorStats, usize_to_f64};
 use ui::StyleBuilder;
 
 use crate::plotting::tolerance_step_color;
@@ -70,34 +70,6 @@ pub(super) fn fmt_bucket_cumul(
     total: usize,
 ) -> String {
     fmt_count_pct(stats.cumulative_bucket_count(bucket), total)
-}
-
-pub(super) fn fmt_recalibration_bucket(diag: &RecalibrationStats, bucket: ErrorBucket) -> String {
-    let (series, cutoff, above) = match bucket {
-        ErrorBucket::Within0_1Mda => (&diag.error_da_after, 0.1e-3, false),
-        ErrorBucket::Within0_5Mda => (&diag.error_da_after, 0.5e-3, false),
-        ErrorBucket::Within1Mda => (&diag.error_da_after, 1.0e-3, false),
-        ErrorBucket::Within5Mda => (&diag.error_da_after, 5.0e-3, false),
-        ErrorBucket::Above5Mda => (&diag.error_da_after, 5.0e-3, true),
-        ErrorBucket::Within0_5Ppm => (&diag.error_ppm_after, 0.5, false),
-        ErrorBucket::Within1Ppm => (&diag.error_ppm_after, 1.0, false),
-        ErrorBucket::Within5Ppm => (&diag.error_ppm_after, 5.0, false),
-        ErrorBucket::Within10Ppm => (&diag.error_ppm_after, 10.0, false),
-        ErrorBucket::Above10Ppm => (&diag.error_ppm_after, 10.0, true),
-    };
-    let mut total = 0usize;
-    let mut matched = 0usize;
-    for &val in series {
-        if !val.is_finite() {
-            continue;
-        }
-        total += 1;
-        let mag = val.abs();
-        if (above && mag > cutoff) || (!above && mag <= cutoff) {
-            matched += 1;
-        }
-    }
-    fmt_count_pct(matched, total)
 }
 
 fn band_tile_style(level: usize) -> String {
@@ -207,19 +179,6 @@ mod tests {
             "above 10 ppm should report tail bucket"
         );
 
-        let mut diag = RecalibrationStats::default();
-        diag.error_da_after = vec![0.0005, 0.002];
-        diag.error_ppm_after = vec![4.0, 12.0];
-        assert_eq!(
-            fmt_recalibration_bucket(&diag, ErrorBucket::Within1Mda),
-            "1 (50.0%)",
-            "recalibrated within 1 mDa should count 1 of 2"
-        );
-        assert_eq!(
-            fmt_recalibration_bucket(&diag, ErrorBucket::Above10Ppm),
-            "1 (50.0%)",
-            "recalibrated above 10 ppm should count 1 of 2"
-        );
         assert!(
             band_tile_style(0).contains("border: 1px solid #"),
             "band tile style should include hex border color"

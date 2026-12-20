@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Recalibration diagnostic scatter and paired histogram SVG chart renderers.
+//! Fragment-recalibration scatter (ppm against m/z) and paired histogram SVG renderers.
 
 use mgf_analysis_core::{floor_to_usize, usize_to_f64};
 use plotters::prelude::*;
@@ -42,12 +42,11 @@ fn finite_bounds(first: &[f64], second: &[f64]) -> Option<(f64, f64)> {
     lo.is_finite().then_some((lo, hi))
 }
 
-fn sample_indexed(values: &[f64]) -> Vec<(f64, f64)> {
-    let pts: Vec<_> = values
+fn sample_points(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let pts: Vec<_> = points
         .iter()
-        .enumerate()
-        .filter(|(_, v)| v.is_finite())
-        .map(|(idx, &v)| (usize_to_f64(idx), v))
+        .copied()
+        .filter(|(x, y)| x.is_finite() && y.is_finite())
         .collect();
     if pts.len() <= MAX_DIAGNOSTIC_POINTS {
         pts
@@ -56,42 +55,49 @@ fn sample_indexed(values: &[f64]) -> Vec<(f64, f64)> {
     }
 }
 
-/// Renders a downsampled scatter plot comparing precursor ppm errors before and after
-/// recalibration.
+/// Renders fragment ppm errors against fragment *m/z*, before correction and
+/// after the held-out correction, as a downsampled scatter plot.
+///
+/// Each tuple is `(m/z, error before, held-out error after)` in ppm.
 ///
 /// # Errors
 ///
 /// Returns [`PlotError`] when the SVG drawing backend fails.
-pub fn render_recalibration_diagnostic_ppm(
-    errors_before: &[f64],
-    errors_after: &[f64],
-) -> Result<String, PlotError> {
-    let Some((lo, hi)) = finite_bounds(errors_before, errors_after) else {
+pub fn render_fragment_error_vs_mz(points: &[(f64, f64, f64)]) -> Result<String, PlotError> {
+    let before: Vec<(f64, f64)> = points.iter().map(|&(mz, b, _)| (mz, b)).collect();
+    let after: Vec<(f64, f64)> = points.iter().map(|&(mz, _, a)| (mz, a)).collect();
+    let ys = |pts: &[(f64, f64)]| pts.iter().map(|p| p.1).collect::<Vec<_>>();
+    let xs: Vec<f64> = before
+        .iter()
+        .filter(|p| p.1.is_finite())
+        .map(|p| p.0)
+        .collect();
+    let (Some((lo, hi)), Some((x_lo, x_hi))) = (
+        finite_bounds(&ys(&before), &ys(&after)),
+        finite_bounds(&xs, &[]),
+    ) else {
         return Ok(String::new());
     };
     let span = ((hi / 2.0 - lo / 2.0) * 2.0).max(1.0);
     let y_lo = span.mul_add(-0.1, lo);
     let y_hi = span.mul_add(0.1, hi);
-    let x_hi = usize_to_f64(errors_before.len().max(errors_after.len()));
-    let before_pts = sample_indexed(errors_before);
-    let after_pts = sample_indexed(errors_after);
+    let x_pad = ((x_hi / 2.0 - x_lo / 2.0) * 0.1).max(1.0);
+    let before_pts = sample_points(&before);
+    let after_pts = sample_points(&after);
 
     let mut svg = String::new();
     {
         let root = SVGBackend::with_string(&mut svg, (1200, 400)).into_drawing_area();
         root.fill(&WHITE)?;
         let mut chart = ChartBuilder::on(&root)
-            .caption(
-                "Precursor Error (ppm) Before and After Recalibration",
-                ("sans-serif", 20),
-            )
+            .caption("Fragment error (ppm) against m/z", ("sans-serif", 20))
             .margin(15)
             .x_label_area_size(40)
             .y_label_area_size(50)
-            .build_cartesian_2d(0.0..x_hi, y_lo..y_hi)?;
+            .build_cartesian_2d((x_lo - x_pad)..(x_hi + x_pad), y_lo..y_hi)?;
         chart
             .configure_mesh()
-            .x_desc("Sample Index")
+            .x_desc("Fragment m/z")
             .y_desc("Error (ppm)")
             .draw()?;
 
@@ -103,7 +109,7 @@ pub fn render_recalibration_diagnostic_ppm(
         let post = filled_rgba(AFTER_RGB, 0.6);
         chart
             .draw_series(after_pts.into_iter().map(|p| Circle::new(p, 2, post)))?
-            .label("After")
+            .label("Held-out after")
             .legend(move |(x, y)| Circle::new((x + 8, y), 4, post));
 
         chart
@@ -170,12 +176,13 @@ fn build_hist_data(
     })
 }
 
-/// Renders a paired histogram of precursor ppm errors before and after recalibration.
+/// Renders a paired histogram of fragment ppm errors before correction and
+/// after the held-out correction.
 ///
 /// # Errors
 ///
 /// Returns [`PlotError`] when the SVG drawing backend fails.
-pub fn render_recalibration_diagnostic_histogram(
+pub fn render_fragment_error_histogram(
     errors_before: &[f64],
     errors_after: &[f64],
     bin_count: usize,
@@ -194,7 +201,7 @@ pub fn render_recalibration_diagnostic_histogram(
         root.fill(&WHITE)?;
         let mut chart = ChartBuilder::on(&root)
             .caption(
-                "Error Distribution: Before vs After Recalibration",
+                "Fragment error distribution: before vs held-out after",
                 ("sans-serif", 20),
             )
             .margin(15)
@@ -213,7 +220,7 @@ pub fn render_recalibration_diagnostic_histogram(
                 let x = usize_to_f64(i).mul_add(bin_w, hist.lo);
                 Rectangle::new([(x, 0), (bin_w.mul_add(0.45, x), c)], before_style)
             }))?
-            .label("MS2 before")
+            .label("Before")
             .legend(move |(x, y)| Rectangle::new([(x, y - 5), (x + 12, y + 5)], before_style));
 
         let after_style = filled_rgba(AFTER_RGB, 0.6);
@@ -222,7 +229,7 @@ pub fn render_recalibration_diagnostic_histogram(
                 let x = bin_w.mul_add(0.45, usize_to_f64(i).mul_add(bin_w, hist.lo));
                 Rectangle::new([(x, 0), (bin_w.mul_add(0.45, x), c)], after_style)
             }))?
-            .label("MS2 after")
+            .label("Held-out after")
             .legend(move |(x, y)| Rectangle::new([(x, y - 5), (x + 12, y + 5)], after_style));
 
         chart
@@ -251,21 +258,25 @@ mod tests {
 
     #[test]
     fn render_ppm_empty_arrays_returns_ok_empty() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_ppm(&[], &[])?;
+        let svg = render_fragment_error_vs_mz(&[])?;
         assert_eq!(svg, "", "empty arrays should return empty SVG");
         Ok(())
     }
 
     #[test]
     fn render_ppm_all_nan_returns_ok_empty() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_ppm(&[f64::NAN], &[f64::NAN])?;
+        let svg = render_fragment_error_vs_mz(&[(100.0, f64::NAN, f64::NAN)])?;
         assert_eq!(svg, "", "all-NaN arrays should return empty SVG");
         Ok(())
     }
 
     #[test]
     fn render_ppm_valid_values_returns_ok_with_svg() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_ppm(&[1.0, -2.0, 3.0], &[0.5, -0.3])?;
+        let svg = render_fragment_error_vs_mz(&[
+            (100.0, 1.0, 0.5),
+            (150.0, -2.0, -0.3),
+            (200.0, 3.0, f64::NAN),
+        ])?;
         assert!(svg.contains("<svg"), "expected SVG root element");
         assert!(
             svg.contains("<polyline") || svg.contains("<path") || svg.contains("<circle"),
@@ -276,10 +287,11 @@ mod tests {
 
     #[test]
     fn render_ppm_inf_values_filtered_returns_ok_with_svg() {
-        let result = render_recalibration_diagnostic_ppm(
-            &[1.0, f64::INFINITY, 3.0],
-            &[0.5, f64::NEG_INFINITY, -0.3],
-        );
+        let result = render_fragment_error_vs_mz(&[
+            (100.0, 1.0, 0.5),
+            (150.0, f64::INFINITY, f64::NEG_INFINITY),
+            (f64::INFINITY, 3.0, -0.3),
+        ]);
         assert!(
             result.is_ok(),
             "inf values should be filtered, not panic, got {result:?}"
@@ -288,28 +300,28 @@ mod tests {
 
     #[test]
     fn render_histogram_empty_arrays_returns_ok_empty() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_histogram(&[], &[], 10)?;
+        let svg = render_fragment_error_histogram(&[], &[], 10)?;
         assert_eq!(svg, "", "empty arrays should return empty histogram SVG");
         Ok(())
     }
 
     #[test]
     fn render_histogram_zero_bin_count_returns_ok_empty() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_histogram(&[1.0, 2.0], &[3.0], 0)?;
+        let svg = render_fragment_error_histogram(&[1.0, 2.0], &[3.0], 0)?;
         assert_eq!(svg, "", "zero bin count should return empty SVG");
         Ok(())
     }
 
     #[test]
     fn render_histogram_all_nan_returns_ok_empty() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_histogram(&[f64::NAN], &[f64::NAN], 5)?;
+        let svg = render_fragment_error_histogram(&[f64::NAN], &[f64::NAN], 5)?;
         assert_eq!(svg, "", "all-NaN histogram input should return empty SVG");
         Ok(())
     }
 
     #[test]
     fn render_histogram_single_bin_single_value_returns_ok() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_histogram(&[1.0], &[], 1)?;
+        let svg = render_fragment_error_histogram(&[1.0], &[], 1)?;
         assert!(svg.contains("<svg"), "expected SVG root element");
         assert!(svg.contains("<rect"), "expected histogram bar <rect>");
         Ok(())
@@ -327,7 +339,7 @@ mod tests {
 
     #[test]
     fn render_histogram_uniform_dataset_produces_non_degenerate_bars() -> Result<(), PlotError> {
-        let svg = render_recalibration_diagnostic_histogram(&[5.0, 5.0, 5.0], &[5.0], 10)?;
+        let svg = render_fragment_error_histogram(&[5.0, 5.0, 5.0], &[5.0], 10)?;
         assert!(svg.contains("<svg"), "expected SVG root element");
         assert!(
             svg.contains("<rect"),
@@ -343,24 +355,27 @@ mod tests {
 
     #[test]
     fn render_histogram_embeds_before_and_after_series_legend() -> Result<(), PlotError> {
-        let ppm_svg = render_recalibration_diagnostic_ppm(&[-5.0, 2.0, 4.0], &[-0.5, 0.2, 0.4])?;
+        let ppm_svg = render_fragment_error_vs_mz(&[
+            (100.0, -5.0, -0.5),
+            (150.0, 2.0, 0.2),
+            (200.0, 4.0, 0.4),
+        ])?;
         assert!(
             ppm_svg.contains("rgb(255,140,0)") || ppm_svg.contains("#FF8C00"),
             "diagnostic scatter must use MS2_BEFORE_RGB (orange): {ppm_svg}"
         );
-        let svg =
-            render_recalibration_diagnostic_histogram(&[-5.0, 2.0, 4.0], &[-0.5, 0.2, 0.4], 10)?;
+        let svg = render_fragment_error_histogram(&[-5.0, 2.0, 4.0], &[-0.5, 0.2, 0.4], 10)?;
         assert!(
             svg.contains("rgb(255,140,0)") || svg.contains("#FF8C00"),
             "histogram must use MS2_BEFORE_RGB (orange): {svg}"
         );
         assert!(
-            svg.contains("MS2 before"),
-            "expected MS2 before legend label in SVG"
+            svg.contains("Before"),
+            "expected Before legend label in SVG"
         );
         assert!(
-            svg.contains("MS2 after"),
-            "expected MS2 after legend label in SVG"
+            svg.contains("Held-out after"),
+            "expected held-out legend label in SVG"
         );
         Ok(())
     }

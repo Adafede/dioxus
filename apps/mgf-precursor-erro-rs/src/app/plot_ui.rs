@@ -4,7 +4,7 @@
 //! Interactive ECDF and signed mass-bias plot cards with SVG download controls.
 
 use dioxus::prelude::*;
-use mgf_analysis_core::{ErrorUnit, PrecursorStats, RecalibrationStats};
+use mgf_analysis_core::{ErrorUnit, PrecursorStats};
 use ui::StyleBuilder;
 
 use super::format_ui::{error_banner_style, heading_style};
@@ -127,51 +127,16 @@ fn plot_card(
     }
 }
 
-const fn ecdf_labels(
-    default_title: &'static str,
-    default_subtitle: &'static str,
-    unit: ErrorUnit,
-    recalibrated: bool,
-) -> (&'static str, &'static str) {
-    if !recalibrated {
-        return (default_title, default_subtitle);
-    }
-    let heading = match unit {
-        ErrorUnit::Mda => "Recalibrated MS2 precursor-peak error cumulative distribution (mDa)",
-        ErrorUnit::Ppm => "Recalibrated MS2 precursor-peak error cumulative distribution (ppm)",
-    };
-    (
-        heading,
-        "Cumulative fraction after active MS2 recalibration (log10 scale)",
-    )
-}
-
 #[component]
 pub(super) fn EcdfPlot(
     title: &'static str,
     subtitle: &'static str,
     metrics: Signal<Option<PrecursorStats>>,
-    diagnostics: Memo<Option<RecalibrationStats>>,
     unit: ErrorUnit,
     status: Signal<String>,
 ) -> Element {
     let thresholds = unit.plot_thresholds();
     let svg_memo = use_memo(move || {
-        let recalibrated_vals = diagnostics.read().as_ref().map(|d| match unit {
-            ErrorUnit::Mda => d
-                .error_da_after
-                .iter()
-                .map(|v| v.abs() * 1000.0)
-                .collect::<Vec<_>>(),
-            ErrorUnit::Ppm => d.error_ppm_after.iter().copied().map(f64::abs).collect(),
-        });
-        if let Some(vals) = recalibrated_vals {
-            let (heading, _) = ecdf_labels(title, subtitle, unit, true);
-            return render_ecdf_svg(heading, &vals, thresholds, unit)
-                .map(make_svg_responsive)
-                .map_err(|e| e.to_string());
-        }
-        let (heading, _) = ecdf_labels(title, subtitle, unit, false);
         let svg = {
             let m_guard = metrics.read();
             let Some(m) = m_guard.as_ref() else {
@@ -184,18 +149,17 @@ pub(super) fn EcdfPlot(
                         .iter()
                         .map(|v| v * 1000.0)
                         .collect();
-                    render_ecdf_svg(heading, &vals, thresholds, unit)
+                    render_ecdf_svg(title, &vals, thresholds, unit)
                 }
                 ErrorUnit::Ppm => {
-                    render_ecdf_svg(heading, &m.absolute_error_ppm_values, thresholds, unit)
+                    render_ecdf_svg(title, &m.absolute_error_ppm_values, thresholds, unit)
                 }
             }
         };
         svg.map(make_svg_responsive).map_err(|e| e.to_string())
     });
 
-    let (eff_title, eff_sub) = ecdf_labels(title, subtitle, unit, diagnostics.read().is_some());
-    plot_card(eff_title, eff_sub, None, svg_memo, status)
+    plot_card(title, subtitle, None, svg_memo, status)
 }
 
 #[component]
@@ -231,20 +195,4 @@ pub(super) fn AbsoluteMassBiasPlot(
         _ => None,
     };
     plot_card(title, subtitle, outlier_note, svg_memo, status)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ecdf_labels;
-    use mgf_analysis_core::ErrorUnit;
-
-    #[test]
-    fn ecdf_labels_for_recalibrated_use_ms2_precursor_heading() {
-        let (recalibrated_title, _) = ecdf_labels("MS1", "MS1 sub", ErrorUnit::Ppm, true);
-        assert!(
-            recalibrated_title.contains("MS2 precursor-peak error")
-                && !recalibrated_title.contains("fragment-error"),
-            "unexpected recalibrated ECDF title: {recalibrated_title}"
-        );
-    }
 }

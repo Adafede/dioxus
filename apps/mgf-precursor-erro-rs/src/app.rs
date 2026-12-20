@@ -11,17 +11,15 @@
 use dioxus::events::{DragData, FormData};
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
-use mgf_analysis_core::{CalibrationModel, ErrorUnit, PrecursorStats, ShrinkageLambda};
+use mgf_analysis_core::PrecursorStats;
 use ui::{
     DocumentHead, EdamAnnotations, EdamTerm, SimpleAnalyticsBadge, StyleBuilder, UploadZone,
     WebMcpConfig, skip_link,
 };
 
 mod browser;
-mod diag_ui;
 mod format_ui;
 mod plot_ui;
-mod recalibration_table;
 mod recalibration_ui;
 mod summary;
 mod warnings_ui;
@@ -116,9 +114,6 @@ pub fn app() -> Element {
         original_mgf_content: use_signal(String::new),
         analysis_generation: upload::use_upload_gen(),
     };
-    let calibration_model = use_signal(|| CalibrationModel::None);
-    let preferred_lambda = use_signal(ShrinkageLambda::default);
-    let cumulative_dist_tab = use_signal(|| ErrorUnit::Mda);
 
     let on_file_change = move |evt: Event<FormData>| {
         browser::attempt_analysis_from_files(&evt.data().files(), signals);
@@ -168,7 +163,7 @@ pub fn app() -> Element {
 
                     example_load_button { signals }
 
-                    ResultsPanel { signals, calibration_model, preferred_lambda, cumulative_dist_tab }
+                    ResultsPanel { signals }
                 }
             }
         }

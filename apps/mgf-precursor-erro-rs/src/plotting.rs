@@ -8,19 +8,15 @@ use plotters::style::{RGBAColor, RGBColor, ShapeStyle};
 use prismatica::crameri::BATLOW;
 
 pub(crate) mod bias_chart;
-pub(crate) mod cumul_chart;
 pub(crate) mod diag_charts;
 pub(crate) mod ecdf_chart;
 pub(crate) mod svg_helpers;
 
-pub use diag_charts::{
-    render_recalibration_diagnostic_histogram, render_recalibration_diagnostic_ppm,
-};
+pub use diag_charts::{render_fragment_error_histogram, render_fragment_error_vs_mz};
 
 pub(crate) const MESH_AXIS_RGB: RGBColor = RGBColor(148, 163, 184);
 pub(crate) const MESH_LIGHT_RGB: RGBColor = RGBColor(226, 232, 240);
 pub(crate) const MESH_BOLD_RGB: RGBColor = RGBColor(100, 116, 139);
-pub(crate) const MS1_BEFORE_RGB: RGBColor = RGBColor(68, 119, 170);
 pub(crate) const MS2_BEFORE_RGB: RGBColor = RGBColor(255, 140, 0);
 pub(crate) const AFTER_RGB: RGBColor = RGBColor(34, 136, 51);
 

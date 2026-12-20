@@ -1,167 +1,90 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! MS2 recalibration model controls, lambda slider, compliance preview, and MGF export.
+//! Fragment recalibration from annotated MS2 peaks: cross-validated fit,
+//! held-out error, diagnostic charts, and recalibrated MGF export.
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{
-    CalibrationModel, RecalibrationStats, ShrinkageLambda, generate_recalibrated_mgf,
+    FRAGMENT_SEARCH, FragmentRecalibration, MAX_FRAGMENT_SPECTRA, TOP_PEAKS,
+    cross_validated_fragment_fit, generate_recalibrated_mgf,
 };
 use ui::StyleBuilder;
 
 use super::UploadSignals;
 use super::browser::download_recalibrated_mgf;
-use super::format_ui::{
-    alert_banner_style, compliance_grid, fmt_recalibration_bucket, heading_style,
-};
+use super::format_ui::{alert_banner_style, error_banner_style, heading_style, surface_box};
+use crate::plotting::svg_helpers::make_svg_responsive;
+use crate::plotting::{render_fragment_error_histogram, render_fragment_error_vs_mz};
 
-fn lambda_slider_control(
-    mut calibration_model: Signal<CalibrationModel>,
-    mut preferred_lambda: Signal<ShrinkageLambda>,
-    active_lambda: ShrinkageLambda,
-    label_style: &str,
-) -> Element {
+/// Spectrum-grouped folds for the fragment fit.
+const FRAGMENT_FIT_FOLDS: usize = 5;
+
+fn chart(svg: &Result<String, String>) -> Element {
+    match svg {
+        Ok(svg) => rsx! { div { dangerous_inner_html: "{svg}" } },
+        Err(err) => rsx! {
+            div { role: "alert", style: error_banner_style(""), "Unable to render chart: {err}" }
+        },
+    }
+}
+
+fn fit_summary(fit: &FragmentRecalibration) -> Element {
+    let slope_per_100 = fit.fit.slope * 100.0;
     rsx! {
-        div {
-            label { style: label_style.to_owned(), "Lambda (λ): {active_lambda.get():.2}" }
-            input {
-                r#type: "range",
-                min: "0.0",
-                max: "1.0",
-                step: "0.05",
-                value: "{active_lambda.get()}",
-                oninput: move |evt| {
-                    if let Ok(v) = evt.value().parse::<f64>() {
-                        let clamped = ShrinkageLambda::clamped(v);
-                        preferred_lambda.set(clamped);
-                        let updated = calibration_model.read().with_lambda(clamped);
-                        calibration_model.set(updated);
-                    }
-                },
-                style: StyleBuilder::new().width("100%").cursor("pointer").build(),
-            }
-            p {
-                style: heading_style("0.4rem 0 0", "0.85rem", "#0ea5e9"),
-                "0 = no correction, 1 = full correction"
-            }
+        p { style: heading_style("0 0 0.6rem", "0.9rem", "#1e3a8a"),
+            "Fitted fragment error: {fit.fit.intercept:.2} ppm {slope_per_100:+.3} ppm per 100 m/z, "
+            "from {fit.points} annotated peaks in {fit.spectra} spectra ({fit.folds}-fold, grouped by spectrum). "
+            "Median |error| {fit.before_median_abs_ppm:.2} ppm before; "
+            "{fit.held_out_median_abs_ppm:.2} ppm on spectra held out of the fit."
         }
     }
 }
 
-struct ControlStyles {
-    panel: String,
-    label: String,
-    select: String,
-    grid: String,
-}
-
-fn control_styles() -> ControlStyles {
-    ControlStyles {
-        panel: StyleBuilder::new()
-            .property("margin-top", "1.5rem")
-            .padding("1.2rem")
-            .border("2px solid #3b82f6")
-            .border_radius("16px")
-            .property(
-                "background",
-                "linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%)",
-            )
-            .build(),
-        label: StyleBuilder::new()
-            .display("block")
-            .font_weight("600")
-            .color("#1e40af")
-            .property("margin-bottom", "0.4rem")
-            .build(),
-        select: StyleBuilder::new()
-            .width("100%")
-            .padding("0.5rem")
-            .border("1px solid #0ea5e9")
-            .border_radius("8px")
-            .property("background", "white")
-            .color("#1e40af")
-            .font_weight("500")
-            .cursor("pointer")
-            .build(),
-        grid: StyleBuilder::new()
-            .display("grid")
-            .property("grid-template-columns", "1fr 1fr")
-            .gap("1rem")
-            .property("margin-bottom", "1rem")
-            .build(),
-    }
-}
-
-fn recalibration_controls(
-    mut calibration_model: Signal<CalibrationModel>,
-    preferred_lambda: Signal<ShrinkageLambda>,
-) -> Element {
-    let current_model = *calibration_model.read();
-    let active_lambda = current_model
-        .shrinkage()
-        .unwrap_or_else(|| *preferred_lambda.read());
-    let styles = control_styles();
-    let selected_value = match current_model {
-        CalibrationModel::None => "none",
-        CalibrationModel::TOFDa { .. } => "tof",
-        CalibrationModel::OrbitrapPPM { .. } => "orbitrap",
-    };
-    let is_active = current_model.is_active();
-
+fn method_note() -> Element {
+    let ppm = FRAGMENT_SEARCH.ppm;
+    let mda = FRAGMENT_SEARCH.da * 1000.0;
     rsx! {
-        div {
-            style: styles.panel,
-            h2 { style: heading_style("0 0 0.8rem", "1.1rem", "#1e40af"), "MS2 Fragment Recalibration" }
-            p {
-                style: heading_style("0 0 1rem", "0.95rem", "#1e40af"),
-                "Apply precursor-driven recalibration to MS2 fragments using the discrepancy between MS1 and MS2 precursor m/z."
-            }
-            div {
-                style: styles.grid,
-                div {
-                    label { style: styles.label.clone(), "Calibration Model" }
-                    select {
-                        value: selected_value,
-                        onchange: move |evt| {
-                            let lam = *preferred_lambda.read();
-                            calibration_model.set(match evt.value().as_str() {
-                                "tof" => CalibrationModel::TOFDa { lambda: lam },
-                                "orbitrap" => CalibrationModel::OrbitrapPPM { lambda: lam },
-                                _ => CalibrationModel::None,
-                            });
-                        },
-                        style: styles.select,
-                        option { value: "none", "None (No Correction)" }
-                        option { value: "tof", "TOF (Absolute Da)" }
-                        option { value: "orbitrap", "Orbitrap (ppm)" }
-                    }
-                }
-                if is_active {
-                    { lambda_slider_control(
-                        calibration_model,
-                        preferred_lambda,
-                        active_lambda,
-                        &styles.label,
-                    ) }
-                }
-            }
+        p { style: heading_style("0 0 0.8rem", "0.85rem", "#475569"),
+            "A peak is used when exactly one even-electron sub-formula of the precursor ion lies within {ppm} ppm or {mda} mDa of it, whichever is wider. "
+            "Only the {TOP_PEAKS} most intense peaks of the first {MAX_FRAGMENT_SPECTRA} spectra that carry a FORMULA or SMILES "
+            "and a singly charged ADDUCT are searched, so errors beyond the search window are not seen."
         }
     }
 }
 
 #[component]
-pub(super) fn RecalibrationPanel(
-    signals: UploadSignals,
-    calibration_model: Signal<CalibrationModel>,
-    preferred_lambda: Signal<ShrinkageLambda>,
-    diagnostics: Memo<Option<RecalibrationStats>>,
-    raw_retention_capped: bool,
-) -> Element {
+pub(super) fn RecalibrationPanel(signals: UploadSignals, raw_retention_capped: bool) -> Element {
+    let metrics = signals.metrics;
     let raw_mgf = signals.original_mgf_content;
     let file_name = signals.file_name;
     let mut status = signals.status;
+    let fit = use_memo(move || {
+        let guard = metrics.read();
+        cross_validated_fragment_fit(&guard.as_ref()?.fragment_points, FRAGMENT_FIT_FOLDS)
+    });
+    let charts = use_memo(move || {
+        let guard = fit.read();
+        let Some(fit) = guard.as_ref() else {
+            return (Ok(String::new()), Ok(String::new()));
+        };
+        let before: Vec<f64> = fit.residuals_ppm.iter().map(|r| r.1).collect();
+        let after: Vec<f64> = fit.residuals_ppm.iter().map(|r| r.2).collect();
+        let scatter = render_fragment_error_vs_mz(&fit.residuals_ppm)
+            .map(make_svg_responsive)
+            .map_err(|e| e.to_string());
+        let hist = render_fragment_error_histogram(&before, &after, 24)
+            .map(make_svg_responsive)
+            .map_err(|e| e.to_string());
+        (scatter, hist)
+    });
+
+    let annotated = metrics
+        .read()
+        .as_ref()
+        .map_or((0, 0), |m| (m.fragment_points.len(), m.fragment_spectra));
     let has_raw = !raw_mgf.read().is_empty();
-    let is_active = calibration_model.read().is_active();
+    let has_fit = fit.read().is_some();
     let dl_btn_style = StyleBuilder::new()
         .property("margin-top", "1rem")
         .width("100%")
@@ -173,44 +96,43 @@ pub(super) fn RecalibrationPanel(
         .font_size("0.95rem")
         .font_weight("700")
         .cursor("pointer")
-        .transition("background 0.2s")
         .build();
 
     rsx! {
-        { recalibration_controls(calibration_model, preferred_lambda) }
-
-        if let Some(diag) = diagnostics.read().as_ref() {
-            { compliance_grid(
-                "MS2-to-MS1 alignment of the precursor peak",
-                &format!(
-                    "Precursor peak in MS2 after shifting MS2 towards MS1 (n = {} sampled spectra). \
-                     This measures the peak the shift was computed from, so it shows how far MS2 \
-                     now agrees with MS1, not how accurate the fragments are; MS1 bias is carried over.",
-                    diag.sample_count
-                ),
-                |bucket| fmt_recalibration_bucket(diag, bucket),
-            ) }
-        }
-
-        if has_raw && is_active {
-            button {
-                r#type: "button",
-                style: dl_btn_style,
-                onclick: move |_| {
-                    let model = *calibration_model.read();
-                    let out = generate_recalibrated_mgf(&raw_mgf.read(), model);
-                    let dl_res = download_recalibrated_mgf(&file_name.read(), &out);
-                    match dl_res {
-                        Ok(dl) => status.set(format!("Downloaded: {dl}")),
-                        Err(err) => status.set(format!("Download error: {err}")),
-                    }
-                },
-                "Download Recalibrated MGF"
+        div {
+            style: surface_box("1.5rem", "1.2rem", "16px").border("1px solid #bfdbfe").build(),
+            h2 { style: heading_style("0 0 0.6rem", "1.1rem", "#1e40af"), "MS2 fragment recalibration" }
+            { method_note() }
+            if let Some(fit) = fit.read().as_ref() {
+                { fit_summary(fit) }
+                { chart(&charts.read().0) }
+                { chart(&charts.read().1) }
+            } else {
+                div {
+                    style: alert_banner_style("1px solid #cbd5e1", "#f8fafc", "#334155", "0"),
+                    "Too few annotated fragments for a cross-validated fit ({annotated.0} peaks in {annotated.1} spectra; "
+                    "at least {FRAGMENT_FIT_FOLDS * 3} spectra are needed)."
+                }
             }
-        } else if raw_retention_capped && is_active {
-            div {
-                style: alert_banner_style("1px solid #fcd34d", "#fffbeb", "#92400e", "1rem"),
-                "Recalibrated MGF export is disabled for files larger than 64 MiB because raw spectrum lines are not retained above that limit; precursor error diagnostics above still cover the entire file."
+            if has_raw && has_fit {
+                button {
+                    r#type: "button",
+                    style: dl_btn_style,
+                    onclick: move |_| {
+                        let Some(fit) = fit.read().clone() else { return };
+                        let out = generate_recalibrated_mgf(&raw_mgf.read(), &fit);
+                        match download_recalibrated_mgf(&file_name.read(), &out) {
+                            Ok(dl) => status.set(format!("Downloaded: {dl}")),
+                            Err(err) => status.set(format!("Download error: {err}")),
+                        }
+                    },
+                    "Download recalibrated MGF"
+                }
+            } else if raw_retention_capped && has_fit {
+                div {
+                    style: alert_banner_style("1px solid #fcd34d", "#fffbeb", "#92400e", "1rem"),
+                    "Recalibrated MGF export is disabled for files larger than 64 MiB because raw spectrum lines are not retained above that limit."
+                }
             }
         }
     }

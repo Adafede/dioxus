@@ -212,7 +212,7 @@ fn golden_ertl_scores_distinguish_natural_products_and_preserve_symmetry_multipl
         Err(SmellfishError::InvalidSmiles(_))
     ));
 
-    // Exercise u64_ratio scaling when total_count > u32::MAX (`shift > 0`), plus mult == 0 skipping.
+    // Exercise u64_ratio scaling when the fragment total exceeds u32::MAX (`shift > 0`), plus mult == 0 skipping.
     let mut entry = Vec::with_capacity(8);
     entry.extend_from_slice(&42u32.to_le_bytes());
     entry.extend_from_slice(&1.5f32.to_le_bytes());
