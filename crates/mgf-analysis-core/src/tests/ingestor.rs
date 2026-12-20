@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use mgf::{MgfBlock, MgfHeader};
 
@@ -12,9 +13,9 @@ use crate::{MAX_RAW_RETENTION_BYTES, PrecursorStats, WarningDetail, append_retai
 fn keeps_full_precision_when_computing_error() {
     let block = MgfBlock {
         header: MgfHeader {
-            latest_precursor_mz: Some(100.1234),
+            latest_precursor_mz: Some(101.130_7),
             exact_mass: Some(100.123_456_789),
-            charge: Some("1".to_string()),
+            charge: Some("1+".to_string()),
             ..Default::default()
         },
         ..Default::default()
@@ -33,14 +34,133 @@ fn keeps_full_precision_when_computing_error() {
     );
 
     assert_eq!(metrics.spectra, 1);
-    let expected_error = 100.1234_f64 - 100.123_456_789_f64;
+    // Positive polarity without an adduct means [M+H]+: M + H - e.
+    let expected_mz = 100.123_456_789_f64 + 1.007_825_032_2 - 0.000_548_579_909_044_1;
+    let expected_error = 101.130_7_f64 - expected_mz;
     assert!((metrics.abs_error_da_mean - expected_error.abs()).abs() < 1e-12);
+}
+
+#[test]
+fn unknown_polarity_without_adduct_is_unresolved_not_m_over_z() {
+    let stats = ingest_lines(
+        "BEGIN IONS\nPEPMASS=401.0\nEXACTMASS=400.0\nCHARGE=1\nEND IONS".lines(),
+        |_| {},
+    );
+    assert_eq!(stats.spectra, 0, "no expected m/z can be computed");
+    assert_eq!(stats.unresolved_ionization, 1, "counted as unresolved");
+    assert_eq!(stats.skipped_spectra, 1, "and skipped");
+}
+
+#[test]
+fn charge_header_contradicting_adduct_is_reported_not_divided() {
+    let stats = ingest_lines(
+        "BEGIN IONS\nPEPMASS=201.0\nEXACTMASS=400.0\nADDUCT=[M+H]+\nCHARGE=2+\nEND IONS".lines(),
+        |_| {},
+    );
+    assert_eq!(stats.spectra, 0, "inconsistent record not scored");
+    assert_eq!(
+        stats.sorted_charge_mismatches(),
+        vec![("[M+H]+ | CHARGE=2+", 1)],
+        "mismatch reported with both labels"
+    );
+}
+
+#[test]
+fn unsigned_bracketed_adduct_infers_polarity_and_charge_from_terms() {
+    // [M+2H] without a sign: two protons, positive, z = 2, electrons removed.
+    let m = 500.0_f64;
+    let h = 1.007_825_032_2_f64;
+    let e = 0.000_548_579_909_044_1_f64;
+    let expected = 2.0f64.mul_add(h - e, m) / 2.0;
+    let text = format!("BEGIN IONS\nPEPMASS={expected}\nEXACTMASS={m}\nADDUCT=[M+2H]\nEND IONS");
+    let stats = ingest_lines(text.lines(), |_| {});
+    assert_eq!(stats.spectra, 1, "scored");
+    assert!(
+        stats.abs_error_da_mean < 1e-9,
+        "error {}",
+        stats.abs_error_da_mean
+    );
+}
+
+#[test]
+fn nested_begin_ions_block_is_analysed_and_counted() {
+    let text = "BEGIN IONS\nPEPMASS=401.0\nEXACTMASS=400.0\nIONMODE=positive\n\
+BEGIN IONS\nPEPMASS=301.0\nEXACTMASS=300.0\nIONMODE=positive\nEND IONS";
+    let stats = ingest_lines(text.lines(), |_| {});
+    assert_eq!(stats.total_spectra, 2, "both blocks seen");
+    assert_eq!(stats.spectra, 2, "both blocks scored");
+    assert_eq!(stats.unterminated_blocks, 1, "implicit close counted");
+}
+
+#[test]
+fn ms1_blocks_are_skipped_and_counted() {
+    let text = "BEGIN IONS\nMSLEVEL=1\nPEPMASS=401.0\nEXACTMASS=400.0\nIONMODE=positive\nEND IONS";
+    let stats = ingest_lines(text.lines(), |_| {});
+    assert_eq!(stats.spectra, 0, "MS1 not scored");
+    assert_eq!(stats.ms1_blocks_skipped, 1, "MS1 counted");
+}
+
+#[test]
+fn precursor_type_key_is_used_when_adduct_is_absent() {
+    let text = "BEGIN IONS\nPEPMASS=422.98923\nEXACTMASS=400.0\nPRECURSOR_TYPE=[M+Na]+\nEND IONS";
+    let stats = ingest_lines(text.lines(), |_| {});
+    assert_eq!(stats.spectra, 1, "scored with the MS-DIAL key");
+    assert!(
+        stats.abs_error_da_mean < 1e-4,
+        "error {}",
+        stats.abs_error_da_mean
+    );
+}
+
+#[test]
+fn disagreeing_reference_masses_are_reported() {
+    // Caffeine is C8H10N4O2 (194.0804); an EXACTMASS of 195.0 contradicts it.
+    let text = "BEGIN IONS\nPEPMASS=196.0\nEXACTMASS=195.0\nFORMULA=C8H10N4O2\n\
+ADDUCT=[M+H]+\nEND IONS";
+    let stats = ingest_lines(text.lines(), |_| {});
+    assert_eq!(
+        stats.sorted_reference_mass_conflicts(),
+        vec![("C8H10N4O2", 1)],
+        "conflict keyed by formula when no SMILES"
+    );
+    assert_eq!(stats.spectra, 1, "still scored using EXACTMASS precedence");
+}
+
+#[test]
+fn signed_bias_summary_reports_systematic_offset() {
+    let mut text = String::new();
+    for i in 0..101 {
+        let m = 300.0 + f64::from(i);
+        let offset_ppm = 3.0 + f64::from(i % 3) - 1.0;
+        let expected = m + 1.007_825_032_2 - 0.000_548_579_909_044_1;
+        let observed = expected * (1.0 + offset_ppm * 1e-6);
+        let _ = writeln!(
+            text,
+            "BEGIN IONS\nPEPMASS={observed}\nEXACTMASS={m}\nADDUCT=[M+H]+\nEND IONS"
+        );
+    }
+    let stats = ingest_lines(text.lines(), |_| {});
+    assert!(
+        (stats.signed_error_ppm.mean - 3.0).abs() < 0.05,
+        "mean bias {}",
+        stats.signed_error_ppm.mean
+    );
+    assert!(
+        (stats.signed_error_ppm.median - 3.0).abs() < 1e-6,
+        "median bias {}",
+        stats.signed_error_ppm.median
+    );
+    assert!(
+        stats.signed_error_ppm.robust_sigma > 0.0,
+        "spread is positive"
+    );
+    assert_eq!(stats.signed_error_ppm.count, 101, "all scored");
 }
 
 #[test]
 fn pepmass_with_intensity_and_missing_are_handled_properly() {
     let scored = ingest_lines(
-        "BEGIN IONS\nPEPMASS=400.0 1234.5\nEXACTMASS=400.0\nEND IONS".lines(),
+        "BEGIN IONS\nPEPMASS=400.0 1234.5\nEXACTMASS=400.0\nIONMODE=positive\nEND IONS".lines(),
         |_| {},
     );
     assert_eq!(scored.spectra, 1);

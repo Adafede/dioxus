@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Precursor error units, tolerance buckets, dual-heap median tracker, and detail types.
+//! Precursor error units, tolerance buckets, bounded-memory summary trackers, and detail types.
 
 pub(crate) mod record;
 pub(crate) mod stats;
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use stats_core::{QuantileSketch, RunningMoments};
 
 use crate::adduct::AdductFamily;
-use crate::numeric::{OrderedF64, usize_to_f64};
 
 pub(crate) const MDA_THRESHOLDS: [f64; 4] = [0.1, 0.5, 1.0, 5.0];
 pub(crate) const PPM_THRESHOLDS: [f64; 4] = [0.5, 1.0, 5.0, 10.0];
@@ -116,62 +114,75 @@ impl ErrorBucket {
     }
 }
 
+/// Bounded-memory tracker: t-digest quantiles plus Welford moments.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct MedianTracker {
-    lo: BinaryHeap<OrderedF64>,
-    hi: BinaryHeap<Reverse<OrderedF64>>,
-    n: usize,
-    mean_sq: f64,
+pub(crate) struct SummaryTracker {
+    sketch: QuantileSketch,
+    moments: RunningMoments,
 }
 
-impl MedianTracker {
+impl SummaryTracker {
     pub(crate) fn push(&mut self, value: f64) {
         if !value.is_finite() {
             return;
         }
-        self.n += 1;
-        let denom = usize_to_f64(self.n);
-        self.mean_sq += value.mul_add(value, -self.mean_sq) / denom;
-
-        if self.lo.peek().is_none_or(|top| value <= top.0) {
-            self.lo.push(OrderedF64(value));
-        } else {
-            self.hi.push(Reverse(OrderedF64(value)));
-        }
-
-        if self.lo.len() > self.hi.len() + 1 {
-            if let Some(moved) = self.lo.pop() {
-                self.hi.push(Reverse(moved));
-            }
-        } else if self.hi.len() > self.lo.len()
-            && let Some(Reverse(moved)) = self.hi.pop()
-        {
-            self.lo.push(moved);
-        }
+        self.sketch.push(value);
+        self.moments.push(value);
     }
 
     #[must_use]
     pub(crate) fn median(&self) -> f64 {
-        if self.lo.is_empty() && self.hi.is_empty() {
-            return 0.0;
-        }
-        let lo_val = self.lo.peek().map_or(0.0, |v| v.0);
-        if self.lo.len() > self.hi.len() {
-            lo_val
-        } else {
-            let hi_val = self.hi.peek().map_or(0.0, |v| v.0.0);
-            lo_val.midpoint(hi_val)
-        }
+        self.sketch.median().unwrap_or(0.0)
     }
 
     #[must_use]
     pub(crate) fn rms(&self) -> f64 {
-        if self.n == 0 {
-            0.0
-        } else {
-            self.mean_sq.max(0.0).sqrt()
+        self.moments.rms()
+    }
+
+    #[must_use]
+    pub(crate) fn signed_summary(&self) -> SignedErrorSummary {
+        let qs = self.sketch.quantiles(&[0.05, 0.25, 0.5, 0.75, 0.95]);
+        let at = |i: usize| qs.get(i).copied().flatten().unwrap_or(0.0);
+        SignedErrorSummary {
+            count: usize::try_from(self.moments.count()).unwrap_or(usize::MAX),
+            mean: self.moments.mean(),
+            std_dev: self.moments.std_dev(),
+            std_error: self.moments.std_error(),
+            median: at(2),
+            robust_sigma: (at(3) - at(1)) / IQR_TO_SIGMA,
+            q05: at(0),
+            q95: at(4),
         }
     }
+}
+
+/// Interquartile range of a standard normal distribution (`2 x 0.674 49`).
+const IQR_TO_SIGMA: f64 = 1.348_979_500_392_163_5;
+
+/// Distribution of the signed precursor error (`observed - expected`).
+///
+/// The mean and median measure systematic calibration bias; `robust_sigma`
+/// (interquartile range divided by `1.349`) measures spread without being
+/// inflated by a few gross annotation errors the way `std_dev` is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SignedErrorSummary {
+    /// Number of measurements.
+    pub count: usize,
+    /// Mean signed error (systematic bias).
+    pub mean: f64,
+    /// Sample standard deviation.
+    pub std_dev: f64,
+    /// Standard error of the mean (`std_dev / sqrt(count)`).
+    pub std_error: f64,
+    /// Median signed error (bias estimate that resists outliers).
+    pub median: f64,
+    /// Interquartile range expressed as a normal-equivalent sigma.
+    pub robust_sigma: f64,
+    /// 5th percentile.
+    pub q05: f64,
+    /// 95th percentile.
+    pub q95: f64,
 }
 
 /// Sampled spectrum point used for scatter plots and recalibration previews.
@@ -216,10 +227,11 @@ pub struct WarningDetail {
     pub formula: Option<String>,
 }
 
-/// Aggregated outlier metadata for SMILES exceeding `0.01 Da` precursor error.
+/// Aggregated outlier metadata for SMILES exceeding the `20 ppm` precursor-error
+/// outlier threshold.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HighErrorSmilesDetail {
-    /// Occurrences above `0.01 Da`.
+    /// Occurrences above `20 ppm`.
     pub count: usize,
     /// Neutral monoisotopic mass (Da).
     pub calculated_mass: Option<f64>,

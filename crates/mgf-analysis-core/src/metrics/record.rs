@@ -10,7 +10,8 @@ use super::{
 };
 use crate::numeric::usize_to_f64;
 
-const OUTLIER_DA: f64 = 0.01;
+// Relative threshold so the outlier list means the same thing at m/z 150 and 1500.
+const OUTLIER_PPM: f64 = 20.0;
 
 fn merge_opt<T>(slot: &mut Option<T>, incoming: Option<T>, prefer_incoming: bool) {
     if (prefer_incoming && incoming.is_some()) || (!prefer_incoming && slot.is_none()) {
@@ -54,15 +55,13 @@ impl PrecursorStats {
             MAX_ECDF_POINTS,
         );
 
-        self.observed_precursor_median_tracker
-            .push(obs.pepmass_header);
-        self.abs_error_da_median_tracker.push(obs.abs_error_da);
-        self.abs_error_ppm_median_tracker.push(obs.abs_ppm);
-        self.observed_precursor_median = self.observed_precursor_median_tracker.median();
-        self.abs_error_da_median = self.abs_error_da_median_tracker.median();
-        self.abs_error_da_rms = self.abs_error_da_median_tracker.rms();
-        self.abs_error_ppm_median = self.abs_error_ppm_median_tracker.median();
-        self.abs_error_ppm_rms = self.abs_error_ppm_median_tracker.rms();
+        self.observed_precursor_tracker.push(obs.pepmass_header);
+        self.abs_error_da_tracker.push(obs.abs_error_da);
+        self.abs_error_ppm_tracker.push(obs.abs_ppm);
+        self.signed_error_da_tracker.push(obs.signed_error_da);
+        self.signed_error_ppm_tracker.push(obs.ppm_error);
+        self.abs_error_da_rms = self.abs_error_da_tracker.rms();
+        self.abs_error_ppm_rms = self.abs_error_ppm_tracker.rms();
 
         self.tally_bands(obs.abs_error_da * 1000.0, obs.abs_ppm);
         self.record_outlier(&obs);
@@ -116,7 +115,7 @@ impl PrecursorStats {
         let Some(smiles) = obs.smiles.map(str::trim).filter(|s| !s.is_empty()) else {
             return;
         };
-        if obs.abs_error_da <= OUTLIER_DA {
+        if obs.abs_ppm <= OUTLIER_PPM {
             return;
         }
         if let Some(detail) = self.high_error_smiles.get_mut(smiles) {

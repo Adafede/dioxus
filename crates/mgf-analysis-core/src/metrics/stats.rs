@@ -5,7 +5,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{ErrorBucket, HighErrorSmilesDetail, MedianTracker, PlotPoint, WarningDetail};
+use super::{
+    ErrorBucket, HighErrorSmilesDetail, PlotPoint, SignedErrorSummary, SummaryTracker,
+    WarningDetail,
+};
 use crate::numeric::reservoir_index;
 
 /// Streaming precursor mass-error summary, compliance counts, warnings, and reservoirs.
@@ -27,17 +30,17 @@ pub struct PrecursorStats {
     pub observed_precursor_max: f64,
     /// Mean observed precursor `m/z`.
     pub observed_precursor_mean: f64,
-    /// Median observed precursor `m/z`.
+    /// Median observed precursor `m/z` (set by [`PrecursorStats::finalize`]).
     pub observed_precursor_median: f64,
     /// Mean absolute error (Da).
     pub abs_error_da_mean: f64,
-    /// Median absolute error (Da).
+    /// Median absolute error (Da), set by [`PrecursorStats::finalize`].
     pub abs_error_da_median: f64,
     /// RMS absolute error (Da).
     pub abs_error_da_rms: f64,
     /// Mean absolute error (ppm).
     pub abs_error_ppm_mean: f64,
-    /// Median absolute error (ppm).
+    /// Median absolute error (ppm), set by [`PrecursorStats::finalize`].
     pub abs_error_ppm_median: f64,
     /// RMS absolute error (ppm).
     pub abs_error_ppm_rms: f64,
@@ -70,15 +73,44 @@ pub struct PrecursorStats {
     /// Reservoir-sampled scatter points.
     pub plot_points: Vec<PlotPoint>,
     pub(super) plot_point_stream_seen: usize,
-    pub(super) observed_precursor_median_tracker: MedianTracker,
-    pub(super) abs_error_da_median_tracker: MedianTracker,
-    pub(super) abs_error_ppm_median_tracker: MedianTracker,
+    pub(super) observed_precursor_tracker: SummaryTracker,
+    pub(super) abs_error_da_tracker: SummaryTracker,
+    pub(super) abs_error_ppm_tracker: SummaryTracker,
+    pub(super) signed_error_da_tracker: SummaryTracker,
+    pub(super) signed_error_ppm_tracker: SummaryTracker,
+    /// Signed error distribution in Da (set by [`PrecursorStats::finalize`]).
+    pub signed_error_da: SignedErrorSummary,
+    /// Signed error distribution in ppm (set by [`PrecursorStats::finalize`]).
+    pub signed_error_ppm: SignedErrorSummary,
+    /// Blocks closed by a following `BEGIN IONS` instead of `END IONS`
+    /// (analysed, but reported because the file is malformed).
+    pub unterminated_blocks: usize,
+    /// `MSLEVEL=1` blocks, skipped because they carry no fragment spectrum.
+    pub ms1_blocks_skipped: usize,
+    /// Blocks skipped because `CHARGE` contradicts the adduct's own charge,
+    /// keyed by `ADDUCT | CHARGE`.
+    pub charge_mismatches: BTreeMap<String, usize>,
+    /// Blocks skipped because neither an adduct nor a polarity (`CHARGE` sign,
+    /// `IONMODE`) says how the molecule was ionised.
+    pub unresolved_ionization: usize,
+    /// Blocks whose `EXACTMASS`, `FORMULA`, and `SMILES` masses disagree by more
+    /// than `1 mDa`, keyed by the SMILES (or formula) of the record.
+    pub reference_mass_conflicts: BTreeMap<String, usize>,
     /// Unrecognized adduct counts keyed by raw `ADDUCT=` text.
     pub unrecognized_adducts: BTreeMap<String, usize>,
-    /// Outliers exceeding `0.01 Da` keyed by SMILES.
+    /// Outliers exceeding `20 ppm` keyed by SMILES.
     pub high_error_smiles: BTreeMap<String, HighErrorSmilesDetail>,
     /// True when raw MGF retention hit `MAX_RAW_RETENTION_BYTES`.
     pub raw_retention_capped: bool,
+}
+
+fn sorted_counts(map: &BTreeMap<String, usize>) -> Vec<(&str, usize)> {
+    let mut rows: Vec<_> = map.iter().map(|(k, &v)| (k.as_str(), v)).collect();
+    rows.sort_by(|(first_key, first_cnt), (other_key, other_cnt)| {
+        let count_ord = other_cnt.cmp(first_cnt);
+        count_ord.then_with(|| first_key.cmp(other_key))
+    });
+    rows
 }
 
 pub(super) fn sample_into<T>(item: T, buf: &mut Vec<T>, seen: &mut usize, cap: usize) {
@@ -99,6 +131,29 @@ impl PrecursorStats {
     pub(crate) const fn record_skipped(&mut self) {
         self.total_spectra += 1;
         self.skipped_spectra += 1;
+    }
+
+    /// Computes the quantile-based summaries (medians, signed-error
+    /// distributions) from the streaming sketches. Idempotent; called by
+    /// [`crate::LineIngestor::finish`].
+    pub fn finalize(&mut self) {
+        self.observed_precursor_median = self.observed_precursor_tracker.median();
+        self.abs_error_da_median = self.abs_error_da_tracker.median();
+        self.abs_error_ppm_median = self.abs_error_ppm_tracker.median();
+        self.signed_error_da = self.signed_error_da_tracker.signed_summary();
+        self.signed_error_ppm = self.signed_error_ppm_tracker.signed_summary();
+    }
+
+    /// Charge mismatches sorted by count descending, then key ascending.
+    #[must_use]
+    pub fn sorted_charge_mismatches(&self) -> Vec<(&str, usize)> {
+        sorted_counts(&self.charge_mismatches)
+    }
+
+    /// Reference-mass conflicts sorted by count descending, then key ascending.
+    #[must_use]
+    pub fn sorted_reference_mass_conflicts(&self) -> Vec<(&str, usize)> {
+        sorted_counts(&self.reference_mass_conflicts)
     }
 
     /// Cumulative count for tolerance `bucket` (`Above*` returns tail count).
@@ -142,16 +197,7 @@ impl PrecursorStats {
     /// Unrecognized adducts sorted by count descending, then label ascending.
     #[must_use]
     pub fn sorted_unrecognized_adducts(&self) -> Vec<(&str, usize)> {
-        let mut rows: Vec<_> = self
-            .unrecognized_adducts
-            .iter()
-            .map(|(k, &v)| (k.as_str(), v))
-            .collect();
-        rows.sort_by(|(first_key, first_cnt), (other_key, other_cnt)| {
-            let count_ord = other_cnt.cmp(first_cnt);
-            count_ord.then_with(|| first_key.cmp(other_key))
-        });
-        rows
+        sorted_counts(&self.unrecognized_adducts)
     }
 
     /// High-error SMILES sorted by worst Da error descending, count descending, then SMILES
