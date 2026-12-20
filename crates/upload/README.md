@@ -14,6 +14,8 @@ Browser-facing adapter over [`stream_io`] providing:
   over `&[FileData]`.
 - [`download_text`] / [`download_svg`] --- browser download helpers returning
   [`UploadError`].
+- `ByteWorker` (`wasm32`) --- page side of a module Web Worker that answers byte
+  requests, for work too slow to run on the page.
 
 Streaming primitives (`BlobCursor`, `BlobLines`, `ChunkSource`, `SliceSource`,
 `StreamError`) live directly in [`stream_io`].

@@ -58,7 +58,7 @@
 //! Processing runs entirely inside the browser without uploading files to a
 //! remote server.
 fn main() {
-    if !lipid_selecto_rs::has_window() {
+    if !upload::has_window() {
         return;
     }
     dioxus::launch(lipid_selecto_rs::app);

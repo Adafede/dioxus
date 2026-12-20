@@ -36,21 +36,6 @@ pub use app::app;
 #[cfg(target_arch = "wasm32")]
 pub use worker_entry::{lipid_worker_classify, lipid_worker_load_index};
 
-/// `false` inside a Web Worker, where the module is loaded only for its
-/// classification exports and must not mount the UI.
-#[cfg(target_arch = "wasm32")]
-#[must_use]
-pub fn has_window() -> bool {
-    web_sys::window().is_some()
-}
-
-/// Always `true` outside the browser.
-#[cfg(not(target_arch = "wasm32"))]
-#[must_use]
-pub const fn has_window() -> bool {
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use lipid_core::{
