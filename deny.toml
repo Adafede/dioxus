@@ -89,10 +89,8 @@ skip = [
   { name = "r-efi" },  # getrandom's no_std EFI backend, both majors
 
   # ── The git dependencies ──────────────────────────────────────────────────
-  # `lotus-explore-rs` is tracked on a branch, not a rev, so it moves under us;
-  # these two majors are a consequence of that and would be fixed by pinning a
-  # rev, which is the decision deferred until the git dependency stops being
-  # actively developed upstream.
+  # `lotus-explore-rs` is pinned to a rev whose dependencies are older than
+  # ours; these majors go away when a bump of that rev catches up.
   { name = "thiserror" },  # 1.x (upstream) vs 2.x (this workspace)
   { name = "thiserror-impl" },  # the derive half of the above
   { name = "wasm-streams" },  # 0.5 (reqwest 0.13, upstream) vs 0.4 (dioxus-web)

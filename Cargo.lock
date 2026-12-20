@@ -2245,7 +2245,7 @@ checksum = "b3bd0dd2cd90571056fdb71f6275fada10131182f84899f4b2a916e565d81d86"
 [[package]]
 name = "lotus-model"
 version = "0.1.0"
-source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
+source = "git+https://github.com/lotusnprod/lotus-explore-rs?rev=28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
 dependencies = [
  "rustc-hash 2.1.5",
  "serde",
@@ -2255,7 +2255,7 @@ dependencies = [
 [[package]]
 name = "lotus-query"
 version = "0.1.0"
-source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
+source = "git+https://github.com/lotusnprod/lotus-explore-rs?rev=28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
 dependencies = [
  "csv",
  "lotus-model",
@@ -2265,7 +2265,7 @@ dependencies = [
 [[package]]
 name = "lotus-search"
 version = "0.1.0"
-source = "git+https://github.com/lotusnprod/lotus-explore-rs?branch=main#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
+source = "git+https://github.com/lotusnprod/lotus-explore-rs?rev=28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9#28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9"
 dependencies = [
  "bytes",
  "futures",

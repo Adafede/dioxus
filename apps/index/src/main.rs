@@ -190,7 +190,7 @@ const APPS: &[AppInfo] = &[
         id: "json-count-rs",
         title: "JSON Count-rs",
         path: "./json-count-rs/",
-        description: "Stream gigabyte-scale JSON files in the browser and count keys across objects, arrays, strings, numbers, booleans, and nulls with zero server upload.",
+        description: "General utility, outside the metabolomics tools: stream gigabyte-scale JSON files in the browser and count keys across objects, arrays, strings, numbers, booleans, and nulls with zero server upload.",
     },
     AppInfo {
         id: "mgf-precursor-erro-rs",
@@ -202,13 +202,13 @@ const APPS: &[AppInfo] = &[
         id: "lipid-selecto-rs",
         title: "Lipid Selecto-rs",
         path: "./lipid-selecto-rs/",
-        description: "Filter and classify MGF spectra by lipid class using curated SMARTS rules, inspect precursor mass windows and 2D structure cards, and export matching MGF files.",
+        description: "Classify MGF spectra and SMILES lists by LIPID MAPS class (database lookup first, curated rules otherwise), check head-group MS/MS fragments, inspect structure cards, and export matching records.",
     },
     AppInfo {
         id: "smellfish-rs",
         title: "Smellfish-rs",
         path: "./smellfish-rs/",
-        description: "Drop SMILES lists or CSVs, render molecules with RDKit.js, compute Ertl NP-likeness scores and motif balance, and query LOTUS and PubChem via SPARQL.",
+        description: "Drop SMILES lists or CSVs, render molecules with RDKit.js, compute Ertl NP-likeness scores (RDKit npscorer model) and motif balance, and query LOTUS and PubChem via SPARQL.",
     },
 ];
 

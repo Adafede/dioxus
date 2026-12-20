@@ -10,6 +10,15 @@ Cargo workspace for six client-side Dioxus WebAssembly applications in chemistry
 and mass spectrometry, backed by shared domain and UI crates under `crates/` and
 pinned to Rust `1.100.1` via `rust-toolchain.toml` (MSRV `1.100.0`).
 
+The goal is to let a researcher check annotated metabolomics data in the
+browser, without uploading it: are the precursor masses right, which lipid
+classes are present, and which compounds look like natural products. Every
+accuracy figure the tools rely on is measured in this repository against a
+reference (RDKit, LIPID MAPS, ChEMBL) and reported under `docs/benchmarks/`;
+the floors in `mk.local` stop a change from making them worse (ADR-0005).
+json-count-rs is a general utility that shares the workspace, not part of
+that goal.
+
 - **index**: accessible landing page linking all applications in the suite.
 - **json-count-rs**: streaming key and value-type counter (objects, arrays,
   strings, numbers, booleans, and nulls) for uploaded JSON files.
