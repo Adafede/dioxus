@@ -216,11 +216,54 @@ fn charge_magnitude(text: &str) -> Option<u32> {
     }
 }
 
+// Net ionic charge of the adduct terms (`M+2H` is `+2`, `M+FA-H` is `-1`).
+fn body_net_charge(body: &str) -> i32 {
+    let mut net = 0i32;
+    let mut acids = 0u32;
+    for (tok, is_plus) in signed_terms(body, true) {
+        fold_charge_and_acid(tok, is_plus, &mut net, &mut acids);
+    }
+    net
+}
+
+/// Charge magnitude an adduct label states or implies on its own.
+///
+/// `[M+2H]2+` states `2` in its tail; an unsigned `[M+2H]` and an unbracketed
+/// `M+2H` imply `2` through their terms. Returns `None` when the label carries
+/// no charge information (for example `[M+FA]`, which needs the polarity).
+pub(crate) fn adduct_charge(adduct: &str) -> Option<u32> {
+    let upper = compact_ascii_upper(adduct);
+    let (body, tail) = match upper.strip_prefix('[').and_then(|r| r.split_once(']')) {
+        Some((body, tail)) => (body, Some(tail)),
+        None if upper.contains(']') || upper.contains('[') => return None,
+        None => (upper.as_str(), None),
+    };
+    if let Some(magnitude) = tail.and_then(charge_magnitude) {
+        return Some(magnitude);
+    }
+    let net = body_net_charge(body);
+    (net != 0).then(|| net.unsigned_abs())
+}
+
+/// Polarity from the net ionic charge of an adduct body alone; acid shorthand
+/// such as `M+FA` carries no net charge and stays ambiguous (`None`).
+pub(crate) fn net_charge_polarity(body: &str) -> Option<Polarity> {
+    match body_net_charge(&compact_ascii_upper(body)) {
+        n if n > 0 => Some(Polarity::Positive),
+        n if n < 0 => Some(Polarity::Negative),
+        _ => None,
+    }
+}
+
+/// Charge magnitude from a `CHARGE=` header alone.
+pub(crate) fn header_charge_value(charge: Option<&str>) -> Option<u32> {
+    charge.and_then(charge_magnitude)
+}
+
+/// Charge used for `m/z`: the `CHARGE` header, else what the adduct states or
+/// implies (see [`adduct_charge`]).
 pub(crate) fn parse_charge_value_u32(charge: Option<&str>, adduct: Option<&str>) -> Option<u32> {
-    charge.and_then(charge_magnitude).or_else(|| {
-        let (_, tail) = adduct?.trim().split_once(']')?;
-        charge_magnitude(tail)
-    })
+    header_charge_value(charge).or_else(|| adduct.and_then(adduct_charge))
 }
 
 pub(crate) fn parse_charge_value(charge: Option<&str>, adduct: Option<&str>) -> Option<f64> {

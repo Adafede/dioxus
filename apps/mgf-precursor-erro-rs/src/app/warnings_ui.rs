@@ -16,6 +16,36 @@ struct WarningSnapshot {
     unparsed: Vec<(String, WarningDetail)>,
     adducts: Vec<(String, usize)>,
     high_error: Vec<(String, HighErrorSmilesDetail)>,
+    ms1_skipped: usize,
+    unterminated: usize,
+    unresolved: usize,
+    charge_mismatches: Vec<(String, usize)>,
+    mass_conflicts: Vec<(String, usize)>,
+}
+
+fn owned_counts(rows: Vec<(&str, usize)>) -> Vec<(String, usize)> {
+    rows.into_iter().map(|(k, c)| (k.to_owned(), c)).collect()
+}
+
+fn count_list(title: &str, rows: &[(String, usize)]) -> Element {
+    let list = StyleBuilder::new()
+        .margin("0.25rem 0 0 1.1rem")
+        .padding("0")
+        .font_size("0.86rem")
+        .property("max-height", "160px")
+        .property("overflow", "auto")
+        .build();
+    rsx! {
+        if !rows.is_empty() {
+            p { style: StyleBuilder::new().margin("0.45rem 0 0").font_weight("700").font_size("0.86rem").build(), "{title}" }
+            ul {
+                style: list,
+                for (label, count) in rows {
+                    li { "{label}: {count}" }
+                }
+            }
+        }
+    }
 }
 
 fn high_error_section(items: &[(String, HighErrorSmilesDetail)], heading: &str) -> Element {
@@ -31,7 +61,7 @@ fn high_error_section(items: &[(String, HighErrorSmilesDetail)], heading: &str) 
         if !items.is_empty() {
             div {
                 style: error_banner_style("1rem"),
-                p { style: heading.to_owned(), "SMILES for spectra above 0.01 Da" }
+                p { style: heading.to_owned(), "SMILES for spectra above 20 ppm" }
                 ul {
                     style: list_style,
                     for (smiles, d) in items {
@@ -80,11 +110,12 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
                 .into_iter()
                 .map(|(k, v)| (k.to_owned(), v.clone()))
                 .collect(),
-            adducts: m
-                .sorted_unrecognized_adducts()
-                .into_iter()
-                .map(|(k, c)| (k.to_owned(), c))
-                .collect(),
+            adducts: owned_counts(m.sorted_unrecognized_adducts()),
+            ms1_skipped: m.ms1_blocks_skipped,
+            unterminated: m.unterminated_blocks,
+            unresolved: m.unresolved_ionization,
+            charge_mismatches: owned_counts(m.sorted_charge_mismatches()),
+            mass_conflicts: owned_counts(m.sorted_reference_mass_conflicts()),
             high_error: m
                 .sorted_high_error_smiles()
                 .into_iter()
@@ -109,11 +140,22 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
     };
 
     rsx! {
-        if data.skipped > 0 || !data.adducts.is_empty() {
+        if data.skipped > 0 || !data.adducts.is_empty() || data.unterminated > 0 || !data.mass_conflicts.is_empty() {
             div {
                 style: alert_banner_style("1px solid #fcd34d", "#fffbeb", "#92400e", "0.9rem"),
                 p { style: bold_heading.clone(), "Warnings" }
                 p { style: StyleBuilder::new().margin("0").font_size("0.9rem").build(), "{data.skipped} spectra were skipped because the adduct or reference mass could not be resolved." }
+                if data.ms1_skipped > 0 {
+                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.ms1_skipped} MSLEVEL=1 blocks were skipped (no fragment spectrum)." }
+                }
+                if data.unresolved > 0 {
+                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unresolved} spectra had neither an adduct nor a polarity (CHARGE sign or IONMODE), so their expected m/z is unknown." }
+                }
+                if data.unterminated > 0 {
+                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unterminated} blocks were closed by the next BEGIN IONS instead of END IONS; they were analysed, but the file is malformed." }
+                }
+                { count_list("CHARGE contradicts the adduct (skipped)", &data.charge_mismatches) }
+                { count_list("EXACTMASS, FORMULA and SMILES disagree by more than 1 mDa (scored with EXACTMASS first)", &data.mass_conflicts) }
                 if data.unparsed_count > 0 {
                     p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unparsed_count} spectra had SMILES that could not be parsed into a reference mass." }
                 }

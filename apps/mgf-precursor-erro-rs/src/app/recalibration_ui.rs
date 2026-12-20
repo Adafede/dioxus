@@ -181,9 +181,11 @@ pub(super) fn RecalibrationPanel(
 
         if let Some(diag) = diagnostics.read().as_ref() {
             { compliance_grid(
-                "Tolerance-band compliance (Recalibrated)",
+                "MS2-to-MS1 alignment of the precursor peak",
                 &format!(
-                    "Estimated compliance after MS2 fragment recalibration (preview over n = {} sampled spectra)",
+                    "Precursor peak in MS2 after shifting MS2 towards MS1 (n = {} sampled spectra). \
+                     This measures the peak the shift was computed from, so it shows how far MS2 \
+                     now agrees with MS1, not how accurate the fragments are; MS1 bias is carried over.",
                     diag.sample_count
                 ),
                 |bucket| fmt_recalibration_bucket(diag, bucket),

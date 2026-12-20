@@ -6,8 +6,9 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-use mgf::{MgfBlock, MgfLineParser, is_ions_marker};
+use mgf::{MgfBlock, MgfLineParser};
 
+use crate::adduct::parse::{adduct_charge, header_charge_value};
 use crate::adduct::{
     AdductFamily, effective_polarity, expected_precursor_mz_with_spec, normalize_adduct_label,
     resolve_adduct_mass_spec_cached,
@@ -61,11 +62,14 @@ impl LineIngestor {
         Self::default()
     }
 
-    /// Processes a single MGF line, evaluating each completed `END IONS` block.
+    /// Processes a single MGF line, evaluating every block the parser completes,
+    /// whether `END IONS` closed it or a following `BEGIN IONS` did (the latter is
+    /// also counted in [`PrecursorStats::unterminated_blocks`]).
     pub fn feed_line(&mut self, line: &str) {
-        if let Some(block) = self.parser.push_line(line)
-            && is_ions_marker(line, "END IONS")
-        {
+        if let Some(block) = self.parser.push_line(line) {
+            if !block.terminated {
+                self.stats.unterminated_blocks += 1;
+            }
             record_block(
                 &mut self.stats,
                 &block,
@@ -76,10 +80,12 @@ impl LineIngestor {
         }
     }
 
-    /// Consumes the ingestor and returns accumulated [`PrecursorStats`].
+    /// Consumes the ingestor and returns finalized [`PrecursorStats`].
     #[must_use]
     pub fn finish(self) -> PrecursorStats {
-        self.stats
+        let mut stats = self.stats;
+        stats.finalize();
+        stats
     }
 }
 
@@ -91,36 +97,62 @@ pub(crate) fn ingest_lines<'a>(
     let mut ingestor = LineIngestor::new();
     for (idx, line) in lines.enumerate() {
         ingestor.feed_line(line);
-        if is_ions_marker(line, "END IONS") {
+        if mgf::is_ions_marker(line, "END IONS") {
             on_block_line(u64::try_from(idx).unwrap_or(u64::MAX));
         }
     }
     ingestor.finish()
 }
 
+/// Largest tolerated disagreement between `EXACTMASS`, `FORMULA`, and `SMILES`
+/// monoisotopic masses before a record is reported as internally inconsistent.
+const REFERENCE_MASS_TOLERANCE_DA: f64 = 1.0e-3;
+
+fn positive(mass: Option<f64>) -> Option<f64> {
+    mass.filter(|&m| m.is_finite() && m > 0.0)
+}
+
+// Precedence: EXACTMASS (or MOLECULEMASS), then FORMULA, then SMILES. Every
+// available source is computed so that disagreement between them is reported
+// instead of silently resolved by the precedence.
 fn resolve_reference_mass<S: BuildHasher>(
+    metrics: &mut PrecursorStats,
     block: &MgfBlock,
     smiles_cache: &mut HashMap<String, Option<f64>, S>,
     formula_cache: &mut HashMap<String, Option<f64>, S>,
 ) -> Option<f64> {
-    block
-        .header
-        .reference_mass()
-        .or_else(|| {
-            block
-                .header
-                .formula
-                .as_deref()
-                .and_then(|f| exact_mass_from_formula_cached(f, formula_cache))
-        })
-        .or_else(|| {
-            block
-                .header
-                .smiles
-                .as_deref()
-                .and_then(|s| exact_mass_from_smiles_cached(s, smiles_cache))
-        })
-        .filter(|&m| m.is_finite() && m > 0.0)
+    let header = &block.header;
+    let exact = positive(header.exact_mass);
+    let formula = positive(
+        header
+            .formula
+            .as_deref()
+            .and_then(|f| exact_mass_from_formula_cached(f, formula_cache)),
+    );
+    let smiles = positive(
+        header
+            .smiles
+            .as_deref()
+            .and_then(|s| exact_mass_from_smiles_cached(s, smiles_cache)),
+    );
+    let sources = [exact, formula, smiles];
+    let (lo, hi) = sources
+        .iter()
+        .flatten()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &m| {
+            (lo.min(m), hi.max(m))
+        });
+    if hi - lo > REFERENCE_MASS_TOLERANCE_DA {
+        let key = header
+            .smiles
+            .as_deref()
+            .or(header.formula.as_deref())
+            .unwrap_or("(no structure)")
+            .trim()
+            .to_owned();
+        *metrics.reference_mass_conflicts.entry(key).or_insert(0) += 1;
+    }
+    positive(header.reference_mass()).or(formula).or(smiles)
 }
 
 fn record_missing_mass(metrics: &mut PrecursorStats, block: &MgfBlock) {
@@ -174,16 +206,38 @@ pub(crate) fn record_block<S: BuildHasher>(
         metrics.record_skipped();
         return;
     };
-    let Some(ref_mass) = resolve_reference_mass(block, smiles_cache, formula_cache) else {
+    if block.header.is_ms1() {
+        metrics.ms1_blocks_skipped += 1;
+        metrics.record_skipped();
+        return;
+    }
+    let Some(ref_mass) = resolve_reference_mass(metrics, block, smiles_cache, formula_cache) else {
         record_missing_mass(metrics, block);
         return;
     };
 
-    let raw_adduct = block.header.adduct.as_deref().unwrap_or("").trim();
+    let raw_adduct = block.header.effective_adduct().unwrap_or("");
     let norm_adduct = normalize_adduct_label(raw_adduct);
     let charge = block.header.charge.as_deref();
     let ion_mode = block.header.ion_mode.as_deref();
     let pol = effective_polarity(Some(norm_adduct.as_ref()), charge, ion_mode);
+
+    if let (Some(header_z), Some(adduct_z)) =
+        (header_charge_value(charge), adduct_charge(raw_adduct))
+        && header_z != adduct_z
+    {
+        metrics.record_skipped();
+        let key = format!("{raw_adduct} | CHARGE={}", charge.unwrap_or("").trim());
+        *metrics.charge_mismatches.entry(key).or_insert(0) += 1;
+        return;
+    }
+    if raw_adduct.is_empty() && pol.is_none() {
+        // Without an adduct or a polarity the ion is unknown: assuming M/z would
+        // report a ~1 Da "error" for every protonated or deprotonated ion.
+        metrics.record_skipped();
+        metrics.unresolved_ionization += 1;
+        return;
+    }
 
     let adduct_spec = if raw_adduct.is_empty() {
         None

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-//! Checked numeric conversions, total-order float wrapper, and deterministic reservoir hashing.
-
-use std::cmp::Ordering;
+//! Checked numeric conversions and deterministic reservoir hashing.
 
 /// Converts `usize` into `f64`, saturating counts above `u32::MAX`.
 #[must_use]
@@ -24,29 +22,6 @@ pub fn floor_to_usize(x: f64) -> usize {
         x.floor().min(f64::from(u32::MAX)) as usize
     } else {
         0
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct OrderedF64(pub(crate) f64);
-
-impl PartialEq for OrderedF64 {
-    fn eq(&self, rhs: &Self) -> bool {
-        self.0.total_cmp(&rhs.0).is_eq()
-    }
-}
-
-impl Eq for OrderedF64 {}
-
-impl Ord for OrderedF64 {
-    fn cmp(&self, rhs: &Self) -> Ordering {
-        self.0.total_cmp(&rhs.0)
-    }
-}
-
-impl PartialOrd for OrderedF64 {
-    fn partial_cmp(&self, rhs: &Self) -> Option<Ordering> {
-        Some(self.cmp(rhs))
     }
 }
 

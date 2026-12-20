@@ -103,6 +103,15 @@ fn distribution_cards(m: &PrecursorStats) -> Element {
             "RMS",
             valid(m.abs_error_ppm_rms),
         ),
+        (
+            "Signed precursor error (ppm)",
+            "Systematic calibration bias: median and mean of observed minus expected; \
+             robust σ is the interquartile range divided by 1.349",
+            valid(m.signed_error_ppm.median),
+            valid(m.signed_error_ppm.mean),
+            "robust σ",
+            valid(m.signed_error_ppm.robust_sigma),
+        ),
     ];
     let styles = dist_card_styles();
 

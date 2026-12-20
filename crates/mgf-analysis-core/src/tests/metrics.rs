@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-use crate::metrics::{ErrorMeasurement, MedianTracker};
-use crate::numeric::OrderedF64;
+use crate::metrics::{ErrorMeasurement, SummaryTracker};
 use crate::{AdductFamily, ErrorBucket, PrecursorStats};
 
 #[test]
@@ -68,8 +67,8 @@ fn adduct_family_covers_all_categories() {
 }
 
 #[test]
-fn median_tracker_and_ordered_f64_handle_nan_and_streams() {
-    let mut tracker = MedianTracker::default();
+fn summary_tracker_handles_nan_and_small_streams_exactly() {
+    let mut tracker = SummaryTracker::default();
     assert_eq!(tracker.median(), 0.0);
     tracker.push(f64::NAN);
     assert_eq!(tracker.median(), 0.0);
@@ -79,10 +78,9 @@ fn median_tracker_and_ordered_f64_handle_nan_and_streams() {
     assert_eq!(tracker.median(), 6.0);
     tracker.push(7.0);
     assert_eq!(tracker.median(), 7.0);
-
-    // Total order equality must agree with Ord even on NaN and signed zero.
-    assert_eq!(OrderedF64(f64::NAN), OrderedF64(f64::NAN));
-    assert_ne!(OrderedF64(-0.0), OrderedF64(0.0));
+    let summary = tracker.signed_summary();
+    assert_eq!(summary.count, 3, "NaN excluded from the count");
+    assert!((summary.mean - 19.0 / 3.0).abs() < 1e-12, "mean");
 }
 
 #[test]
@@ -149,6 +147,7 @@ fn record_error_updates_buckets_moments_median_and_sorting_helpers() {
     assert_eq!(stats.cumulative_bucket_count(ErrorBucket::Above10Ppm), 1);
     assert_eq!(stats.observed_precursor_min, 200.0);
     assert_eq!(stats.observed_precursor_max, 800.0);
+    stats.finalize();
     assert_eq!(stats.observed_precursor_median, 400.0);
     assert_eq!(stats.sorted_high_error_smiles().len(), 1);
     assert_eq!(stats.sorted_high_error_smiles()[0].0, "CCCC");

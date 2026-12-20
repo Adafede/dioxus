@@ -45,11 +45,17 @@ fn bracketed_polarity(adduct: Option<&str>) -> Option<Polarity> {
     }
 }
 
+/// Polarity from an adduct label: the bracket tail sign when present, else the
+/// net ionic charge of the terms (so an unsigned `[M+H]` still reads as
+/// positive while an unsigned `[M+FA]` stays ambiguous).
 #[must_use]
 pub(crate) fn parse_adduct_polarity(adduct: Option<&str>) -> Option<Polarity> {
     let trimmed = adduct?.trim();
     if trimmed.contains(']') {
-        bracketed_polarity(Some(trimmed))
+        bracketed_polarity(Some(trimmed)).or_else(|| {
+            let (body, _) = trimmed.strip_prefix('[')?.split_once(']')?;
+            parse::net_charge_polarity(body)
+        })
     } else {
         parse::parse_unbracketed_polarity(trimmed)
     }
