@@ -1,0 +1,35 @@
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pr: <http://www.wikidata.org/prop/reference/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX wikibase: <http://wikiba.se/ontology#>
+SELECT DISTINCT ?inchikey ?related_item ?source_taxon ?matched_inchikey WHERE {
+  {
+    SELECT DISTINCT ?inchikey ?related_item ?matched_inchikey WHERE {
+      {
+        VALUES ?inchikey { "RYYVLZVUVIJVGH-UHFFFAOYSA-N" "RYYVLZVUVIJVGH-XXXXXXXXXX-N" "BSYNRYMUTXBXSQ-UHFFFAOYSA-N" }
+        ?item wdt:P235 ?inchikey .
+        ?item wdt:P6185? ?related_item .
+        OPTIONAL { ?related_item wdt:P235 ?matched_inchikey . }
+      }
+      UNION
+      {
+        VALUES ?inchikey { "RYYVLZVUVIJVGH-UHFFFAOYSA-N" "RYYVLZVUVIJVGH-XXXXXXXXXX-N" "BSYNRYMUTXBXSQ-UHFFFAOYSA-N" }
+        ?item wdt:P235 ?inchikey .
+        ?item (wdt:P3364|^wdt:P3364|wdt:P279+|^wdt:P279+) ?related_item .
+        ?related_item wdt:P235 ?matched_inchikey .
+        FILTER(STRSTARTS(?matched_inchikey, SUBSTR(?inchikey, 1, 14)))
+      }
+    }
+  }
+  OPTIONAL {
+    ?related_item p:P703 ?occurrence .
+    ?occurrence ps:P703 ?taxon ;
+                wikibase:rank ?rank ;
+                prov:wasDerivedFrom ?reference .
+    FILTER(?rank != wikibase:DeprecatedRank)
+    ?reference pr:P248 ?source .
+    ?taxon wdt:P225 ?source_taxon .
+  }
+}
