@@ -41,9 +41,10 @@ fn peak_validation_enforces_positive_mz_and_ignores_headers() {
         parse_peak_line("100.0 20.0").is_some(),
         "mz + intensity should parse"
     );
-    assert!(
-        parse_peak_line("100.0").is_none(),
-        "single-token peak line without whitespace should be rejected"
+    assert_eq!(
+        parse_peak_line("100.0").map(|p| p.intensity),
+        Some(None),
+        "a bare m/z column is a peak without intensity"
     );
     assert!(
         parse_peak_line("0.0 20.0").is_none(),
@@ -362,4 +363,65 @@ END IONS
         "positive MOLECULEMASS must be accepted"
     );
     Ok(())
+}
+
+#[test]
+fn implicit_close_is_returned_and_flagged() {
+    let mgf = "BEGIN IONS\nPEPMASS=100.0\nBEGIN IONS\nPEPMASS=200.0\nEND IONS\n";
+    let blocks = parse_mgf_lines(mgf.lines());
+    let flags: Vec<bool> = blocks.iter().map(|b| b.terminated).collect();
+    assert_eq!(flags, vec![false, true], "first block closed implicitly");
+}
+
+#[test]
+fn library_metadata_keys_are_parsed() {
+    let mgf = "BEGIN IONS\nPEPMASS=301.1\nPRECURSOR_TYPE=[M+Na]+\nPOLARITY=positive\n\
+MSLEVEL=2\nINCHIKEY=rzvaJINKPMORJF-uhfffaoysa-n\nRTINSECONDS=12.5 extra\nEND IONS\n";
+    let blocks = parse_mgf_lines(mgf.lines());
+    let header = blocks
+        .first()
+        .map_or_else(crate::MgfHeader::default, |b| b.header.clone());
+    assert_eq!(
+        header.effective_adduct(),
+        Some("[M+Na]+"),
+        "precursor type fallback"
+    );
+    assert_eq!(
+        header.ion_mode.as_deref(),
+        Some("positive"),
+        "polarity alias"
+    );
+    assert_eq!(header.ms_level, Some(2), "ms level");
+    assert!(!header.is_ms1(), "MS2 block");
+    assert_eq!(
+        header.inchikey.as_deref(),
+        Some("RZVAJINKPMORJF-UHFFFAOYSA-N"),
+        "upper-cased InChIKey"
+    );
+    assert_eq!(
+        header.rt_seconds,
+        Some(12.5),
+        "leading float retention time"
+    );
+}
+
+#[test]
+fn adduct_key_wins_over_precursor_type_and_ionmode_over_polarity() {
+    let mgf = "BEGIN IONS\nIONMODE=negative\nPOLARITY=positive\nPRECURSOR_TYPE=[M+H]+\n\
+ADDUCT=[M-H]-\nMSLEVEL=1\nEND IONS\n";
+    let blocks = parse_mgf_lines(mgf.lines());
+    let header = blocks
+        .first()
+        .map_or_else(crate::MgfHeader::default, |b| b.header.clone());
+    assert_eq!(
+        header.effective_adduct(),
+        Some("[M-H]-"),
+        "ADDUCT preferred"
+    );
+    assert_eq!(
+        header.ion_mode.as_deref(),
+        Some("negative"),
+        "IONMODE preferred"
+    );
+    assert!(header.is_ms1(), "MS1 block recognised");
 }
