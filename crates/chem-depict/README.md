@@ -4,7 +4,8 @@
 license](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
 [![CI](https://github.com/Adafede/dioxus/actions/workflows/ci.yml/badge.svg)](https://github.com/Adafede/dioxus/actions/workflows/ci.yml)
 
-Size-guarded `chematic` SMILES parsing and local 2D SVG depiction.
+Size-guarded `chematic` SMILES parsing, normalised structure keys for database
+lookup, and local 2D SVG depiction.
 
 Enforces SMILES byte-length (`16_384`) and atom-count (`512`) bounds before
 calling `chematic::smiles` or `chematic::depict`. Those pre-parse bounds are the

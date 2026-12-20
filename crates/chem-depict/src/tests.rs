@@ -215,3 +215,48 @@ fn mutation_boundaries_and_fallback_helpers_hold() -> Result<(), Box<dyn std::er
     );
     Ok(())
 }
+
+#[test]
+fn structure_keys_are_invariant_to_spelling_and_split_stereo_from_connectivity()
+-> Result<(), ChemParseError> {
+    use crate::structure_keys;
+    let keys = |s: &str| parse_smiles_safe(s).map(|m| structure_keys(&m));
+    // Kekulé vs aromatic benzoic acid, explicit H, counter-ion, carboxylate.
+    let reference = keys("OC(=O)c1ccccc1")?;
+    assert!(reference.is_some());
+    for spelling in [
+        "C1=CC=CC=C1C(=O)O",
+        "[H]OC(=O)c1ccccc1",
+        "[O-]C(=O)c1ccccc1.[Na+]",
+    ] {
+        let other = keys(spelling)?;
+        assert_eq!(
+            other.as_ref().map(|k| &k.connectivity),
+            reference.as_ref().map(|k| &k.connectivity),
+            "{spelling}"
+        );
+    }
+    let l_ala = keys("C[C@H](N)C(=O)O")?;
+    let d_ala = keys("C[C@@H](N)C(=O)O")?;
+    assert_ne!(
+        l_ala.as_ref().map(|k| &k.isomeric),
+        d_ala.as_ref().map(|k| &k.isomeric)
+    );
+    assert_eq!(
+        l_ala.as_ref().map(|k| &k.connectivity),
+        d_ala.as_ref().map(|k| &k.connectivity)
+    );
+    assert_eq!(
+        keys("[13CH3]C(=O)O")?.map(|k| k.isomeric),
+        keys("CC(=O)O")?.map(|k| k.isomeric)
+    );
+    Ok(())
+}
+
+#[test]
+fn key_hash_is_fixed_fnv1a() {
+    use crate::key_hash;
+    assert_eq!(key_hash(""), 0xcbf2_9ce4_8422_2325);
+    assert_eq!(key_hash("a"), 0xaf63_dc4c_8601_ec8c);
+    assert_ne!(key_hash("CCO"), key_hash("OCC"));
+}
