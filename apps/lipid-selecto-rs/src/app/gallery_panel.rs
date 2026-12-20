@@ -4,6 +4,7 @@
 //! Filtered lipid gallery card grid.
 
 use dioxus::prelude::*;
+use lipid_core::msms::HeadGroupCheck;
 use lipid_core::{Analysis, GalleryItem, build_filtered_gallery};
 use ui::{ColorScheme, SVG_CONTAIN_CLASS, StyleBuilder};
 
@@ -68,6 +69,17 @@ fn lmsd_line(item: &GalleryItem) -> Element {
     }
 }
 
+fn msms_line(item: &GalleryItem) -> Element {
+    let (text, color) = match item.msms {
+        HeadGroupCheck::NoRule => return rsx! {},
+        HeadGroupCheck::Supported(label) => (format!("MS/MS: {label} present"), "#15803d"),
+        HeadGroupCheck::NotObserved(label) => (format!("MS/MS: {label} not seen"), "#b45309"),
+    };
+    rsx! {
+        div { style: StyleBuilder::new().property("margin-bottom", "0.15rem").color(color).font_size("0.72rem").build(), "{text}" }
+    }
+}
+
 fn gallery_card(item: &GalleryItem) -> Element {
     let precursor_text = item
         .precursor_mz
@@ -113,6 +125,7 @@ fn gallery_card(item: &GalleryItem) -> Element {
                     }
                     { gallery_class_badge(item) }
                     { lmsd_line(item) }
+                    { msms_line(item) }
                     if let Some(smiles) = &item.smiles {
                         div { style: StyleBuilder::new().property("margin-bottom", "0.15rem").color(ColorScheme::LIGHT.text3).font_size("0.72rem").property("font-family", "ui-monospace, monospace").property("max-width", "100%").property("overflow", "hidden").property("text-overflow", "ellipsis").property("white-space", "nowrap").build(), "{smiles}" }
                     }
@@ -194,6 +207,7 @@ mod tests {
             primary_class_name: Some("Fatty Acids".to_string()),
             classification: None,
             lmsd_hit: None,
+            msms: HeadGroupCheck::NoRule,
         };
         let mut dom = VirtualDom::new_with_props(|item: GalleryItem| gallery_card(&item), item);
         let edits = format!("{:?}", dom.rebuild_to_vec());

@@ -46,6 +46,7 @@ mod format;
 pub mod legacy;
 mod lipids;
 pub mod lookup;
+pub mod msms;
 mod parser;
 
 pub use bitset::ClassMatchSet;

@@ -224,6 +224,9 @@ pub(super) fn SummaryPanel(
                 span { style: StyleBuilder::new().color("#16a34a").font_weight("700").build(), "{filtered_count} items matching filters" }
                 span { style: StyleBuilder::new().color("#475569").build(), "· {s.lipid_items} lipids out of {s.total_items} total" }
                 span { style: StyleBuilder::new().color("#475569").build(), "({s.lmsd_matches} found in LIPID MAPS, the rest classified by curated rules)" }
+                if s.msms_supported + s.msms_not_observed > 0 {
+                    span { style: StyleBuilder::new().color("#475569").build(), "· MS/MS head-group fragment seen in {s.msms_supported}, not seen in {s.msms_not_observed} spectra with a rule" }
+                }
                 if s.formula_only_guesses > 0 {
                     span { style: StyleBuilder::new().color("#b45309").build(), "(+{s.formula_only_guesses} formula-only family guesses, no structure)" }
                 }

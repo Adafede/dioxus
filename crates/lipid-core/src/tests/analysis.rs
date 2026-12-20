@@ -362,3 +362,27 @@ fn strips_leading_utf8_bom_across_mgf_and_smiles_inputs() {
         "BOM-stripped palmitic acid SMILES must classify as a lipid"
     );
 }
+
+#[test]
+fn head_group_fragments_are_checked_against_the_assigned_class() {
+    use crate::msms::HeadGroupCheck;
+    let pc = "CCCCCCCCCCCCCCCC(=O)OCC(COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCC/C=C\\CCCCCCCC";
+    let input = format!(
+        "BEGIN IONS\nTITLE=pc with head group\nPEPMASS=760.5851\nADDUCT=[M+H]+\nSMILES={pc}\n\
+         184.0733 100\n577.5190 20\nEND IONS\n\
+         BEGIN IONS\nTITLE=pc without\nPEPMASS=760.5851\nADDUCT=[M+H]+\nSMILES={pc}\n\
+         577.5190 20\nEND IONS\n\
+         BEGIN IONS\nTITLE=palmitate\nPEPMASS=255.2330\nADDUCT=[M-H]-\n\
+         SMILES=CCCCCCCCCCCCCCCC(=O)O\n255.2330 100\nEND IONS\n"
+    );
+    let (blocks, summary) = analyze(&input);
+    assert_eq!(
+        blocks.iter().map(|b| b.msms).collect::<Vec<_>>(),
+        [
+            HeadGroupCheck::Supported("phosphocholine m/z 184.0733"),
+            HeadGroupCheck::NotObserved("phosphocholine m/z 184.0733"),
+            HeadGroupCheck::NoRule,
+        ]
+    );
+    assert_eq!((summary.msms_supported, summary.msms_not_observed), (1, 1));
+}
