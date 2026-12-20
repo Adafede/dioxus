@@ -50,7 +50,7 @@ while remaining `wasm32-unknown-unknown` compatible.
 
   | Crate             | One-Line Responsibility                                                                           |
   | ---               | ---                                                                                               |
-  | `upload`          | Browser `BlobSource`, Dioxus `FileData` extraction, and DOM downloads                             |
+  | `upload`          | Browser `BlobSource`, Dioxus `FileData` extraction, DOM downloads, and the Web Worker client      |
   | `ui`              | Pure-Rust Dioxus design system, `Theme`, `StyleBuilder`, accessible components, and WebMCP head   |
   | `workspace-gates` | Host-only structural, documentation, workflow, and ratchet integration tests (plus `bench_smoke`) |
   | `bench`           | Host-only parity against the pinned RDKit oracle and `SCIENCE_FLOOR_*` ratchets (ADR-0005)        |
@@ -63,7 +63,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `apps/cxsmiles-yoga`                                    | Dioxus UI, memoized SVG depiction, and clipboard adapter for `cxsmiles-core`      | `wasm32` + host tests |
   | `apps/json-count-rs`                                    | Dioxus UI and `BlobSource` adapter for `json-count-core`                          | `wasm32` + host tests |
   | `apps/lipid-selecto-rs`                                 | Dioxus UI, filter controls, streaming adapter for `lipid-core`, Web Worker classification (ADR-0008)| `wasm32` + host tests |
-  | `apps/mgf-precursor-erro-rs`                            | Dioxus UI, `plotters` SVG adapter, and streaming adapter for `mgf-analysis-core`  | `wasm32` + host tests |
+  | `apps/mgf-precursor-erro-rs`                            | Dioxus UI, `plotters` SVG adapter, streaming adapter, recalibration fits in a Web Worker (ADR-0008) | `wasm32` + host tests |
   | `apps/smellfish-rs`                                     | Dioxus UI, RDKit.js depiction, and `ReqwestClient` adapter for `smellfish-core`     | `wasm32` + host tests |
   | `apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction` | Excluded standalone CLI for offline LIPID MAPS SMARTS evolution (`--locked`)      | host native CLI       |
 

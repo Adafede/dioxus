@@ -48,6 +48,19 @@ through the file input in headless Chromium (Playwright). Long tasks are
 | Web Worker (ADR-0008) | 9.0 s | 2 | 184 ms | 0.3 s |
 | Page fallback, 8 ms budget (worker script blocked) | 12.7 s | 2 | 167 ms | 0.3 s |
 
+## mgf-precursor-erro-rs page responsiveness on the MultiMS2 example
+
+Input: the 43,728-spectrum, 77 MB MGF the app's example loads, uploaded
+through the file input in headless Chromium, measured as above until the
+summary shows. Both rows annotate a 2,000-spectrum sample (17,707 fragment
+peaks).
+
+| Path | Wall time | Long tasks | Longest | Blocked in total |
+| --- | --- | --- | --- | --- |
+| Fits on the page, precursor fit on every summary render | 4.4 s | 6 | 1,480 ms | 2.7 s |
+| Fits once per file in a Web Worker (ADR-0008) | 4.5 s | 7 | 514 ms | 1.5 s |
+
 ## `metabocheck masserror` on the MultiMS2 example
 
-The 43,728-spectrum MGF the mgf-precursor-erro-rs example loads took 1.2 s.
+The same file took 2.5 s natively, of which about 1.1 s is the two
+cross-validated fits.

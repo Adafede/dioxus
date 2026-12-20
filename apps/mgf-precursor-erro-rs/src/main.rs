@@ -21,5 +21,8 @@
 //! ```
 
 fn main() {
+    if !upload::has_window() {
+        return;
+    }
     dioxus::launch(mgf_precursor_erro_rs::app);
 }

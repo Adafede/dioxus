@@ -1,4 +1,4 @@
-# ADR-0008: lipid-selecto Classification in a Web Worker
+# ADR-0008: Classification and Recalibration Fits in Web Workers
 
 ## Context
 
@@ -36,6 +36,17 @@ second entry point for a worker.
 4. **Fallback on the page.** If the worker does not report ready within 30 s,
    or fails, classification runs on the page and yields after every 8 ms of
    work instead of every 500 blocks. A console warning names the cause.
+5. **The page side is shared.** `upload::ByteWorker` starts a module worker
+   once per script, sends bytes and returns the reply bytes. Both apps that
+   use a worker go through it. mgf-precursor-erro-rs uses it for its two
+   cross-validated fits: twelve Theil–Sen lines over up to 2,000 points
+   each. `public/mgf_worker.js` calls `mgf_worker_fit`, and
+   `mgf_analysis_core::{encode_fit_request, fit_request,
+   decode_fit_response}` carry the points and the fits. A test checks that
+   the round trip gives the fits computed on the page. The fits are now
+   computed once per file, after reading; the summary used to refit the
+   precursor line on every render. When the worker fails, the fits run on
+   the page and the status line says why.
 
 ## Consequences
 
@@ -53,10 +64,11 @@ Measured in headless Chromium on a 50,000-row SMILES file
   structures.
 - The worker compiles the wasm module a second time and holds its own copy of
   the 2.5 MB index.
-- smellfish and mgf-precursor-erro-rs still compute on the page. smellfish
-  mostly waits on network queries and RDKit.js depiction. The mgf ingest
-  already yields every 500 lines. Moving either app needs its own request and
-  response encoding.
+- On the 43,728-spectrum MultiMS2 example, mgf-precursor-erro-rs went from a
+  1,480 ms longest task and 2.7 s blocked to 514 ms and 1.5 s. The remaining
+  long tasks are file reading and chart rendering on the page.
+- smellfish still computes on the page. It mostly waits on network queries
+  and RDKit.js depiction, and it yields after every molecule.
 
 ## Alternatives Rejected
 
