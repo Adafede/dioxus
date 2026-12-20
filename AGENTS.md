@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rust workspace of six Dioxus WebAssembly applications (`apps/`), eleven shared
+Rust workspace of six Dioxus WebAssembly applications (`apps/`), twelve shared
 domain, UI, and governance crates (`crates/`), and one excluded standalone CLI
 binary (`apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction`).
 
@@ -15,7 +15,7 @@ binary (`apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction`).
 ./mk test-changed                                                                                # Unit + integration tests scoped to affected packages
 ./mk test                                                                                        # Workspace nextest suite + doctests
 ./mk lint [-p <crate>]                                                                           # Host clippy (--all-targets --all-features -D warnings)
-./mk wasm                                                                                        # Clippy + check all 16 wasm32 crates and apps in one pass (via lint-wasm)
+./mk wasm                                                                                        # Clippy + check all 17 wasm32 crates and apps in one pass (via lint-wasm)
 ./mk local:lint-wasm                                                                             # Underlying wasm32 clippy task invoked by ./mk wasm
 ./mk local:readme-check                                                                          # Verify generated README.md files match //! docs
 ./mk local:readme-write                                                                          # Regenerate README.md files from //! docs + panache
