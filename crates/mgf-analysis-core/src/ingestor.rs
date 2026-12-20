@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-use mgf::{MgfBlock, MgfLineParser};
+use mgf::{MgfBlock, MgfLineParser, MspLineParser};
 
 use crate::adduct::parse::{adduct_charge, header_charge_value};
 use crate::adduct::{
@@ -45,10 +45,24 @@ pub fn append_retained_line(
     }
 }
 
-/// Streaming MGF line ingestor with cached formula, SMILES, and adduct lookups.
+#[derive(Debug)]
+enum Parser {
+    Mgf(MgfLineParser),
+    Msp(MspLineParser),
+}
+
+impl Default for Parser {
+    fn default() -> Self {
+        Self::Mgf(MgfLineParser::new())
+    }
+}
+
+/// Streaming MGF (or MSP, [`LineIngestor::msp`]) line ingestor with cached
+/// formula, SMILES, and adduct lookups. Spectra read some other way, such as
+/// from mzML, go through [`LineIngestor::feed_block`].
 #[derive(Debug, Default)]
 pub struct LineIngestor {
-    parser: MgfLineParser,
+    parser: Parser,
     stats: PrecursorStats,
     smiles_cache: HashMap<String, Option<f64>>,
     formula_cache: HashMap<String, Option<f64>>,
@@ -62,27 +76,50 @@ impl LineIngestor {
         Self::default()
     }
 
-    /// Processes a single MGF line, evaluating every block the parser completes,
-    /// whether `END IONS` closed it or a following `BEGIN IONS` did (the latter is
+    /// Creates an empty ingestor that reads NIST MSP records.
+    #[must_use]
+    pub fn msp() -> Self {
+        Self {
+            parser: Parser::Msp(MspLineParser::new()),
+            ..Self::default()
+        }
+    }
+
+    /// Processes a single line, evaluating every block the parser completes.
+    /// For MGF that is at `END IONS` or a following `BEGIN IONS` (the latter is
     /// also counted in [`PrecursorStats::unterminated_blocks`]).
     pub fn feed_line(&mut self, line: &str) {
-        if let Some(block) = self.parser.push_line(line) {
-            if !block.terminated {
-                self.stats.unterminated_blocks += 1;
-            }
-            record_block(
-                &mut self.stats,
-                &block,
-                &mut self.smiles_cache,
-                &mut self.formula_cache,
-                &mut self.adduct_cache,
-            );
+        let block = match &mut self.parser {
+            Parser::Mgf(parser) => parser.push_line(line),
+            Parser::Msp(parser) => parser.push_line(line),
+        };
+        if let Some(block) = block {
+            self.feed_block(&block);
         }
+    }
+
+    /// Evaluates one spectrum read by another reader.
+    pub fn feed_block(&mut self, block: &MgfBlock) {
+        if !block.terminated {
+            self.stats.unterminated_blocks += 1;
+        }
+        record_block(
+            &mut self.stats,
+            block,
+            &mut self.smiles_cache,
+            &mut self.formula_cache,
+            &mut self.adduct_cache,
+        );
     }
 
     /// Consumes the ingestor and returns finalized [`PrecursorStats`].
     #[must_use]
-    pub fn finish(self) -> PrecursorStats {
+    pub fn finish(mut self) -> PrecursorStats {
+        if let Parser::Msp(parser) = &mut self.parser
+            && let Some(block) = parser.finish()
+        {
+            self.feed_block(&block);
+        }
         let mut stats = self.stats;
         stats.finalize();
         stats

@@ -36,7 +36,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | Crate               | One-Line Responsibility                                                                      |
   | ---                 | ---                                                                                          |
   | `stream-io`         | Async chunked byte and line streaming over `ChunkSource` with throttled progress tracking    |
-  | `mgf`               | Streaming MGF spectrum block parser and header/peak model                                    |
+  | `mgf`               | Streaming MGF, NIST MSP and mzML 1.1 spectrum readers and header/peak model                   |
   | `chem-depict`       | Input-bounded `chematic` SMILES parsing, normalised lookup keys, and 2D SVG depiction        |
   | `cxsmiles-core`     | CX-SMILES positional (`m:`) and repeating (`Sg:n:`) generation and round-trip verification   |
   | `json-count-core`   | Streaming RFC 8259 JSON non-null field counter, string unescaper, and result sorting         |

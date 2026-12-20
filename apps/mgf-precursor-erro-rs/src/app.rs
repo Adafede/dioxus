@@ -156,9 +156,9 @@ pub fn app() -> Element {
                         drag_active: signals.drag_active,
                         on_file_change,
                         on_drop,
-                        accept: ".mgf",
-                        label: "Drop an MGF file here or click to browse",
-                        hint: "Accepts .mgf files. Use drag and drop or browse.",
+                        accept: ".mgf,.msp",
+                        label: "Drop an MGF or MSP file here or click to browse",
+                        hint: "Accepts .mgf and NIST .msp files. Use drag and drop or browse.",
                         icon: "📁",
                     }
                     p {

@@ -197,6 +197,7 @@ dependencies = [
  "chem-depict",
  "chematic",
  "lipid-core",
+ "mgf",
  "mgf-analysis-core",
  "smellfish-core",
 ]
@@ -2382,6 +2383,11 @@ dependencies = [
 [[package]]
 name = "mgf"
 version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "miniz_oxide 0.8.9",
+ "quick-xml",
+]
 
 [[package]]
 name = "mgf-analysis-core"
@@ -2769,6 +2775,15 @@ checksum = "6f42ea446cab60335f76979ec15e12619a2165b5ae2c12166bef27d283a9fadf"
 dependencies = [
  "idna",
  "psl-types",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

@@ -518,3 +518,29 @@ fn bare_m_adducts_respect_negative_charge_and_ionmode() {
         stats.abs_error_da_mean
     );
 }
+
+#[test]
+fn msp_ingestor_scores_records_including_the_last_unterminated_one() {
+    let mut ingestor = crate::LineIngestor::msp();
+    for line in [
+        "Name: caffeine",
+        "Precursor_type: [M+H]+",
+        "PrecursorMZ: 195.0877",
+        "Formula: C8H10N4O2",
+        "Num Peaks: 1",
+        "138.0662 80",
+        "",
+        "Name: caffeine again",
+        "Precursor_type: [M+H]+",
+        "PrecursorMZ: 195.0882",
+        "Formula: C8H10N4O2",
+        "Num Peaks: 1",
+        "138.0662 80",
+    ] {
+        ingestor.feed_line(line);
+    }
+    let stats = ingestor.finish();
+    assert_eq!(stats.total_spectra, 2);
+    assert_eq!(stats.spectra, 2);
+    assert_eq!(stats.unterminated_blocks, 0);
+}
