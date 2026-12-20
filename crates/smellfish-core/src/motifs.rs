@@ -5,7 +5,7 @@
 //! natural-product substituents and LOTUS 1 % scaffolds.
 //!
 //! - **Functional groups** are identified with Ertl's algorithm
-//!   ([`ifg`]); a group is reported under a table label only when the label
+//!   (`ifg`); a group is reported under a table label only when the label
 //!   describes the whole group: its atoms are exactly the group's atoms, its
 //!   heteroatoms (and carbonyl carbons) have exactly the label's heavy
 //!   neighbours, and its charges match. Substructure hits of a smaller label
