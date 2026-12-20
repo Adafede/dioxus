@@ -5,7 +5,7 @@ use super::{EXAMPLE_MGF, analyze, build_analysis, extract_blocks, wide_criteria}
 use crate::parser::analysis::summarize;
 use crate::{
     BlockExtractor, ClassMatchSet, LipidFamily, LipidFormat, build_filtered_gallery,
-    build_filtered_mgf_content, example_smiles, lmsd_classes,
+    build_filtered_mgf_content, example_smiles, is_smiles_record, lmsd_classes,
 };
 
 #[test]
@@ -404,4 +404,46 @@ fn taking_blocks_mid_stream_keeps_indices_and_format() {
         [1, 2, 3, 4],
         "indices continue; later lines are records, not a header"
     );
+}
+
+#[test]
+fn smiles_slices_extract_like_one_extractor() {
+    let lines = [
+        "smiles\tname",
+        "CCCCCCCCCCCCCCCC(=O)O\tpalmitic",
+        "",
+        "# comment",
+        "not a smiles\tbroken",
+        "CCCCCCCCC=CCCCCCCCC(=O)O\toleic",
+        "OCC(O)CO\tglycerol",
+    ];
+    let mut whole = BlockExtractor::default();
+    for line in lines {
+        whole.push_line(line);
+    }
+    let whole: Vec<(usize, Option<String>)> = whole
+        .finish()
+        .into_iter()
+        .map(|b| (b.index, b.title))
+        .collect();
+
+    let (head, tail) = lines.split_at(2);
+    let mut first = BlockExtractor::default();
+    for line in head {
+        first.push_line(line);
+    }
+    let before = first.records_seen();
+    assert_eq!(before, 1, "the header is not a record");
+    let (mid, last) = tail.split_at(3);
+    let mid_before = before + mid.iter().filter(|l| is_smiles_record(l)).count();
+    let mut sliced: Vec<(usize, Option<String>)> = Vec::new();
+    for (slice, start) in [(mid, before), (last, mid_before)] {
+        let mut ext = BlockExtractor::smiles_continuing(start);
+        for line in slice {
+            ext.push_line(line);
+        }
+        sliced.extend(ext.finish().into_iter().map(|b| (b.index, b.title)));
+    }
+    sliced.splice(0..0, first.finish().into_iter().map(|b| (b.index, b.title)));
+    assert_eq!(sliced, whole, "slices number records as one extractor does");
 }

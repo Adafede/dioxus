@@ -30,6 +30,30 @@ impl BlockExtractor {
         }
     }
 
+    /// Extractor for a later slice of SMILES-per-line input whose first
+    /// `records_before` records were read by another extractor.
+    ///
+    /// No column header is looked for, and record indices continue from
+    /// `records_before`, so slices of one file can be extracted in parallel
+    /// and give the indices a single extractor would. Count the records of
+    /// each slice with [`is_smiles_record`].
+    #[must_use]
+    pub fn smiles_continuing(records_before: usize) -> Self {
+        Self {
+            format: Some(LipidFormat::Smiles),
+            index: records_before,
+            seen_first_line: true,
+            ..Self::default()
+        }
+    }
+
+    /// Records read so far, including ones whose SMILES did not parse and
+    /// excluding a skipped column header.
+    #[must_use]
+    pub const fn records_seen(&self) -> usize {
+        self.index
+    }
+
     /// Resolve detected format after ingesting lines.
     #[must_use]
     pub fn detected_format(&self) -> Option<LipidFormat> {
@@ -71,10 +95,10 @@ impl BlockExtractor {
     }
 
     fn push_smiles_line(&mut self, line: &str) {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+        if !is_smiles_record(line) {
             return;
         }
+        let trimmed = line.trim();
         // Only the first record can be a column header.
         if self.index == 0
             && let Some((first, second)) = split_smiles_columns(trimmed)
@@ -140,6 +164,14 @@ impl BlockExtractor {
         }
         self.blocks
     }
+}
+
+/// Whether `line` is a record in SMILES-per-line input: not blank and not a
+/// `#` comment.
+#[must_use]
+pub fn is_smiles_record(line: &str) -> bool {
+    let trimmed = line.trim();
+    !trimmed.is_empty() && !trimmed.starts_with('#')
 }
 
 fn try_parse_smiles(s: &str) -> Option<Molecule> {
