@@ -6,7 +6,7 @@
 use crate::model::{MoleculeRow, Verdict, VerdictCategory};
 
 use super::chemist::EvidenceCounts;
-use super::{ERTL_AMBIGUOUS, ERTL_FISHY, ERTL_MODERATE, ERTL_STRONG};
+use super::{ERTL_AMBIGUOUS, ERTL_FISHY, ERTL_MIN_CONFIDENCE, ERTL_MODERATE, ERTL_STRONG};
 
 /// Minimum heavy-atom count for a LOTUS scaffold to count as evidence.
 ///
@@ -39,13 +39,15 @@ pub(crate) fn is_informative_lotus_scaffold(smiles: &str) -> bool {
 /// Flat evidence inputs consumed by [`classify_np_evidence`].
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct EvidenceSignals {
-    /// Ertl NP-likeness score (`None` when unloaded).
+    /// Ertl NP-likeness score (`None` when unloaded or below
+    /// [`ERTL_MIN_CONFIDENCE`] fragment coverage).
     pub(crate) np_score: Option<f64>,
     /// Molecule itself is backed by a LOTUS organism record.
     pub(crate) has_lotus: bool,
     /// LOTUS record matched only via 14-char connectivity across stereoisomers.
     pub(crate) lotus_stereo_mismatch: bool,
-    /// Molecule is backed by `PubChem` records.
+    /// Molecule is a known `PubChem` compound. Not natural-product evidence:
+    /// it only changes wording ("known" instead of "novel").
     pub(crate) has_pubchem: bool,
     /// Number of informative LOTUS 1%-prevalence scaffold matches
     /// (see [`is_informative_lotus_scaffold`]).
@@ -84,7 +86,10 @@ pub(crate) fn row_verdict_with_counts(row: &MoleculeRow, counts: EvidenceCounts)
     }
 
     classify_np_evidence(&EvidenceSignals {
-        np_score: row.np_score.map(|np| np.score),
+        np_score: row
+            .np_score
+            .filter(|np| np.confidence >= ERTL_MIN_CONFIDENCE)
+            .map(|np| np.score),
         has_lotus: !row.lotus_taxa.is_empty(),
         lotus_stereo_mismatch: row.lotus_stereo_mismatch,
         has_pubchem: !row.pubchem_cids.is_empty(),
@@ -138,9 +143,6 @@ pub(crate) fn classify_np_evidence(signals: &EvidenceSignals) -> Verdict {
     if signals.lotus_scaffolds > 0 {
         return classify_with_lotus_scaffold(*signals, score);
     }
-    if signals.has_pubchem {
-        return classify_with_pubchem(*signals, score);
-    }
     classify_unbacked(*signals, score)
 }
 
@@ -148,25 +150,25 @@ fn classify_without_model(signals: EvidenceSignals) -> Verdict {
     if signals.lotus_scaffolds > 0 && signals.structural_support() {
         return Verdict::new(
             VerdictCategory::Likely,
-            "LOTUS-prevalent scaffold + NP structure — supporting evidence (Ertl unavailable)",
+            "LOTUS-prevalent scaffold + NP structure — supporting evidence (Ertl unavailable or low coverage)",
         );
     }
     if signals.has_lotus && signals.structural_support() {
         return Verdict::new(
             VerdictCategory::Likely,
-            "LOTUS + NP structure (Ertl unavailable)",
+            "LOTUS + NP structure (Ertl unavailable or low coverage)",
         );
     }
     if signals.has_lotus {
         if signals.lotus_stereo_mismatch {
             return Verdict::new(
                 VerdictCategory::Caution,
-                "LOTUS connectivity-only match (stereoisomer differs, Ertl unavailable)",
+                "LOTUS connectivity-only match (stereoisomer differs, Ertl unavailable or low coverage)",
             );
         }
         return Verdict::new(
             VerdictCategory::Likely,
-            "LOTUS organism record (Ertl unavailable)",
+            "LOTUS organism record (Ertl unavailable or low coverage)",
         );
     }
     Verdict::new(
@@ -250,30 +252,6 @@ fn classify_with_lotus_scaffold(signals: EvidenceSignals, score: f64) -> Verdict
     }
 }
 
-fn classify_with_pubchem(signals: EvidenceSignals, score: f64) -> Verdict {
-    if score >= ERTL_STRONG && signals.structural_support() {
-        Verdict::new(
-            VerdictCategory::Likely,
-            format!("PubChem + strong NP evidence (Ertl {score:+.2})"),
-        )
-    } else if score >= ERTL_MODERATE && signals.structural_support() {
-        Verdict::new(
-            VerdictCategory::Neutral,
-            format!("PubChem hit + moderate NP structure (Ertl {score:+.2})"),
-        )
-    } else if score >= ERTL_MODERATE {
-        Verdict::new(
-            VerdictCategory::Skeptical,
-            format!("Citation needed — PubChem hit, unsupported structure (Ertl {score:+.2})"),
-        )
-    } else {
-        Verdict::new(
-            VerdictCategory::Caution,
-            format!("PubChem hit — weak or ambiguous NP signals (Ertl {score:+.2})"),
-        )
-    }
-}
-
 fn classify_unbacked(signals: EvidenceSignals, score: f64) -> Verdict {
     let strong = score >= ERTL_STRONG;
     let confident = score >= ERTL_MODERATE;
@@ -284,20 +262,30 @@ fn classify_unbacked(signals: EvidenceSignals, score: f64) -> Verdict {
         && signals.natural_dominant()
         && signals.counts.kingdom_enriched > 0
     {
+        let what = if signals.has_pubchem {
+            "Likely NP, known in PubChem without organism record"
+        } else {
+            "Likely novel NP"
+        };
         return Verdict::new(
             VerdictCategory::Likely,
-            format!("Likely novel NP (Ertl {score:+.2})"),
+            format!("{what} (Ertl {score:+.2})"),
         );
     }
 
-    let message = if strong && signals.structural_support() {
-        format!("Citation needed — strong NP-likeness, no DB (Ertl {score:+.2})")
-    } else if strong {
-        format!("Citation needed — strong Ertl but unsupported structure (Ertl {score:+.2})")
-    } else if confident && signals.structural_support() {
-        format!("Citation needed — moderate NP-likeness, no DB (Ertl {score:+.2})")
+    let db = if signals.has_pubchem {
+        "PubChem only, no organism record"
     } else {
-        format!("Citation needed — ambiguous NP-likeness (Ertl {score:+.2})")
+        "no DB"
+    };
+    let message = if strong && signals.structural_support() {
+        format!("Citation needed — strong NP-likeness, {db} (Ertl {score:+.2})")
+    } else if strong {
+        format!("Citation needed — strong Ertl but unsupported structure, {db} (Ertl {score:+.2})")
+    } else if confident && signals.structural_support() {
+        format!("Citation needed — moderate NP-likeness, {db} (Ertl {score:+.2})")
+    } else {
+        format!("Citation needed — ambiguous NP-likeness, {db} (Ertl {score:+.2})")
     };
     Verdict::new(VerdictCategory::Skeptical, message)
 }

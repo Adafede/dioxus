@@ -16,6 +16,10 @@ pub(super) const ERTL_MODERATE: f64 = 1.0;
 pub(super) const ERTL_AMBIGUOUS: f64 = 0.0;
 pub(super) const ERTL_FISHY: f64 = -2.0;
 
+/// Minimum share of a molecule's Morgan fragments the Ertl model must know
+/// before its score is allowed to drive a verdict (applicability domain).
+pub(crate) const ERTL_MIN_CONFIDENCE: f64 = 0.5;
+
 pub(super) const RING_FAMILY_MOTIFS: &[(RingFamily, &[&str])] = &[
     (RingFamily::Steroid, &["steroid"]),
     (RingFamily::Sugar, &["sugar", "tetrahydrofuran"]),

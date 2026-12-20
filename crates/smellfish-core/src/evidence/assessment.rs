@@ -125,7 +125,7 @@ fn primary_evidence_notes(
             "Ertl NP-likeness score: {s:+.2} (model confidence {conf_pct:.0}%) — \
              Ertl et al., J. Chem. Inf. Model. 2008, 48, 68"
         ));
-        if conf_pct < 50.0 {
+        if conf_pct < super::ERTL_MIN_CONFIDENCE * 100.0 {
             notes.push(format!(
                 "Low model coverage ({conf_pct:.0}%) — Ertl score is \
                  unreliable for unusual fragments"
