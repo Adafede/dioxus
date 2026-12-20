@@ -23,7 +23,16 @@ pub struct MgfHeader {
     pub charge: Option<String>,
     /// `ADDUCT=` metadata value.
     pub adduct: Option<String>,
-    /// `IONMODE=` metadata value.
+    /// `PRECURSOR_TYPE=` / `PRECURSORTYPE=` value (MS-DIAL, matchms); see
+    /// [`MgfHeader::effective_adduct`].
+    pub precursor_type: Option<String>,
+    /// `MSLEVEL=` value (`1` marks MS1 blocks written by SIRIUS and others).
+    pub ms_level: Option<u8>,
+    /// `INCHIKEY=` value, upper-cased.
+    pub inchikey: Option<String>,
+    /// `RTINSECONDS=` retention time.
+    pub rt_seconds: Option<f64>,
+    /// `IONMODE=` metadata value (`POLARITY=` when `IONMODE` is absent).
     pub ion_mode: Option<String>,
     /// `SMILES=` metadata value.
     pub smiles: Option<String>,
@@ -40,6 +49,27 @@ impl MgfHeader {
     #[must_use]
     pub const fn effective_precursor_mz(&self) -> Option<f64> {
         self.latest_precursor_mz
+    }
+
+    /// `ADDUCT` when present and non-empty, falling back to `PRECURSOR_TYPE`.
+    #[must_use]
+    pub fn effective_adduct(&self) -> Option<&str> {
+        self.adduct
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                self.precursor_type
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            })
+    }
+
+    /// Returns `true` when `MSLEVEL` marks this block as an MS1 scan.
+    #[must_use]
+    pub const fn is_ms1(&self) -> bool {
+        matches!(self.ms_level, Some(1))
     }
 
     /// Returns `EXACTMASS` when present, falling back to `MOLECULEMASS`.
@@ -62,4 +92,7 @@ pub struct MgfBlock {
     pub header: MgfHeader,
     /// Parsed fragment peaks.
     pub peaks: Vec<MgfPeak>,
+    /// `true` when `END IONS` closed the block; `false` when a following
+    /// `BEGIN IONS` closed it implicitly.
+    pub terminated: bool,
 }

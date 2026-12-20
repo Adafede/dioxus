@@ -49,11 +49,17 @@ pub fn extract_pepmass_from_line(line: &str) -> Option<f64> {
 fn parse_peak_line_trimmed(trimmed: &str) -> Option<MgfPeak> {
     let mut fields = trimmed.split_whitespace();
     let mz = parse_finite_f64(fields.next()?).filter(|&v| v > 0.0)?;
-    let intensity = Some(parse_finite_f64(fields.next()?).filter(|&v| v >= 0.0)?);
+    // A bare `m/z` column is valid MGF (centroid lists without intensities);
+    // a present but malformed second column rejects the line.
+    let intensity = match fields.next() {
+        None => None,
+        Some(text) => Some(parse_finite_f64(text).filter(|&v| v >= 0.0)?),
+    };
     Some(MgfPeak { mz, intensity })
 }
 
-/// Parses a single MS2 peak line requiring a finite positive `m/z` followed by whitespace.
+/// Parses a single MS2 peak line: a finite positive `m/z`, then an optional
+/// finite non-negative intensity.
 #[cfg(test)]
 #[must_use]
 pub(crate) fn parse_peak_line(line: &str) -> Option<MgfPeak> {
@@ -83,8 +89,20 @@ fn assign_header_field(header: &mut MgfHeader, key: &str, value: &str) {
         header.charge = Some(trimmed.to_string());
     } else if key.eq_ignore_ascii_case("ADDUCT") {
         header.adduct = Some(trimmed.to_string());
-    } else if key.eq_ignore_ascii_case("IONMODE") {
-        header.ion_mode = Some(trimmed.to_string());
+    } else if key.eq_ignore_ascii_case("PRECURSOR_TYPE")
+        || key.eq_ignore_ascii_case("PRECURSORTYPE")
+    {
+        header.precursor_type = Some(trimmed.to_string());
+    } else if key.eq_ignore_ascii_case("IONMODE") || key.eq_ignore_ascii_case("POLARITY") {
+        if header.ion_mode.is_none() || key.eq_ignore_ascii_case("IONMODE") {
+            header.ion_mode = Some(trimmed.to_string());
+        }
+    } else if key.eq_ignore_ascii_case("MSLEVEL") {
+        header.ms_level = trimmed.parse::<u8>().ok();
+    } else if key.eq_ignore_ascii_case("INCHIKEY") {
+        header.inchikey = Some(trimmed.to_ascii_uppercase());
+    } else if key.eq_ignore_ascii_case("RTINSECONDS") {
+        header.rt_seconds = parse_leading_float(trimmed);
     } else if key.eq_ignore_ascii_case("SMILES") {
         header.smiles = Some(trimmed.to_string());
     } else if key.eq_ignore_ascii_case("FORMULA") {
@@ -118,7 +136,9 @@ impl MgfLineParser {
 
     /// Feeds one line into the parser, returning a completed [`MgfBlock`] when
     /// `END IONS` closes the current block or a new `BEGIN IONS` supersedes an
-    /// unclosed block.
+    /// unclosed block. The second case returns the block with
+    /// [`MgfBlock::terminated`] set to `false`, so callers can count it rather
+    /// than mistake it for a well-formed record or drop it.
     pub fn push_line(&mut self, line: &str) -> Option<MgfBlock> {
         let normalized = if self.seen_first_line {
             line
@@ -145,6 +165,7 @@ impl MgfLineParser {
         let block = self.current.as_mut()?;
 
         if is_ions_marker_trimmed(trimmed, "END IONS") {
+            block.terminated = true;
             return self.current.take();
         }
 
