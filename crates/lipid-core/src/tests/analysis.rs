@@ -93,10 +93,11 @@ fn example_smiles_parse_classify_and_depict() {
     let (blocks, summary) = analyze(&example_text);
     assert_eq!(blocks.len(), 204);
     assert_eq!(summary.total_items, 204);
-    // 190 rather than 195 since the degenerate evolved SMARTS (e.g. FA09
-    // fatty nitriles) were disabled; see `DISABLED_CLASS_CODES`.
-    assert_eq!(summary.lipid_items, 190);
-    assert_eq!(summary.unclassified, 14);
+    // Curated rules (`chemical_class/curated.rules`), no LMSD index. The six
+    // unclassified examples are a ferrocene conjugate, a furan fatty acid, an
+    // epoxy amide, malonyl-CoA, a short glycoside ester and 4-methylpentanol.
+    assert_eq!(summary.lipid_items, 198);
+    assert_eq!(summary.unclassified, 6);
 
     for block in &blocks {
         let smi = block.psm_smiles.as_deref().unwrap_or("");

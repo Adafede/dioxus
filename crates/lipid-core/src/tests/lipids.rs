@@ -53,11 +53,17 @@ fn acyclic_lipids_are_recognized() {
         Some(LipidFamily::Sphingolipids)
     );
     assert_eq!(
+        class_of("CCCCCCCCCCCCCCC(=O)N[C@@H](CO)[C@H](O)/C=C/CCCCCCCCCCCCC"),
+        Some(LipidFamily::Sphingolipids),
+        "N-palmitoyl sphingosine is a ceramide"
+    );
+    assert_ne!(
         class_of("CCCCCCCCCCCCCCC(=O)N[C@H](CO)CCCCCCCCCC"),
-        Some(LipidFamily::Sphingolipids)
+        Some(LipidFamily::Sphingolipids),
+        "an N-acyl amino alcohol without the 1,3-diol is not a sphingoid base"
     );
     assert_eq!(
-        class_of("CCCCCCCCCC=CC=CC=CC=CC=CC(=O)OC(C)COP(=O)(O)OCC[N+](C)(C)C"),
+        class_of("CCCCCCCCCCCCCCCC(=O)OCC(O)COP(=O)([O-])OCC[N+](C)(C)C"),
         Some(LipidFamily::Glycerophospholipids)
     );
 
@@ -330,7 +336,7 @@ fn complex_cyclic_and_n_free_glycerophospholipids_are_not_hijacked_to_fatty_acyl
         );
     }
 
-    // Cholesteryl ester must match ST01 and never be hijacked into FattyAcyls (H-04 documents SL05 overlap).
+    // Cholesteryl ester must match ST01 and never be hijacked into FattyAcyls (SL05 overlaps).
     let mut ce = crate::parser::block::SpectrumBlock::new(2);
     ce.psm_smiles = Some(
         "C(=C/C/C=C\\CC(OO)/C=C/C=C\\CCCCC)/CCCC(O[C@@H]1CC2=CC[C@@]3([H])[C@]4([H])CC[C@]([H])([C@]([H])(C)CCCC(C)C)[C@@]4(C)CC[C@]3([H])[C@@]2(C)CC1)=O"

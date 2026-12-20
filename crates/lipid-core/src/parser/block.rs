@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the lipid-selecto-rs project
 
-//! Spectrum/SMILES record representation and single-pass SMARTS + formula classification.
+//! Spectrum/SMILES record representation and lookup-first classification:
+//! exact LMSD lookup, then single-pass SMARTS, then a formula-only guess.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -12,11 +13,12 @@ use mgf::parse_leading_float;
 
 use crate::bitset::ClassMatchSet;
 use crate::chemical_class::ChemicalClass;
-use crate::chemical_class::lmsd::lmsd_smarts_set;
+use crate::chemical_class::curated::classify_curated;
 use crate::chemical_class::prefilter::MoleculeSummary;
 use crate::family::LipidFamily;
 use crate::lipids::classify::{classify_acyclic_molecule_with_summary, classify_formula_map};
 use crate::lipids::types::LipidClassification;
+use crate::lookup::{LmsdHit, LmsdIndex};
 
 /// One `BEGIN IONS ... END IONS` MGF spectrum or SMILES row.
 #[derive(Clone)]
@@ -37,6 +39,10 @@ pub struct SpectrumBlock {
     pub ion_mode: Option<String>,
     /// Observed precursor m/z from `PEPMASS=` or `PRECURSOR_MZ=`.
     pub precursor_mz: Option<f64>,
+    /// Annotated standard `InChIKey` (`INCHIKEY=`, upper-cased).
+    pub inchikey: Option<String>,
+    /// LMSD record this block's structure was found in, when an index was supplied.
+    pub lmsd_hit: Option<LmsdHit>,
     /// Broad lipid classification assignment.
     pub classification: Option<LipidClassification>,
     /// Compact 128-bit bitset of matched LMSD class indices.
@@ -78,6 +84,8 @@ impl SpectrumBlock {
             adduct: None,
             ion_mode: None,
             precursor_mz: None,
+            inchikey: None,
+            lmsd_hit: None,
             classification: None,
             gallery_item_matches: None,
             exact_mass: 0.0,
@@ -140,6 +148,10 @@ impl SpectrumBlock {
             if !value.is_empty() {
                 self.formula = Some(value.to_string());
             }
+        } else if key.eq_ignore_ascii_case("INCHIKEY") {
+            if !value.is_empty() {
+                self.inchikey = Some(value.to_ascii_uppercase());
+            }
         } else if key.eq_ignore_ascii_case("CHARGE") {
             self.charge = Some(value.to_string());
         } else if key.eq_ignore_ascii_case("ADDUCT") {
@@ -173,6 +185,14 @@ impl SpectrumBlock {
     /// Classify this block once and populate [`SpectrumBlock::gallery_item_matches`],
     /// reusing any already-parsed [`Molecule`] to avoid redundant SMILES parsing.
     pub fn classify_and_match(&mut self, classes: &[ChemicalClass]) {
+        self.classify_with_index(classes, None);
+    }
+
+    /// Classify this block, looking its structure up in `index` before any SMARTS rule.
+    ///
+    /// An LMSD hit sets the curated main class and [`SpectrumBlock::lmsd_hit`];
+    /// SMARTS rules and the formula guess only run when there is no hit.
+    pub fn classify_with_index(&mut self, classes: &[ChemicalClass], index: Option<&LmsdIndex>) {
         let mut smiles_classification = None;
         let mut matches = ClassMatchSet::empty();
 
@@ -183,39 +203,31 @@ impl SpectrumBlock {
                 .flatten()
         });
 
+        self.lmsd_hit = None;
         if let Some(molecule) = mol_opt {
             self.exact_mass = chem::exact_mass(&molecule);
-            let summary = MoleculeSummary::from_molecule(&molecule);
-            if summary.is_acyclic() {
-                smiles_classification = classify_acyclic_molecule_with_summary(&molecule, &summary)
-                    .map(|family| LipidClassification {
+            if let Some(hit) = index.and_then(|idx| {
+                idx.lookup(
+                    chem_depict::structure_keys(&molecule).as_ref(),
+                    self.inchikey.as_deref(),
+                )
+            }) {
+                self.apply_lmsd_hit(hit, classes, Some(molecule));
+                return;
+            }
+            if std::ptr::eq(classes, crate::lmsd_classes()) {
+                if let Some(code) = classify_curated(&molecule) {
+                    let family = family_of_code(code);
+                    if let Some(class) = class_for_code(classes, code, family) {
+                        matches.insert(class.index);
+                    }
+                    smiles_classification = family.map(|family| LipidClassification {
                         family,
                         derived_from_smiles: true,
                     });
-            }
-            if std::ptr::eq(classes, crate::lmsd_classes()) {
-                let (set, class_indices) = lmsd_smarts_set();
-                set.for_each_match(&molecule, |idx| {
-                    if let Some(&class_index) = class_indices.get(idx) {
-                        matches.insert(class_index);
-                    }
-                });
-            } else {
-                for class in classes {
-                    if class.matches_with_summary(&molecule, &summary) {
-                        matches.insert(class.index);
-                    }
                 }
-            }
-            if smiles_classification.is_none()
-                && !matches.is_empty()
-                && let Some(primary) =
-                    crate::parser::analysis::primary_class(classes, matches, None)
-            {
-                smiles_classification = Some(LipidClassification {
-                    family: primary.family,
-                    derived_from_smiles: true,
-                });
+            } else {
+                smiles_classification = custom_class_matches(&molecule, classes, &mut matches);
             }
             if matches.is_empty() {
                 self.raw = String::new();
@@ -223,6 +235,8 @@ impl SpectrumBlock {
                 self.parsed_molecule = Some(molecule);
             }
             self.classification = smiles_classification;
+        } else if let Some(hit) = index.and_then(|idx| idx.lookup(None, self.inchikey.as_deref())) {
+            self.apply_lmsd_hit(hit, classes, None);
         } else {
             let parsed_formula = self
                 .formula
@@ -252,6 +266,91 @@ impl SpectrumBlock {
         }
         self.gallery_item_matches = Some(matches);
     }
+
+    /// The most specific matched class, as shown in the gallery and exports.
+    #[must_use]
+    pub fn primary_class<'a>(&self, classes: &'a [ChemicalClass]) -> Option<&'a ChemicalClass> {
+        crate::parser::analysis::primary_class(
+            classes,
+            self.class_matches(),
+            self.classification.map(|c| c.family),
+        )
+    }
+
+    fn apply_lmsd_hit(
+        &mut self,
+        hit: LmsdHit,
+        classes: &[ChemicalClass],
+        molecule: Option<Molecule>,
+    ) {
+        let family = family_of_code(&hit.main_code);
+        let mut matches = ClassMatchSet::empty();
+        if let Some(class) = class_for_code(classes, &hit.main_code, family) {
+            matches.insert(class.index);
+        }
+        self.classification = family.map(|family| LipidClassification {
+            family,
+            derived_from_smiles: true,
+        });
+        if matches.is_empty() {
+            self.raw = String::new();
+        } else {
+            self.parsed_molecule = molecule;
+        }
+        self.gallery_item_matches = Some(matches);
+        self.lmsd_hit = Some(hit);
+    }
+}
+
+fn family_of_code(code: &str) -> Option<LipidFamily> {
+    LipidFamily::ALL
+        .into_iter()
+        .find(|f| code.starts_with(f.code()))
+}
+
+/// The class with LMSD `code`, else the family's `XX00` catch-all.
+fn class_for_code<'a>(
+    classes: &'a [ChemicalClass],
+    code: &str,
+    family: Option<LipidFamily>,
+) -> Option<&'a ChemicalClass> {
+    classes
+        .iter()
+        .find(|c| c.code == code)
+        .or_else(|| family.and_then(|f| classes.iter().find(|c| c.code == f.fallback_code())))
+}
+
+/// Matches a caller-supplied class list by its own SMARTS (not the built-in table).
+fn custom_class_matches(
+    molecule: &Molecule,
+    classes: &[ChemicalClass],
+    matches: &mut ClassMatchSet,
+) -> Option<LipidClassification> {
+    let summary = MoleculeSummary::from_molecule(molecule);
+    let mut classification = if summary.is_acyclic() {
+        classify_acyclic_molecule_with_summary(molecule, &summary).map(|family| {
+            LipidClassification {
+                family,
+                derived_from_smiles: true,
+            }
+        })
+    } else {
+        None
+    };
+    for class in classes {
+        if class.matches_with_summary(molecule, &summary) {
+            matches.insert(class.index);
+        }
+    }
+    if classification.is_none()
+        && let Some(primary) = crate::parser::analysis::primary_class(classes, *matches, None)
+    {
+        classification = Some(LipidClassification {
+            family: primary.family,
+            derived_from_smiles: true,
+        });
+    }
+    classification
 }
 
 fn formula_exact_mass(counts: &HashMap<String, u32, impl std::hash::BuildHasher>) -> f64 {

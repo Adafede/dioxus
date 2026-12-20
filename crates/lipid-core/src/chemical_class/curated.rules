@@ -1,0 +1,322 @@
+# Curated LIPID MAPS main-class rules (fallback when a structure is not in LMSD).
+#
+# Written from the LIPID MAPS class definitions (Fahy et al., J. Lipid Res.
+# 2005, 2009), not evolved from data. Rules are tried in file order and the
+# first one that matches assigns its main class, so specific classes come
+# before general ones and every family gate comes before fatty acyls.
+#
+#   define NAME <smarts>   text macro, used as $NAME in later lines
+#   rule CODE              start a rule assigning LMSD main class CODE
+#   all <smarts>           every `all` pattern must match
+#   none <smarts>          no `none` pattern may match
+#   carbons LO..HI         carbon-atom count bounds (either side may be empty)
+#
+# Accuracy is measured by `cargo run -p bench --bin bench --release -- lipid`
+# and reported in docs/benchmarks/lipid.md; do not quote figures from memory.
+
+# ---------------------------------------------------------------- building blocks
+define CHAIN6 [C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]
+define CHAIN8 [C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]
+define ACID [CX3](=O)[OX2H1,OX1-]
+define ESTER [CX3;!R](=O)[OX2][#6]
+define PHOSPHATE [PX4](=O)(~[OX1,OX2])~[OX1,OX2]
+define GLYCEROL [CH2;!R]([OX2])[CH1;!R]([OX2])[CH2;!R][OX2]
+define GP_CORE [PX4](~[OX1,OX2])(~[OX1,OX2])(~[OX1,OX2])[OX2][CH2;!R][CH1;!R]([OX2])[CH2;!R][OX2]
+define HEXOSE [C;R1]1[O;R1][C;R1][C;R1]([OX2])[C;R1]([OX2])[C;R1]1
+define GLYCOSIDE [OX2;!R][C;R1]1[O;R1][C;R1][C;R1][C;R1][C;R1]1
+define SPHINGOID [NX3,NX4+;!R][CH1;!R]([CH2;!R][OX2])[CH1;!R]([OX2])[#6;!R]~[#6;!R]~[#6;!R]~[#6;!R]
+define STEROID [#6]1~[#6]~[#6]~[#6]2~[#6](~[#6]~1)~[#6]~[#6]~[#6]1~[#6]~2~[#6]~[#6]~[#6]2~[#6]~[#6]~[#6]~[#6]~1~2
+define STEROID_SIDE [#6]1~[#6]~[#6]~[#6]2~[#6](~[#6]~1)~[#6]~[#6]~[#6]1~[#6]~2~[#6]~[#6]~[#6]2~[#6](~[#6;!R]~[#6;!R]~[#6;!R])~[#6]~[#6]~[#6]~1~2
+define SECOSTEROID [#6;R1]1~[#6;R1]~[#6;R1]~[#6;R1](~[#6;R1]~[#6;R1]~1)~[#6;!R]~[#6;!R]~[#6]1~[#6]2~[#6]~[#6]~[#6]~[#6]~2~[#6]~[#6]~[#6]~1
+define FLAVAN [#6]1~[#6]~[#6]~[#6]2~[#6](~[#6]~1)~[#6]~[#6]~[#6](~[#8]~2)-[#6]1~[#6]~[#6]~[#6]~[#6]~[#6]~1
+define ISOFLAVAN [#6]1~[#6]~[#6]~[#6]2~[#6](~[#6]~1)~[#6]~[#6](-[#6]1~[#6]~[#6]~[#6]~[#6]~[#6]~1)~[#6]~[#8]~2
+define NEOFLAVAN [#6]1~[#6]~[#6]~[#6]2~[#6](~[#6]~1)~[#6](-[#6]1~[#6]~[#6]~[#6]~[#6]~[#6]~1)~[#6]~[#6]~[#8]~2
+define CHALCONE c1ccccc1-[CX3;!R](=O)-[#6;!R]~[#6;!R]-c1ccccc1
+define AURONE [#6]1~[#6]~[#6]~[#6]2~[#6](~[#6]~1)~[#6](=O)~[#6](=[#6;!R]-c1ccccc1)~[#8]~2
+define HOPANE [#6]1~[#6]~[#6]~[#6]2~[#6]~1~[#6]~[#6]~[#6]1~[#6]~2~[#6]~[#6]~[#6]2~[#6]3~[#6]~[#6]~[#6]~[#6]~[#6]~3~[#6]~[#6]~[#6]~1~2
+define ISOPRENE_CHAIN [CH3][C;!R](~[C;!R])~[C;!R]~[C;!R]~[C;!R]~[C;!R]([CH3])~[C;!R]
+define IRIDOID [#6]1~[#8]~[#6]~[#6]~[#6]2~[#6]~[#6]~[#6]~[#6]~1~2
+define PEPTIDE [CX3](=O)[NX3][CX4][CX3](=O)[NX3]
+define CHAIN_OXIDISED [$([OX2][OX2H1]),$([CX3H1;!R](=O)[CH2]),$([C;!R]1[O;R][C;!R]1),$([CH1;!R]([OX2H1])([C;!R;!$(C[O,N,P])])[C;!R;!$(C[O,N,P])]),$([C;!R;!$(C[O,N])][CX3;!R](=O)[C;!R;!$(C[O,N])])]
+
+# ---------------------------------------------------------------- glycerophospholipids
+rule GP12
+  all $GP_CORE
+  all [PX4][OX2][CH2;!R][CH1;!R]([OX2])[CH2;!R][OX2][PX4]
+rule GP13
+  all $GP_CORE
+  all [PX4][OX2][PX4]
+  all n1ccc(N)nc1=O
+rule GP11
+  all $GP_CORE
+  all [PX4][OX2][PX4]
+rule GP20
+  all $GP_CORE
+  all $CHAIN_OXIDISED
+  none [PX4][OX2][PX4]
+rule GP15
+  all $GP_CORE
+  all [PX4][OX2][C;R1]1[C;R1]([OX2])[C;R1]([OX2])[C;R1]([OX2])[C;R1]([OX2])[C;R1]1[OX2][C;R1]1[O;R1][C;R1][C;R1][C;R1][C;R1]1
+rule GP06
+  all $GP_CORE
+  all [PX4][OX2][C;R1]1[C;R1]([OX2])[C;R1]([OX2])[C;R1]([OX2])[C;R1]([OX2])[C;R1]1[OX2]
+rule GP01
+  all $GP_CORE
+  all [PX4][OX2][CH2][CH2][NX4+]([CH3])([CH3])[CH3]
+rule GP03
+  all $GP_CORE
+  all [PX4][OX2][CH2][CH1]([NX3,NX4+])C(=O)[OX2H1,OX1-]
+rule GP24
+  all $GP_CORE
+  all [PX4][OX2][CH1]([CH3])[CH1]([NX3,NX4+])C(=O)[OX2H1,OX1-]
+rule GP21
+  all $GP_CORE
+  all [PX4][OX2][CH2][CH2][NX3,NX4+]
+  all $GLYCOSIDE
+rule GP02
+  all $GP_CORE
+  all [PX4][OX2][CH2][CH2][NX3,NX4+]
+rule GP04
+  all $GP_CORE
+  all [CH2;!R]([OX2])[CH1;!R]([OX2])[CH2;!R][OX2][PX4][OX2][CH2;!R][CH1;!R]([OX2])[CH2;!R][OX2]
+rule GP14
+  all $GP_CORE
+  all [PX4][OX2][C;R1]1[O;R1][C;R1][C;R1][C;R1][C;R1]1
+rule GP23
+  all $GP_CORE
+  all [PX4][OX2][CH2][CH3]
+rule GP10
+  all $GP_CORE
+  all [PX4](=O)([OX2H1,OX1-])([OX2H1,OX1-])[OX2][CH2;!R]
+rule GP22
+  all [PX4](=O)([OX2H1,OX1-])([OX2H1,OX1-])[OX2][CH2;!R][CX3;!R](=O)[CH2;!R][OX2]
+rule GP00
+  all $GP_CORE
+  all $CHAIN6
+
+# ---------------------------------------------------------------- sphingolipids
+rule SP04
+  all $SPHINGOID
+  all [NX3;!R]([CH1;!R])C(=O)[#6]
+  all [CH2;!R]([CH1;!R][NX3,NX4+])[OX2][PX4](=O)(~[OX1,OX2])[CX4]
+rule SP03
+  all $SPHINGOID
+  all [NX3;!R]([CH1;!R])C(=O)[#6]
+  all [CH2;!R]([CH1;!R][NX3,NX4+])[OX2][PX4]
+rule SP06
+  all $SPHINGOID
+  all [CH2;!R]([CH1;!R][NX3,NX4+])[OX2][C;R1]1[O;R1][C;R1][C;R1][C;R1][C;R1]1
+  all [$([C;R](C(=O)[OX2H1,OX1-])),$(S(=O)(=O)[OX2H1,OX1-]),$([C;R1]1[O;R1][C;R1](C(=O)[OX2H1,OX1-])[C;R1][C;R1][C;R1]1)]
+rule SP05
+  all $SPHINGOID
+  all [CH2;!R]([CH1;!R][NX3,NX4+])[OX2][C;R1]1[O;R1][C;R1][C;R1][C;R1][C;R1]1
+rule SP02
+  all $SPHINGOID
+  all [NX3;!R]([CH1;!R])C(=O)[#6]
+rule SP01
+  all $SPHINGOID
+
+# ---------------------------------------------------------------- glycerolipids
+rule GL07
+  all $GLYCEROL
+  all [NX4+]([CH3])([CH3])[CH3]
+  all [OX2;!R]C(=O)[#6]
+  all [OX2;!R]C(=O)[#6].[OX2;!R]C(=O)[#6]
+  none [PX4]
+rule GL06
+  all $GLYCEROL
+  all [NX4+]([CH3])([CH3])[CH3]
+  none [PX4]
+rule GL05
+  all [CH2;!R]($GLYCOSIDE)[CH1;!R]([OX2][#6;!R])[CH2;!R][OX2][#6;!R]
+  none [PX4]
+rule GL04
+  all [CH2;!R]($GLYCOSIDE)[CH1;!R]([OX2])[CH2;!R][OX2]
+  none [PX4]
+rule GL03
+  all [CH2;!R]([OX2][#6;!R])[CH1;!R]([OX2][#6;!R])[CH2;!R][OX2][#6;!R]
+  all $CHAIN6
+  none [PX4]
+  none [#7]
+rule GL02
+  all [CH2;!R]([OX2][#6;!R])[CH1;!R]([OX2][#6;!R])[CH2;!R][OX2H1]
+  all $CHAIN6
+  none [PX4]
+  none [#7]
+rule GL02
+  all [CH2;!R]([OX2][#6;!R])[CH1;!R]([OX2H1])[CH2;!R][OX2][#6;!R]
+  all $CHAIN6
+  none [PX4]
+  none [#7]
+rule GL01
+  all [CH2;!R]([OX2][#6;!R])[CH1;!R]([OX2H1])[CH2;!R][OX2H1]
+  all $CHAIN6
+  none [PX4]
+  none [#7]
+rule GL01
+  all [CH2;!R]([OX2H1])[CH1;!R]([OX2][#6;!R])[CH2;!R][OX2H1]
+  all $CHAIN6
+  none [PX4]
+  none [#7]
+
+# ---------------------------------------------------------------- sterol lipids
+rule PR04
+  all $HOPANE
+rule ST03
+  all $SECOSTEROID
+rule ST04
+  all $STEROID
+  all [#6;R]~[CH1;!R]([CH3])~[#6;!R]~[#6;!R]~[CX3;!R](=O)[O,N,S]
+rule ST04
+  all $STEROID
+  all [#6;R]~[CH1;!R]([CH3])[CH2;!R][CH2;!R][#6;!R]~[O,S,N]
+  none [#6;R]~[CH1;!R]([CH3])[CH2;!R][CH2;!R][#6;!R]~[#6]
+rule ST04
+  all $STEROID
+  all [#6;R]~[CH1;!R]([CH3])[CH2;!R][CH2;!R][CH2;!R][CH1;!R]([CH3])[CX3](=O)[O,N,S]
+rule ST05
+  all $STEROID
+  all [$(S(=O)(=O)[OX2H1,OX1-]),$([OX2;!R][C;R1]1[O;R1][C;R1](C(=O)[OX2H1,OX1-])[C;R1][C;R1][C;R1]1)]
+rule ST05
+  all $STEROID
+  all $GLYCOSIDE
+  none $STEROID_SIDE
+rule ST01
+  all $STEROID_SIDE
+rule ST01
+  all $STEROID
+  none [OX2]C(=O)
+  none $GLYCOSIDE
+  carbons 26..32
+rule ST02
+  all $STEROID
+
+# ---------------------------------------------------------------- prenol lipids
+rule PR03
+  all [CH2;!R]~[CX3;!R]([CH3])=[CH1;!R][CH2;!R][CH2;!R][CX3;!R]([CH3])=[CH1;!R][CH2;!R][CH2;!R][CX3;!R]([CH3])=[CH1;!R][CH2;!R][CH2;!R][CX3;!R]([CH3])=[CH1;!R]
+  all [CH2;!R][OX2H1,$([OX2][PX4])]
+  none [#6;R]
+rule PR02
+  all [#6]1(=O)~[#6]~[#6]~[#6](=O)~[#6]~[#6]~1
+  all [CX3;!R]([CH3])=[CH1;!R][CH2;!R]
+rule PR02
+  all [OX2H1]c1ccc([OX2H1])cc1
+  all c[CH2;!R][CH1;!R]=[CX3;!R]([CH3])[CH2,CH3]
+
+# ---------------------------------------------------------------- polyketides
+rule PK12
+  all $FLAVAN
+rule PK12
+  all $ISOFLAVAN
+rule PK12
+  all $NEOFLAVAN
+rule PK12
+  all $AURONE
+rule PK12
+  all $CHALCONE
+rule PK03
+  all [#6]1=[#6][#6]([CH3])[#8][#6]1=O
+  all $CHAIN8
+  carbons 30..40
+rule PK15
+  all [OX2H1,OX2]c1ccccc1
+  all c-$CHAIN8
+  none [#7]
+rule PK13
+  all O=C1c2ccccc2C(=O)c2ccccc12
+rule PK13
+  all O=c1c2ccccc2oc2ccccc12
+rule PK04
+  all [C;r12,r13,r14,r15,r16,r17,r18,r19,r20,r21,r22,r23,r24,r25,r26](=O)[O;R]
+
+# ---------------------------------------------------------------- saccharolipids
+rule SL03
+  all [C;R1]1([OX2][C;R1]2[O;R1][C;R1][C;R1][C;R1][C;R1]2)[O;R1][C;R1][C;R1][C;R1][C;R1]1
+  all [OX2]C(=O)$CHAIN6
+rule SL01
+  all [C;R1]1[O;R1][C;R1][C;R1][C;R1][C;R1]1[NX3]C(=O)$CHAIN6
+
+# ---------------------------------------------------------------- prenol lipids (general)
+rule PR01
+  all [CH3][CX3;!R]([CH3,CH2])=[CH1;!R][CH2;!R][OX2][PX4]
+rule PR01
+  all $IRIDOID
+  none [#7]
+rule PR01
+  all $ISOPRENE_CHAIN
+  all [CH3][CX3;!R]=[CX3;!R]
+  none [#7]
+  none [#15]
+  none [CH2][CH2][CH2][CH2][CH2][CH2]
+  carbons 10..50
+rule PR01
+  all [#6;R]
+  all [$([CH3][C;R]([CH3])),$([C;R][CH1;!R]([CH3])[CH3]),$([C;R][CX3;!R](=[CH2])[CH3])]
+  none [#7]
+  none [#15]
+  none [CH2][CH2][CH2][CH2][CH2][CH2]
+  carbons 10..50
+
+# ---------------------------------------------------------------- fatty acyls
+rule FA13
+  all $GLYCOSIDE
+  all $CHAIN8
+  none [#15]
+rule FA08
+  all [C;!R]~[C;!R]~[C;!R]~[C;!R]~[CX3;!R](=O)[NX3]
+  all $CHAIN6
+  none $PEPTIDE
+  none c1ccccc1
+rule FA03
+  all [CX3](=O)[OX2,OX1-,NX3]
+  all $CHAIN6
+  carbons 20..20
+  all [#6;!$(C=O)][OX2,OX1]
+  none c1ccccc1
+rule FA02
+  all [CX3](=O)[OX2,OX1-,NX3]
+  all $CHAIN6
+  carbons 18..18
+  all [#6;!$(C=O)][OX2,OX1]
+  none c1ccccc1
+rule FA04
+  all [CX3](=O)[OX2,OX1-,NX3]
+  all $CHAIN6
+  carbons 22..22
+  all [#6;!$(C=O)][OX2,OX1]
+  none c1ccccc1
+rule FA07
+  all [C;!R]~[C;!R]~[C;!R]~$ESTER
+  all $CHAIN6
+rule FA01
+  all [C;!R]~[C;!R]~[C;!R]~$ACID
+  all $CHAIN6
+rule FA07
+  all $ESTER
+  none [R]
+  none [!#6;!#8;!#1;!$([NX4+]([CH3])([CH3])[CH3])]
+rule FA01
+  all $ACID
+  none [R]
+  none [!#6;!#8;!#1]
+rule FA06
+  all [CX3H1;!R](=O)[#6]
+  all $CHAIN6
+rule FA09
+  all [CX2]#[NX1]
+  all $CHAIN6
+rule FA05
+  all [CH2,CH1;!R][OX2H1]
+  all $CHAIN6
+  none [CX3]=O
+rule FA10
+  all $CHAIN6
+  all [C;!R][OX2;!R][C;!R]
+  none [CX3]=O
+rule FA11
+  all $CHAIN8
+  none [!#6;!#1]
+rule FA12
+  all $CHAIN8
+  all [#8]
+  none [!#6;!#1;!#8]

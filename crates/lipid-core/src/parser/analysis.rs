@@ -17,6 +17,8 @@ pub struct Summary {
     pub total_items: usize,
     /// Blocks whose structure matched at least one LMSD chemical class.
     pub lipid_items: usize,
+    /// Blocks whose structure was found in the LMSD index.
+    pub lmsd_matches: usize,
     /// Blocks with only a lipid family guessed from `FORMULA` (no structure).
     pub formula_only_guesses: usize,
     /// Annotated blocks that matched zero lipid classes.
@@ -41,6 +43,9 @@ pub(crate) fn summarize(blocks: &[SpectrumBlock]) -> Summary {
                 .formula
                 .as_deref()
                 .is_some_and(|s| !s.trim().is_empty());
+        if block.lmsd_hit.is_some() {
+            summary.lmsd_matches += 1;
+        }
         if !annotated {
             summary.skipped += 1;
         } else if block.is_lipid() {
@@ -79,6 +84,8 @@ pub struct GalleryItem {
     pub primary_class_name: Option<String>,
     /// Broad lipid classification assignment.
     pub classification: Option<LipidClassification>,
+    /// LMSD record the structure was found as, when an index was supplied.
+    pub lmsd_hit: Option<crate::lookup::LmsdHit>,
 }
 
 /// Specificity priority when multiple LMSD classes match: prefer complex
@@ -159,6 +166,7 @@ pub(crate) fn gallery_item(block: &SpectrumBlock, classes: &[ChemicalClass]) -> 
         primary_class_color,
         primary_class_name,
         classification: block.classification,
+        lmsd_hit: block.lmsd_hit.clone(),
     }
 }
 
@@ -228,6 +236,17 @@ pub struct Analysis {
 pub fn classify_blocks(blocks: &mut [SpectrumBlock], classes: &[ChemicalClass]) {
     for block in blocks {
         block.classify_and_match(classes);
+    }
+}
+
+/// Classify `blocks`, looking each structure up in the LMSD `index` first.
+pub fn classify_blocks_with_index(
+    blocks: &mut [SpectrumBlock],
+    classes: &[ChemicalClass],
+    index: &crate::lookup::LmsdIndex,
+) {
+    for block in blocks {
+        block.classify_with_index(classes, Some(index));
     }
 }
 

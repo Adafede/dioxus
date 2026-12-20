@@ -3,6 +3,7 @@
 
 //! Precompiled LMSD chemical class SMARTS definitions.
 
+pub(crate) mod curated;
 pub(crate) mod lmsd;
 mod lmsd_part1;
 mod lmsd_part2;
@@ -75,6 +76,12 @@ impl ChemicalClass {
             disabled,
             compiled: OnceLock::new(),
         }
+    }
+
+    /// LMSD main-class code (e.g. `"FA01"`).
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        self.code
     }
 
     /// Returns `true` when this class's SMARTS rule is disabled because it is

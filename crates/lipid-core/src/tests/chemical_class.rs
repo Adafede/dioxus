@@ -349,3 +349,60 @@ fn disabled_lmsd_rules_match_degenerate_token_heuristic() -> Result<(), Box<dyn 
     }
     Ok(())
 }
+
+#[test]
+fn curated_rules_compile_and_name_known_classes() {
+    use crate::chemical_class::curated::{curated_rules, parse_rules};
+    let rules = curated_rules();
+    assert!(rules.len() > 50, "only {} curated rules", rules.len());
+    let codes: Vec<&str> = crate::lmsd_classes()
+        .iter()
+        .map(crate::ChemicalClass::code)
+        .collect();
+    for rule in rules {
+        assert!(
+            codes.contains(&rule.code.as_str()),
+            "curated rule names unknown class {}",
+            rule.code
+        );
+    }
+    let error = parse_rules("rule GP01\nall [C\n").err();
+    assert_eq!(
+        error.map(|e| e.line),
+        Some(2),
+        "bad SMARTS reports its line"
+    );
+    assert!(
+        parse_rules("frobnicate x\n").is_err(),
+        "unknown keyword is rejected"
+    );
+}
+
+#[test]
+fn curated_rules_assign_textbook_main_classes() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::chemical_class::curated::classify_curated;
+    for (smiles, code) in [
+        ("CCCCCCCCCCCCCCCC(=O)O", "FA01"),
+        (
+            "CCCCCCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCC)COC(=O)CCCCCCCCC",
+            "GL03",
+        ),
+        (
+            "CCCCCCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCCCCCCCCCC)COP(=O)([O-])OCC[N+](C)(C)C",
+            "GP01",
+        ),
+        (
+            "CCCCCCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCCCCCCCCCC)COP(=O)(O)OCCN",
+            "GP02",
+        ),
+        (
+            "CCCCCCCCCCCCCCC(=O)N[C@@H](CO)[C@H](O)/C=C/CCCCCCCCCCCCC",
+            "SP02",
+        ),
+        ("CC(C)CCCC(C)C1CCC2C1(CCC3C2CC=C4C3(CCC(C4)O)C)C", "ST01"),
+    ] {
+        let mol = chem_depict::parse_smiles_safe(smiles)?;
+        assert_eq!(classify_curated(&mol), Some(code), "{smiles}");
+    }
+    Ok(())
+}
