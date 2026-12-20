@@ -3,7 +3,10 @@
 
 use mgf::{MgfBlock, MgfHeader, MgfPeak};
 
-use crate::{FragmentPoint, cross_validated_fragment_fit, fragment_points};
+use crate::{
+    FragmentPoint, LineIngestor, MAX_FRAGMENT_SPECTRA, cross_validated_fragment_fit,
+    fragment_points,
+};
 
 fn caffeine(index: usize, shift_ppm: f64, header: MgfHeader) -> MgfBlock {
     let peaks = [
@@ -98,4 +101,39 @@ fn fit_is_cross_validated_by_spectrum() {
     assert_eq!(cross_validated_fragment_fit(&points, 1), None);
     let few: Vec<FragmentPoint> = points.iter().copied().filter(|p| p.spectrum < 10).collect();
     assert_eq!(cross_validated_fragment_fit(&few, 5), None);
+}
+
+#[test]
+fn large_files_sample_fragment_spectra_from_the_whole_file() {
+    let total = MAX_FRAGMENT_SPECTRA * 2;
+    let mut ingestor = LineIngestor::new();
+    for index in 0..total {
+        ingestor.feed_block(&caffeine(
+            index,
+            0.0,
+            header(Some("C8H10N4O2"), None, "[M+H]+"),
+        ));
+    }
+    let stats = ingestor.finish();
+    assert_eq!(
+        stats.fragment_spectra, MAX_FRAGMENT_SPECTRA,
+        "reservoir is full"
+    );
+    assert_eq!(stats.fragment_points.len(), 3 * MAX_FRAGMENT_SPECTRA);
+    let late = stats
+        .fragment_points
+        .iter()
+        .filter(|p| p.spectrum >= MAX_FRAGMENT_SPECTRA)
+        .count();
+    assert!(
+        late > stats.fragment_points.len() / 4,
+        "the second half of the file is sampled too: {late}"
+    );
+    assert!(
+        stats
+            .fragment_points
+            .windows(2)
+            .all(|w| w.first().map(|p| p.spectrum) <= w.get(1).map(|p| p.spectrum)),
+        "points stay in file order"
+    );
 }

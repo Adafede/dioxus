@@ -47,8 +47,8 @@ fn method_note() -> Element {
     rsx! {
         p { style: heading_style("0 0 0.8rem", "0.85rem", "#475569"),
             "A peak is used when exactly one even-electron sub-formula of the precursor ion lies within {ppm} ppm or {mda} mDa of it, whichever is wider. "
-            "Only the {TOP_PEAKS} most intense peaks of the first {MAX_FRAGMENT_SPECTRA} spectra that carry a FORMULA or SMILES "
-            "and a singly charged ADDUCT are searched, so errors beyond the search window are not seen."
+            "Only the {TOP_PEAKS} most intense peaks are searched, in at most {MAX_FRAGMENT_SPECTRA} spectra that carry a FORMULA or SMILES "
+            "and a singly charged ADDUCT, sampled evenly across the file. Errors beyond the search window are not seen."
         }
     }
 }

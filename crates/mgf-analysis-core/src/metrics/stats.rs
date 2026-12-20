@@ -72,8 +72,9 @@ pub struct PrecursorStats {
     pub(super) absolute_error_ppm_sample_seen: usize,
     /// Reservoir-sampled scatter points.
     pub plot_points: Vec<PlotPoint>,
-    /// Annotated fragment peaks of the first
-    /// [`MAX_FRAGMENT_SPECTRA`](crate::MAX_FRAGMENT_SPECTRA) spectra that have any.
+    /// Annotated fragment peaks of a uniform sample of at most
+    /// [`MAX_FRAGMENT_SPECTRA`](crate::MAX_FRAGMENT_SPECTRA) spectra with a
+    /// known structure and adduct, in file order.
     pub fragment_points: Vec<crate::FragmentPoint>,
     /// Spectra that contributed to [`Self::fragment_points`].
     pub fragment_spectra: usize,
