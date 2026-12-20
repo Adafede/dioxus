@@ -59,7 +59,7 @@ pub fn passes_item_filters(
 pub fn collect_adduct_options(blocks: &[SpectrumBlock]) -> Vec<String> {
     let adduct_values: BTreeSet<&str> = blocks
         .iter()
-        .filter(|block| block.is_lipid())
+        .filter(|block| block.has_class_match())
         .filter_map(|block| block.adduct.as_deref())
         .filter(|a| !a.is_empty())
         .collect();

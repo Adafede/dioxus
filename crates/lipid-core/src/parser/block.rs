@@ -87,9 +87,27 @@ impl SpectrumBlock {
         }
     }
 
-    /// Returns `true` when this spectrum matched at least one LMSD class.
+    /// Returns `true` when this spectrum's structure matched at least one LMSD class.
+    ///
+    /// A family guessed from `FORMULA` alone is not a structural assignment and
+    /// does not count; see [`SpectrumBlock::is_formula_only_guess`].
     #[must_use]
     pub fn is_lipid(&self) -> bool {
+        self.has_class_match() && self.classification.is_none_or(|c| c.derived_from_smiles)
+    }
+
+    /// Returns `true` when the only lipid evidence is a family guessed from `FORMULA`.
+    #[must_use]
+    pub fn is_formula_only_guess(&self) -> bool {
+        self.has_class_match() && self.classification.is_some_and(|c| !c.derived_from_smiles)
+    }
+
+    /// Returns `true` when the block carries any class badge, structural or formula-only.
+    ///
+    /// Galleries and filters use this so formula-only guesses stay visible,
+    /// labelled as such, while summary counts keep them apart.
+    #[must_use]
+    pub fn has_class_match(&self) -> bool {
         self.gallery_item_matches
             .is_some_and(|matches| !matches.is_empty())
     }
@@ -176,11 +194,10 @@ impl SpectrumBlock {
                     });
             }
             if std::ptr::eq(classes, crate::lmsd_classes()) {
-                lmsd_smarts_set().for_each_match(&molecule, |idx| {
-                    if let Some(class) = classes.get(idx)
-                        && !class.is_disabled()
-                    {
-                        matches.insert(class.index);
+                let (set, class_indices) = lmsd_smarts_set();
+                set.for_each_match(&molecule, |idx| {
+                    if let Some(&class_index) = class_indices.get(idx) {
+                        matches.insert(class_index);
                     }
                 });
             } else {

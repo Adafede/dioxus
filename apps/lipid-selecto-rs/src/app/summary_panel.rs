@@ -196,7 +196,7 @@ pub(super) fn SummaryPanel(
             data.blocks
                 .iter()
                 .filter(|block| {
-                    block.is_lipid()
+                    block.has_class_match()
                         && passes_item_filters(
                             block.class_matches(),
                             block.exact_mass,
@@ -223,6 +223,9 @@ pub(super) fn SummaryPanel(
             div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").gap("0.4rem").align_items("center").font_size("0.9rem").build(),
                 span { style: StyleBuilder::new().color("#16a34a").font_weight("700").build(), "{filtered_count} items matching filters" }
                 span { style: StyleBuilder::new().color("#475569").build(), "· {s.lipid_items} lipids out of {s.total_items} total" }
+                if s.formula_only_guesses > 0 {
+                    span { style: StyleBuilder::new().color("#b45309").build(), "(+{s.formula_only_guesses} formula-only family guesses, no structure)" }
+                }
                 if s.skipped > 0 {
                     span { style: StyleBuilder::new().color("#94a3b8").build(), "(skipped {s.skipped} items without SMILES or formula)" }
                 }
