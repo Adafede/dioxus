@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use chematic::core::Molecule;
 
 use crate::error::SmellfishError;
-use crate::model::SourceClass;
+use crate::model::{NpScore, SourceClass};
 use crate::np_score::{NpModel, NpScoringMode, parent_fragment};
 
 /// Names of the [`NpFeatures`] columns, in [`NpFeatures::values`] order.
@@ -266,6 +266,29 @@ impl ProbabilityModel {
     pub fn probability(&self, features: &NpFeatures) -> f64 {
         sigmoid(self.log_odds(features))
     }
+}
+
+/// The embedded model, parsed once.
+static EMBEDDED_MODEL: std::sync::LazyLock<ProbabilityModel> =
+    std::sync::LazyLock::new(ProbabilityModel::embedded);
+
+/// Ertl score and calibrated probability of `smiles` with the embedded model.
+///
+/// # Errors
+///
+/// Returns [`SmellfishError::InvalidSmiles`] when `smiles` does not parse or
+/// has no heavy atoms, and the Ertl scoring error otherwise.
+pub fn score_smiles(ertl: &NpModel, smiles: &str) -> Result<(NpScore, f64), SmellfishError> {
+    let mol = chematic::smiles::parse(smiles.trim())
+        .map_err(|err| SmellfishError::InvalidSmiles(format!("{err:?}")))?;
+    let features = NpFeatures::compute(ertl, &mol)?;
+    Ok((
+        NpScore {
+            score: features.ertl_score(),
+            confidence: features.ertl_confidence(),
+        },
+        EMBEDDED_MODEL.probability(&features),
+    ))
 }
 
 /// The logistic function.

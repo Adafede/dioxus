@@ -3,9 +3,10 @@
 
 //! `smellfish-rs` — literature-backed NP-likeness scoring.
 //!
-//! Scores natural-product-likeness of SMILES structures using Ertl
-//! fragment-contribution NP-likeness scores, QLever/LOTUS SPARQL enrichment,
-//! and RDKit.js chemistry descriptors.
+//! Scores natural-product-likeness of SMILES structures with a calibrated
+//! probability built on Ertl fragment-contribution scores, checks LOTUS
+//! organism records over QLever/Wikidata SPARQL, and draws structures with
+//! RDKit.js.
 //!
 //! # Run locally
 //!

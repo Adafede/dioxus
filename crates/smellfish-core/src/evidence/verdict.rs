@@ -1,12 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-//! Typed verdict derivation combining Ertl NP-likeness, database hits, and motif evidence.
+//! Screening verdict: a LOTUS organism record when there is one, otherwise
+//! the calibrated natural-product probability of [`crate::np_probability`].
+//!
+//! The probability bands are fixed cut points on a calibrated scale, so a
+//! verdict says how often molecules scored like this one were natural
+//! products in `docs/benchmarks/np.md`, under a 1:1 prior. Motif counts
+//! inform the evidence notes, not the verdict: the probability model already
+//! weighs them.
 
 use crate::model::{MoleculeRow, Verdict, VerdictCategory};
 
-use super::chemist::EvidenceCounts;
-use super::{ERTL_AMBIGUOUS, ERTL_FISHY, ERTL_MIN_CONFIDENCE, ERTL_MODERATE, ERTL_STRONG};
+use super::ERTL_MIN_CONFIDENCE;
+
+/// Lowest probability reported as NP-like.
+pub(crate) const P_LIKELY: f64 = 0.8;
+/// Lowest probability reported as leaning NP-like.
+pub(crate) const P_NEUTRAL: f64 = 0.5;
+/// Lowest probability reported as leaning synthetic-like; below is synthetic-like.
+pub(crate) const P_CAUTION: f64 = 0.2;
 
 /// Minimum heavy-atom count for a LOTUS scaffold to count as evidence.
 ///
@@ -39,253 +52,100 @@ pub(crate) fn is_informative_lotus_scaffold(smiles: &str) -> bool {
 /// Flat evidence inputs consumed by [`classify_np_evidence`].
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct EvidenceSignals {
-    /// Ertl NP-likeness score (`None` when unloaded or below
-    /// [`ERTL_MIN_CONFIDENCE`] fragment coverage).
-    pub(crate) np_score: Option<f64>,
+    /// Calibrated natural-product probability (`None` when unavailable).
+    pub(crate) probability: Option<f64>,
+    /// Fraction of the Ertl fragments found in the model (`None` when unscored).
+    pub(crate) ertl_confidence: Option<f64>,
     /// Molecule itself is backed by a LOTUS organism record.
     pub(crate) has_lotus: bool,
     /// LOTUS record matched only via 14-char connectivity across stereoisomers.
     pub(crate) lotus_stereo_mismatch: bool,
     /// Molecule is a known `PubChem` compound. Not natural-product evidence:
-    /// it only changes wording ("known" instead of "novel").
+    /// it only changes wording.
     pub(crate) has_pubchem: bool,
-    /// Number of informative LOTUS 1%-prevalence scaffold matches
-    /// (see [`is_informative_lotus_scaffold`]).
-    pub(crate) lotus_scaffolds: usize,
-    /// Structural motif counts shared with assessment.
-    pub(crate) counts: EvidenceCounts,
 }
 
-impl EvidenceSignals {
-    const fn natural_dominant(self) -> bool {
-        self.counts.natural > 0 && self.counts.natural >= self.counts.synthetic
-    }
-
-    const fn synthetic_majority(self) -> bool {
-        self.counts.synthetic > 0 && self.counts.synthetic > self.counts.natural
-    }
-
-    const fn structural_support(self) -> bool {
-        self.counts.scaffold > 0 && self.counts.np_core > 0 && self.natural_dominant()
-    }
-}
-
-/// Derives the screening verdict for a molecule row, computing motif counts directly.
-#[cfg(test)]
+/// Derives the screening verdict for a molecule row.
 #[must_use]
 pub(crate) fn row_verdict(row: &MoleculeRow) -> Verdict {
-    let counts = super::chemist::count_evidence(&row.motif_hits);
-    row_verdict_with_counts(row, counts)
-}
-
-/// Derives the screening verdict for a molecule row reusing precomputed [`EvidenceCounts`].
-#[must_use]
-pub(crate) fn row_verdict_with_counts(row: &MoleculeRow, counts: EvidenceCounts) -> Verdict {
     if let Some(err) = row.error.as_deref() {
         return Verdict::error(err);
     }
-
     classify_np_evidence(&EvidenceSignals {
-        np_score: row
+        probability: row.np_probability.filter(|p| p.is_finite()),
+        ertl_confidence: row
             .np_score
-            .filter(|np| np.confidence >= ERTL_MIN_CONFIDENCE)
-            .map(|np| np.score),
+            .map(|np| np.confidence)
+            .filter(|c| c.is_finite()),
         has_lotus: !row.lotus_taxa.is_empty(),
         lotus_stereo_mismatch: row.lotus_stereo_mismatch,
         has_pubchem: !row.pubchem_cids.is_empty(),
-        lotus_scaffolds: row
-            .lotus_scaffolds
-            .iter()
-            .filter(|s| is_informative_lotus_scaffold(s))
-            .count(),
-        counts,
     })
+}
+
+fn probability_text(signals: &EvidenceSignals) -> String {
+    signals.probability.map_or_else(
+        || "no NP probability".to_string(),
+        |p| format!("p(NP) {p:.2}"),
+    )
 }
 
 /// Pure evidence classifier returning both a [`VerdictCategory`] and explanation message.
 #[must_use]
 pub(crate) fn classify_np_evidence(signals: &EvidenceSignals) -> Verdict {
-    let Some(score) = signals.np_score.filter(|s| s.is_finite()) else {
-        return classify_without_model(*signals);
-    };
-    if score <= ERTL_FISHY {
-        if signals.has_lotus {
-            return Verdict::new(
-                VerdictCategory::Caution,
-                format!(
-                    "Possible contaminant review — LOTUS record with highly synthetic structure (Ertl {score:+.2})"
-                ),
-            );
-        }
-        return Verdict::new(
-            VerdictCategory::Fishy,
-            format!("Smells fishy — highly synthetic (Ertl {score:+.2})"),
-        );
+    let p_text = probability_text(signals);
+    if signals.has_lotus {
+        return classify_with_lotus(signals, &p_text);
     }
-    let synthetic_lean = signals.synthetic_majority() || score < ERTL_AMBIGUOUS;
-    if signals.has_lotus && score < ERTL_AMBIGUOUS {
+    let Some(p) = signals.probability else {
         return Verdict::new(
-            VerdictCategory::Caution,
+            VerdictCategory::Skeptical,
+            "No organism record and no NP probability (Ertl model unavailable)",
+        );
+    };
+    let db = if signals.has_pubchem {
+        "no organism record, in PubChem"
+    } else {
+        "no organism record"
+    };
+    if let Some(confidence) = signals.ertl_confidence.filter(|c| *c < ERTL_MIN_CONFIDENCE) {
+        return Verdict::new(
+            VerdictCategory::Skeptical,
             format!(
-                "Possible contaminant review — LOTUS record with synthetic-leaning score (Ertl {score:+.2})"
+                "Outside the model's coverage ({:.0}% of fragments known), {db} ({p_text})",
+                confidence * 100.0
             ),
         );
     }
-    if synthetic_lean && !signals.has_lotus {
-        return Verdict::new(
-            VerdictCategory::Caution,
-            format!("Synthetic-leaning structure (Ertl {score:+.2})"),
-        );
-    }
-    if signals.has_lotus {
-        return classify_with_lotus(*signals, score);
-    }
-    if signals.lotus_scaffolds > 0 {
-        return classify_with_lotus_scaffold(*signals, score);
-    }
-    classify_unbacked(*signals, score)
+    let (category, what) = if p >= P_LIKELY {
+        (VerdictCategory::Likely, "NP-like structure")
+    } else if p >= P_NEUTRAL {
+        (VerdictCategory::Neutral, "Leans NP-like")
+    } else if p >= P_CAUTION {
+        (VerdictCategory::Caution, "Leans synthetic-like")
+    } else {
+        (VerdictCategory::Synthetic, "Synthetic-like structure")
+    };
+    Verdict::new(category, format!("{what}, {db} ({p_text})"))
 }
 
-fn classify_without_model(signals: EvidenceSignals) -> Verdict {
-    if signals.lotus_scaffolds > 0 && signals.structural_support() {
+fn classify_with_lotus(signals: &EvidenceSignals, p_text: &str) -> Verdict {
+    if signals.lotus_stereo_mismatch {
         return Verdict::new(
-            VerdictCategory::Likely,
-            "LOTUS-prevalent scaffold + NP structure — supporting evidence (Ertl unavailable or low coverage)",
+            VerdictCategory::Caution,
+            format!("LOTUS record for another stereoisomer only, verify provenance ({p_text})"),
         );
     }
-    if signals.has_lotus && signals.structural_support() {
+    if signals.probability.is_some_and(|p| p < P_CAUTION) {
         return Verdict::new(
-            VerdictCategory::Likely,
-            "LOTUS + NP structure (Ertl unavailable or low coverage)",
-        );
-    }
-    if signals.has_lotus {
-        if signals.lotus_stereo_mismatch {
-            return Verdict::new(
-                VerdictCategory::Caution,
-                "LOTUS connectivity-only match (stereoisomer differs, Ertl unavailable or low coverage)",
-            );
-        }
-        return Verdict::new(
-            VerdictCategory::Likely,
-            "LOTUS organism record (Ertl unavailable or low coverage)",
+            VerdictCategory::Caution,
+            format!(
+                "Known NP (LOTUS record), but synthetic-like structure, check the record ({p_text})"
+            ),
         );
     }
     Verdict::new(
-        VerdictCategory::Skeptical,
-        "Citation needed — no Ertl model and no structural evidence",
+        VerdictCategory::Likely,
+        format!("Known NP (LOTUS record) ({p_text})"),
     )
-}
-
-fn classify_with_lotus(signals: EvidenceSignals, score: f64) -> Verdict {
-    if signals.lotus_stereo_mismatch {
-        if score >= ERTL_STRONG && signals.structural_support() {
-            return Verdict::new(
-                VerdictCategory::Likely,
-                format!("LOTUS connectivity-only + strong NP evidence (Ertl {score:+.2})"),
-            );
-        }
-        return Verdict::new(
-            VerdictCategory::Caution,
-            format!(
-                "LOTUS connectivity-only match (stereoisomer differs) — verify provenance (Ertl {score:+.2})"
-            ),
-        );
-    }
-    if score >= ERTL_STRONG && signals.structural_support() {
-        Verdict::new(
-            VerdictCategory::Likely,
-            format!("LOTUS + strong NP evidence (Ertl {score:+.2})"),
-        )
-    } else if score >= ERTL_MODERATE && signals.structural_support() {
-        Verdict::new(
-            VerdictCategory::Likely,
-            format!("LOTUS-backed NP evidence (Ertl {score:+.2})"),
-        )
-    } else {
-        Verdict::new(
-            VerdictCategory::Likely,
-            format!("LOTUS organism record (Ertl {score:+.2})"),
-        )
-    }
-}
-
-fn classify_with_lotus_scaffold(signals: EvidenceSignals, score: f64) -> Verdict {
-    let corroborates = signals.counts.natural > 0
-        || signals.counts.kingdom_enriched > 0
-        || signals.counts.scaffold > 0
-        || signals.counts.np_core > 0;
-
-    if score >= ERTL_STRONG && corroborates {
-        Verdict::new(
-            VerdictCategory::Likely,
-            format!(
-                "Likely NP — LOTUS-prevalent scaffold + strong Ertl + natural motifs (Ertl {score:+.2})"
-            ),
-        )
-    } else if score >= ERTL_STRONG {
-        Verdict::new(
-            VerdictCategory::Skeptical,
-            format!(
-                "Citation needed — LOTUS scaffold hint, no natural corroboration (Ertl {score:+.2})"
-            ),
-        )
-    } else if score >= ERTL_MODERATE && corroborates {
-        Verdict::new(
-            VerdictCategory::Likely,
-            format!(
-                "Likely NP — LOTUS-prevalent scaffold + Ertl + natural motifs (Ertl {score:+.2})"
-            ),
-        )
-    } else if score >= ERTL_MODERATE {
-        Verdict::new(
-            VerdictCategory::Skeptical,
-            format!("Citation needed — LOTUS scaffold hint, Ertl-only (Ertl {score:+.2})"),
-        )
-    } else {
-        Verdict::new(
-            VerdictCategory::Skeptical,
-            format!(
-                "Citation needed — LOTUS scaffold hint, insufficient corroboration (Ertl {score:+.2})"
-            ),
-        )
-    }
-}
-
-fn classify_unbacked(signals: EvidenceSignals, score: f64) -> Verdict {
-    let strong = score >= ERTL_STRONG;
-    let confident = score >= ERTL_MODERATE;
-
-    if strong
-        && signals.counts.np_core >= 2
-        && signals.counts.scaffold > 0
-        && signals.natural_dominant()
-        && signals.counts.kingdom_enriched > 0
-    {
-        let what = if signals.has_pubchem {
-            "Likely NP, known in PubChem without organism record"
-        } else {
-            "Likely novel NP"
-        };
-        return Verdict::new(
-            VerdictCategory::Likely,
-            format!("{what} (Ertl {score:+.2})"),
-        );
-    }
-
-    let db = if signals.has_pubchem {
-        "PubChem only, no organism record"
-    } else {
-        "no DB"
-    };
-    let message = if strong && signals.structural_support() {
-        format!("Citation needed — strong NP-likeness, {db} (Ertl {score:+.2})")
-    } else if strong {
-        format!("Citation needed — strong Ertl but unsupported structure, {db} (Ertl {score:+.2})")
-    } else if confident && signals.structural_support() {
-        format!("Citation needed — moderate NP-likeness, {db} (Ertl {score:+.2})")
-    } else {
-        format!("Citation needed — ambiguous NP-likeness, {db} (Ertl {score:+.2})")
-    };
-    Verdict::new(VerdictCategory::Skeptical, message)
 }

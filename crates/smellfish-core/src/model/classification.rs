@@ -138,17 +138,17 @@ impl fmt::Display for MotifContext {
 /// Coarse verdict category used directly by both UI styling and CSV export.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VerdictCategory {
-    /// Strong / DB-corroborated NP candidate.
+    /// Known natural product, or natural-product probability of at least 0.8.
     Likely,
-    /// Neutral / informational outcome.
+    /// Leans NP-like (probability 0.5 to 0.8), or an input error.
     #[default]
     Neutral,
-    /// Borderline or synthetic-leaning caution flag.
+    /// Leans synthetic-like (probability 0.2 to 0.5), or a LOTUS record to verify.
     Caution,
-    /// Requires supporting literature or structural evidence.
+    /// No probability, or the structure is outside the model's coverage.
     Skeptical,
-    /// Strongly synthetic (`Ertl <= -2.0`).
-    Fishy,
+    /// Synthetic-like structure (natural-product probability below 0.2).
+    Synthetic,
 }
 
 impl VerdictCategory {
@@ -160,7 +160,7 @@ impl VerdictCategory {
             Self::Neutral => "neutral",
             Self::Caution => "caution",
             Self::Skeptical => "skeptical",
-            Self::Fishy => "fishy",
+            Self::Synthetic => "synthetic-like",
         }
     }
 
@@ -172,7 +172,7 @@ impl VerdictCategory {
             Self::Neutral => "verdict-neutral",
             Self::Caution => "verdict-caution",
             Self::Skeptical => "verdict-skeptical",
-            Self::Fishy => "verdict-fishy",
+            Self::Synthetic => "verdict-synthetic",
         }
     }
 }

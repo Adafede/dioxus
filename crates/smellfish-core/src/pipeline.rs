@@ -6,7 +6,7 @@
 
 use crate::evidence::assessment::{EvidenceInputs, assess_np_evidence_with_counts};
 use crate::evidence::chemist::{count_evidence, run_checks};
-use crate::evidence::verdict::{is_informative_lotus_scaffold, row_verdict_with_counts};
+use crate::evidence::verdict::{is_informative_lotus_scaffold, row_verdict};
 use crate::model::{
     DatasetMotifContext, EndpointStatus, EnrichmentOutcome, InChIKey14, LotusCompound, MoleculeRow,
     MotifSummary, NpScore, RawRow, RdkitInspectResponse, SourceClass, Verdict,
@@ -180,6 +180,7 @@ fn build_pass1_row(
             .filter(|s| is_informative_lotus_scaffold(s))
             .collect(),
         np_score,
+        np_probability: inspect.np_probability.filter(|p| p.is_finite()),
         descriptors: inspect.descriptors.unwrap_or_default(),
         stereo_tags: inspect.stereo_tags.unwrap_or_default(),
         num_atoms: inspect.num_atoms.unwrap_or(0),
@@ -225,7 +226,7 @@ pub fn finalize_pass2(
             row.evidence_notes = notes;
             row.chemist_checks = run_checks(row);
         }
-        row.verdict = row_verdict_with_counts(row, counts);
+        row.verdict = row_verdict(row);
     }
 
     ImportOutcome {

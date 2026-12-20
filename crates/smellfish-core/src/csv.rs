@@ -304,7 +304,7 @@ fn push_csv_field(out: &mut String, value: &str) {
 pub fn format_csv_rows(rows: &[MoleculeRow]) -> String {
     let mut csv = String::with_capacity(128 + rows.len() * 128);
     csv.push_str(
-        "label,smiles,inchikey,np_score,np_label,np_confidence,ring_family,substituents,lotus_qids,lotus_taxa,pubchem_cids,verdict_category,chemist_checks\n",
+        "label,smiles,inchikey,np_score,np_label,np_confidence,np_probability,ring_family,substituents,lotus_qids,lotus_taxa,pubchem_cids,verdict_category,chemist_checks\n",
     );
     let mut scratch = String::new();
     for r in rows {
@@ -325,6 +325,10 @@ pub fn format_csv_rows(rows: &[MoleculeRow]) -> String {
             push_csv_escaped(&mut csv, &r.np_label);
             csv.push_str(",,");
         }
+        if let Some(p) = r.np_probability.filter(|p| p.is_finite()) {
+            let _ = write!(csv, "{p:.3}");
+        }
+        csv.push(',');
         push_csv_field(&mut csv, r.ring_family.as_str());
 
         push_joined_csv_with(

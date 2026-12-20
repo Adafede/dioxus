@@ -132,7 +132,9 @@ fn pass1_and_pass2_aggregate_motifs_sanitize_svgs_and_merge_enrichment() {
         assert_eq!(first.substituents_counts.get("methyl"), Some(&2));
         assert_eq!(first.pubchem_cids, vec!["2519"]);
         assert!(first.svg.is_some(), "safe SVG should survive ingest");
-        assert_eq!(first.verdict.category, VerdictCategory::Likely);
+        // LOTUS matched only a different stereoisomer: a record to verify.
+        assert_eq!(first.verdict.category, VerdictCategory::Caution);
+        assert!(first.verdict.message.contains("another stereoisomer"));
         assert!(
             first
                 .lotus_compounds

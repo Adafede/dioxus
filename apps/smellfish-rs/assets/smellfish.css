@@ -370,7 +370,7 @@ a:hover { text-decoration: underline; }
   color: color-mix(in srgb, var(--yellow) 88%, var(--text));
   border: 1px solid color-mix(in srgb, var(--yellow) 40%, var(--border));
 }
-.verdict-fishy {
+.verdict-synthetic {
   background: color-mix(in srgb, var(--red) 20%, var(--surface));
   color: var(--red);
   border: 1px solid color-mix(in srgb, var(--red) 50%, var(--border));
