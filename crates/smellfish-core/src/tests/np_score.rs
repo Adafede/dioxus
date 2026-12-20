@@ -250,3 +250,23 @@ fn deuterium_counts_as_an_atom_like_npscorer() {
         "d3-palmitic acid must not score as if its deuteriums were absent"
     );
 }
+
+#[test]
+fn counterions_and_solvents_do_not_change_the_score() {
+    let model = load_checked_in_model();
+    let score = |smiles: &str| model.score_smiles(smiles).map_or(f64::NAN, |s| s.score);
+    for (salt, parent) in [
+        ("O=C([O-])c1ccccc1.[Na+]", "O=C([O-])c1ccccc1"),
+        ("Cn1cnc2c1c(=O)n(C)c(=O)n2C.O", "Cn1cnc2c1c(=O)n(C)c(=O)n2C"),
+        // Two organic parts: the larger one (nicotine) is scored.
+        (
+            "CN1CCC[C@H]1c1cccnc1.O=C(O)[C@H](O)[C@@H](O)C(=O)O",
+            "CN1CCC[C@H]1c1cccnc1",
+        ),
+        // Carbon outranks size: the chloride never wins.
+        ("C.[Cl-].[Cl-]", "C"),
+    ] {
+        let (a, b) = (score(salt), score(parent));
+        assert!(a.is_finite() && (a - b).abs() < 1e-12, "{salt}: {a} vs {b}");
+    }
+}

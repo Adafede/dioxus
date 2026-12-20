@@ -2,16 +2,6 @@
 
 Each entry below records a domain or scientific choice that cannot be settled from code or specifications alone. No code path silently hides these choices; each requires explicit input, configuration, or domain curation.
 
-## H-01: Counterions Before Ertl NP-Likeness Scoring
-
-- **Question**: Should `smellfish` strip counterions and salts (largest organic fragment) before computing the Ertl score, or score the structure exactly as given, as RDKit's `npscorer.py` does?
-- **Options**:
-  1. Score as given. This keeps exact parity with `npscorer` (`NP_DISTINCT` in `docs/benchmarks/parity.md`) but lets a sodium or chloride counterion change the fragment sum and the atom count.
-  2. Strip to the largest organic fragment first. The score then describes the parent compound but no longer matches `npscorer` on salts.
-- **Consequence of each**: On salt forms, option 1 shifts the score by the counterion's fragment contributions divided by the atom count, which matters most for small molecules.
-- **Recommendation**: Strip to the parent with `chematic::standardize` before scoring, and compare against `npscorer` on the same stripped structure so parity stays measurable.
-- **Affected code paths**: `crates/smellfish-core/src/np_score.rs`, `apps/smellfish-rs/src/rdkit.rs`.
-
 ## H-05: Cross-Validation vs Held-Out Evaluation in `smarts-evoliposuction`
 
 - **Question**: Should `smarts-evoliposuction` replace single-fold in-sample evaluation with k-fold cross-validation or a stratified train/validation split when reporting `best_mcc` and `best_coverage_score`?

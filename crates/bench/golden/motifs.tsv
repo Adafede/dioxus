@@ -904,3 +904,13 @@ CHEMBL1858005	[Nar]|[Oar]|[R]N[R]|[R]O[R]	[R]OCC
 CHEMBL3658950	[R]F|[R]I|[R]N([R])[R]|[R]O[R]	[R]C|[R]C|[R]F|[R]I
 CHEMBL4920725	[Nar]	[R]C(C)C|[R]c1ccc(C(C)C)cc1
 CHEMBL1330100	N[Car]|[Nar]|[Oar]|[R]OC([R])=O	[R]C|[R]C|[R]C(=O)OC|[R]N
+EX-SALT-001	[R]C([O-])=O	
+EX-SALT-002	C=C|O[Cal]|O[Car]|[R]N([R])[R]|[R]O[R]	[R]C|[R]O|[R]O
+EX-SALT-003	C=C|O[Cal]|[Nar]|[R]N([R])[R]|[R]O[R]	[R]C(O)C1CC2CCN1CC2C=C|[R]C=C|[R]OC
+EX-SALT-004	[Nar+]|[R]OCO[R]|[R]O[R]	[R]OC|[R]OC
+EX-SALT-005	O=[Car]|[Nar]	[R]C|[R]C|[R]C
+EX-SALT-006	O[Cal]|[R]C(O)=O|[R]C([O-])=O	
+EX-SALT-007	O[Cal]|[Nar]|[R]C(O)=O|[R]N([R])[R]	[R]C|[R]C1CCCN1C|[R]c1cccnc1
+EX-SALT-008	O[Cal]|[R][N+]([R])([R])[R]	
+EX-SALT-009	O[Cal]|[R]N([R])[R]|[R]OC([R])=O	[R]C|[R]C|[R]OC(=O)C(CO)c1ccccc1|[R]OC(=O)C(CO)c1ccccc1
+EX-SALT-010	[R]O[R]	[R]OC

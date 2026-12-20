@@ -18,6 +18,8 @@
 //! fragments by multiplicity and is kept for comparison only: it is not on the
 //! scale of the published thresholds.
 
+use chematic::core::Molecule;
+
 use crate::error::SmellfishError;
 use crate::model::NpScore;
 
@@ -175,14 +177,10 @@ impl NpModel {
         if trimmed.is_empty() {
             return Err(SmellfishError::InvalidSmiles("empty SMILES".to_string()));
         }
-        let mol = chematic::smiles::parse(trimmed)
+        let parsed = chematic::smiles::parse(trimmed)
             .map_err(|err| SmellfishError::InvalidSmiles(format!("{err:?}")))?;
-        // RDKit removes plain hydrogens but keeps isotopic ones (`[2H]`) as
-        // atoms, and `npscorer` divides by that atom count.
-        let heavy_atoms = mol
-            .atoms()
-            .filter(|(_, atom)| atom.element.atomic_number() > 1 || atom.isotope.is_some())
-            .count();
+        let mol = parent_fragment(&parsed);
+        let heavy_atoms = scored_atoms(&mol);
         if heavy_atoms == 0 {
             return Err(SmellfishError::InvalidSmiles(
                 "molecule has no heavy atoms".to_string(),
@@ -193,6 +191,45 @@ impl NpModel {
         self.score_counts_with_mode(fp.sparse_counts, heavy_atoms, mode)
             .ok_or_else(|| SmellfishError::NpScoringFailed("Ertl NP model is empty".to_string()))
     }
+}
+
+/// Atoms `npscorer` divides by: `RDKit` removes plain hydrogens but keeps
+/// isotopic ones (`[2H]`) as atoms.
+fn scored_atoms(mol: &Molecule) -> usize {
+    mol.atoms()
+        .filter(|(_, atom)| atom.element.atomic_number() > 1 || atom.isotope.is_some())
+        .count()
+}
+
+/// The fragment that is scored: of the disconnected parts of `mol`, the one
+/// with carbon and the most atoms, the first such part on a tie.
+///
+/// A counterion or solvent would otherwise add its own fragment
+/// contributions and dilute the per-atom score. `oracle/generate.py` picks
+/// the fragment by the same rule before calling `npscorer`, so parity is
+/// still measured on the structure that is scored.
+#[must_use]
+pub fn parent_fragment(mol: &Molecule) -> Molecule {
+    let mut fragments = mol.fragments();
+    if fragments.len() <= 1 {
+        return mol.clone();
+    }
+    let rank = |fragment: &Molecule| {
+        let organic = fragment
+            .atoms()
+            .any(|(_, atom)| atom.element.atomic_number() == 6);
+        (organic, scored_atoms(fragment))
+    };
+    let mut best = 0;
+    for (i, fragment) in fragments.iter().enumerate().skip(1) {
+        if fragments
+            .get(best)
+            .is_some_and(|b| rank(fragment) > rank(b))
+        {
+            best = i;
+        }
+    }
+    fragments.swap_remove(best)
 }
 
 fn compress_ertl_score(score: f64) -> f64 {

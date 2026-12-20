@@ -7,6 +7,7 @@ Usage: python -I oracle/generate.py <repo>
 Outputs (committed, diffable TSV) under crates/bench/golden/:
   molecules.tsv    canonical SMILES (isomeric and flat), InChIKey, formula,
                    monoisotopic mass, heavy atoms, Ertl NP score and confidence
+                   (scored on the parent fragment, as smellfish does)
   morgan.tsv       unfolded radius-2 Morgan ids with counts
   lmsd_smarts.tsv  LMSD class codes whose lipid-core SMARTS match under RDKit
   motifs.tsv       Ertl functional groups and substituents (oracle/motifs.py)
@@ -48,6 +49,24 @@ def lmsd_smarts(repo):
         for code, _hashes, smarts in ENTRY.findall(text):
             out.append((code, smarts, Chem.MolFromSmarts(smarts)))
     return out
+
+
+def parent_fragment(mol):
+    """The fragment smellfish scores (np_score::parent_fragment): the part
+    with carbon and the most atoms (isotopic H counted), the first on a tie."""
+    fragments = Chem.GetMolFrags(mol, asMols=True)
+    if len(fragments) <= 1:
+        return mol
+
+    def rank(fragment):
+        organic = any(a.GetAtomicNum() == 6 for a in fragment.GetAtoms())
+        return (organic, fragment.GetNumAtoms())
+
+    best = fragments[0]
+    for fragment in fragments[1:]:
+        if rank(fragment) > rank(best):
+            best = fragment
+    return best
 
 
 def load_motifs(repo):
@@ -96,7 +115,7 @@ def main():
             formula = rdMolDescriptors.CalcMolFormula(mol)
             mass = rdMolDescriptors.CalcExactMolWt(mol)
             heavy = mol.GetNumHeavyAtoms()
-            score = npscorer.scoreMolWConfidence(mol, np_model)
+            score = npscorer.scoreMolWConfidence(parent_fragment(mol), np_model)
             mol_fh.write(
                 f"{ident}\t{canonical}\t{flat}\t{key}\t{formula}\t{mass:.6f}\t{heavy}\t"
                 f"{score.nplikeness:.6f}\t{score.confidence:.6f}\n"
