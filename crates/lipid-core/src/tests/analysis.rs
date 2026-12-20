@@ -127,10 +127,22 @@ END IONS
 ";
     let (blocks, summary) = analyze(mgf);
     assert_eq!(blocks.len(), 3);
-    assert!(blocks[0].is_lipid() && blocks[1].is_lipid() && blocks[2].is_lipid());
+    assert!(
+        blocks
+            .iter()
+            .all(|b| b.is_formula_only_guess() && !b.is_lipid()),
+        "a family guessed from FORMULA alone is a labelled guess, not a lipid assignment"
+    );
     assert!((blocks[0].exact_mass - 256.240_23).abs() < 0.01);
     assert!(blocks[1].exact_mass > 600.0 && blocks[2].exact_mass > 400.0);
-    assert_eq!((summary.lipid_items, summary.unclassified), (3, 0));
+    assert_eq!(
+        (
+            summary.lipid_items,
+            summary.formula_only_guesses,
+            summary.unclassified
+        ),
+        (0, 3, 0)
+    );
 
     let classes = lmsd_classes();
     for (idx, name) in [
@@ -149,7 +161,7 @@ END IONS
     }
 
     let analysis = build_analysis(blocks, 16);
-    assert_eq!(summarize(&analysis.blocks).lipid_items, 3);
+    assert_eq!(summarize(&analysis.blocks).formula_only_guesses, 3);
     let criteria = wide_criteria(ClassMatchSet::all(classes.len()));
     let filtered =
         build_filtered_mgf_content(&analysis.blocks, &analysis.gallery, classes, &criteria);
@@ -236,7 +248,10 @@ END IONS
     );
 
     crate::classify_blocks(&mut blocks, lmsd_classes());
-    assert!(blocks[0].is_lipid(), "empty SMILES= fell back to FORMULA=");
+    assert!(
+        blocks[0].is_formula_only_guess(),
+        "empty SMILES= fell back to a labelled FORMULA= guess"
+    );
     assert!(
         !blocks[2].is_lipid() && blocks[2].raw.is_empty(),
         "non-lipid raw block buffer must be cleared after classification"

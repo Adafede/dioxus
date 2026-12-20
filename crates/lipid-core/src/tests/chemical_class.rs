@@ -148,7 +148,7 @@ fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids()
     use crate::chemical_class::prefilter::MoleculeSummary;
 
     let classes = lmsd_classes();
-    let smarts_set = lmsd_smarts_set();
+    let (smarts_set, class_indices) = lmsd_smarts_set();
     let ring_query = chematic::smarts::parse_smarts("[R]")?;
     let examples = crate::example_smiles();
     assert_eq!(examples.len(), 204, "expected 204 example lipids");
@@ -189,8 +189,8 @@ fn prefilter_and_smarts_set_match_raw_smarts_across_all_204_example_lipids()
 
         let mut batched = ClassMatchSet::empty();
         for idx in smarts_set.matching_indices(&mol) {
-            if let Some(class) = classes.get(idx).filter(|c| !c.is_disabled()) {
-                batched.insert(class.index);
+            if let Some(&class_index) = class_indices.get(idx) {
+                batched.insert(class_index);
             }
         }
         assert_eq!(batched, expected, "SmartsSet parity mismatch for {smiles}");

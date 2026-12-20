@@ -15,8 +15,10 @@ use crate::lipids::types::LipidClassification;
 pub struct Summary {
     /// Total number of blocks parsed from the input.
     pub total_items: usize,
-    /// Blocks matching at least one LMSD chemical class.
+    /// Blocks whose structure matched at least one LMSD chemical class.
     pub lipid_items: usize,
+    /// Blocks with only a lipid family guessed from `FORMULA` (no structure).
+    pub formula_only_guesses: usize,
     /// Annotated blocks that matched zero lipid classes.
     pub unclassified: usize,
     /// Blocks missing both `SMILES` and `FORMULA` metadata.
@@ -43,6 +45,8 @@ pub(crate) fn summarize(blocks: &[SpectrumBlock]) -> Summary {
             summary.skipped += 1;
         } else if block.is_lipid() {
             summary.lipid_items += 1;
+        } else if block.is_formula_only_guess() {
+            summary.formula_only_guesses += 1;
         } else {
             summary.unclassified += 1;
         }
@@ -167,7 +171,7 @@ pub(crate) fn build_gallery(
 ) -> Vec<GalleryItem> {
     blocks
         .iter()
-        .filter(|block| block.is_lipid())
+        .filter(|block| block.has_class_match())
         .take(limit)
         .map(|block| gallery_item(block, classes))
         .collect()
@@ -190,7 +194,7 @@ pub fn build_filtered_gallery(
     blocks
         .iter()
         .filter(|block| {
-            block.is_lipid()
+            block.has_class_match()
                 && passes_item_filters(
                     block.class_matches(),
                     block.exact_mass,

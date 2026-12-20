@@ -100,16 +100,24 @@ pub fn lmsd_classes() -> &'static [ChemicalClass] {
     &CLASSES
 }
 
-/// Shared [`SmartsSet`] index compiled from [`lmsd_classes`] for single-pass screening.
+/// Shared [`SmartsSet`] compiled from the enabled [`lmsd_classes`] for single-pass screening.
+///
+/// Disabled rules are left out so they cost nothing at match time. The second
+/// element maps each set pattern index back to its [`ChemicalClass::index`].
 #[must_use]
-pub(crate) fn lmsd_smarts_set() -> &'static SmartsSet {
-    static SET: LazyLock<SmartsSet> = LazyLock::new(|| {
+pub(crate) fn lmsd_smarts_set() -> &'static (SmartsSet, Vec<usize>) {
+    static SET: LazyLock<(SmartsSet, Vec<usize>)> = LazyLock::new(|| {
+        let enabled: Vec<&ChemicalClass> = lmsd_classes()
+            .iter()
+            .filter(|class| !class.is_disabled())
+            .collect();
         #[expect(
             clippy::expect_used,
-            reason = "all 86 built-in LMSD SMARTS patterns are static literals validated by tests"
+            reason = "all built-in LMSD SMARTS patterns are static literals validated by tests"
         )]
-        SmartsSet::from_smarts(lmsd_classes().iter().map(|class| class.smarts))
-            .expect("all 86 built-in LMSD SMARTS patterns must compile into SmartsSet")
+        let set = SmartsSet::from_smarts(enabled.iter().map(|class| class.smarts))
+            .expect("all enabled built-in LMSD SMARTS patterns must compile into SmartsSet");
+        (set, enabled.iter().map(|class| class.index).collect())
     });
     &SET
 }
