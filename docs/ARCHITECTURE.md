@@ -40,7 +40,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `chem-depict`       | Input-bounded `chematic` SMILES parsing, normalised lookup keys, and 2D SVG depiction        |
   | `cxsmiles-core`     | CX-SMILES positional (`m:`) and repeating (`Sg:n:`) generation and round-trip verification   |
   | `json-count-core`   | Streaming RFC 8259 JSON non-null field counter, string unescaper, and result sorting         |
-  | `lipid-core`        | LIPID MAPS taxonomy, 86 LMSD SMARTS rules, filtering, tagging, and MGF/SMILES export         |
+  | `lipid-core`        | LIPID MAPS taxonomy, LMSD index lookup, curated class rules, tagging, and MGF/SMILES export        |
   | `mgf-analysis-core` | Adduct mass grammar, precursor mass-error statistics, MS2 recalibration, and diagnostics     |
   | `smellfish-core`    | Natural-product evidence assessment, typed verdicts, CSV I/O, and generic-HTTP SPARQL client |
   | `stats-core`        | Streaming quantile sketch, running moments, seeded reservoirs, and resistant line fits        |

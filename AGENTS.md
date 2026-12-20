@@ -19,7 +19,7 @@ binary (`apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction`).
 ./mk local:lint-wasm                                                                             # Underlying wasm32 clippy task invoked by ./mk wasm
 ./mk local:readme-check                                                                          # Verify generated README.md files match //! docs
 ./mk local:readme-write                                                                          # Regenerate README.md files from //! docs + panache
-./mk local:bench                                                                                 # Rewrite docs/benchmarks/parity.md (RDKit-oracle parity, ADR-0005)
+./mk local:bench                                                                                 # Rewrite docs/benchmarks/parity.md (RDKit parity + lipid panel, ADR-0005/0006)
 ./mk echoes                                                                                      # Reject duplicate doctests, functions, and blocks
 ./mk refquiem                                                                                    # Reject stale removed-item or untouched-branch-diff mentions
 ./mk mutants-diff [--iterate]                                                                    # Mutation tests scoped to branch Rust diff
