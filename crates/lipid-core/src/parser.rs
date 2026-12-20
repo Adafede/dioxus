@@ -6,3 +6,4 @@
 pub(crate) mod analysis;
 pub(crate) mod block;
 pub(crate) mod extractor;
+pub(crate) mod wire;
