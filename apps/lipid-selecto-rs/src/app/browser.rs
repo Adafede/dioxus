@@ -3,14 +3,20 @@
 
 //! WASM streaming file ingestion and cooperative chunked classification.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use dioxus::prelude::*;
 use gloo_timers::future::TimeoutFuture;
+use lipid_core::lookup::LmsdIndex;
 use lipid_core::{
-    BlockExtractor, LipidFormat, build_analysis_from_classified, classify_blocks, example_smiles,
-    lmsd_classes,
+    BlockExtractor, LipidFormat, build_analysis_from_classified, classify_blocks,
+    classify_blocks_with_index, example_smiles, lmsd_classes,
 };
 use stream_io::{BlobLines, ChunkSource, SliceSource};
 use upload::{Blob, BlobSource};
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::JsFuture;
 
 use super::UploadCtx;
 use super::types::MAX_GALLERY_ITEMS;
@@ -80,6 +86,52 @@ fn is_stale(ctx: &UploadCtx, expected_gen: u64) -> bool {
     !ctx.generation.is_current(expected_gen)
 }
 
+/// Served path of the LMSD lookup index (built by `crates/bench`).
+const LMSD_INDEX_URL: &str = "lmsd_index.bin";
+
+thread_local! {
+    /// `None` until the first load attempt; then the index, or the reason it failed.
+    static LMSD_INDEX: RefCell<Option<Result<Rc<LmsdIndex>, String>>> = const { RefCell::new(None) };
+}
+
+#[expect(
+    clippy::future_not_send,
+    reason = "wasm32 single-threaded runtime captures JsFuture"
+)]
+async fn fetch_lmsd_index() -> Result<LmsdIndex, String> {
+    let win = web_sys::window().ok_or_else(|| "browser window unavailable".to_owned())?;
+    let resp: web_sys::Response = JsFuture::from(win.fetch_with_str(LMSD_INDEX_URL))
+        .await
+        .map_err(|err| format!("fetch failed: {err:?}"))?
+        .dyn_into()
+        .map_err(|err| format!("not a fetch response: {err:?}"))?;
+    if !resp.ok() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    let buffer = JsFuture::from(
+        resp.array_buffer()
+            .map_err(|err| format!("arrayBuffer() failed: {err:?}"))?,
+    )
+    .await
+    .map_err(|err| format!("reading body failed: {err:?}"))?;
+    let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+    LmsdIndex::from_bytes(&bytes).map_err(|err| err.to_string())
+}
+
+/// Loads the LMSD index once per page; later calls reuse the result.
+#[expect(
+    clippy::future_not_send,
+    reason = "wasm32 single-threaded runtime captures JsFuture"
+)]
+async fn lmsd_index() -> Result<Rc<LmsdIndex>, String> {
+    if let Some(cached) = LMSD_INDEX.with(|slot| slot.borrow().clone()) {
+        return cached;
+    }
+    let loaded = fetch_lmsd_index().await.map(Rc::new);
+    LMSD_INDEX.with(|slot| *slot.borrow_mut() = Some(loaded.clone()));
+    loaded
+}
+
 #[expect(
     clippy::future_not_send,
     reason = "wasm32 single-threaded executor captures Dioxus Signals and TimeoutFuture"
@@ -88,6 +140,7 @@ async fn classify_in_chunks(
     ctx: &UploadCtx,
     blocks: &mut [lipid_core::SpectrumBlock],
     all_classes: &'static [lipid_core::ChemicalClass],
+    index: Option<&LmsdIndex>,
     expected_gen: u64,
 ) -> bool {
     let mut status = ctx.status;
@@ -97,7 +150,10 @@ async fn classify_in_chunks(
         if is_stale(ctx, expected_gen) {
             return false;
         }
-        classify_blocks(chunk, all_classes);
+        match index {
+            Some(index) => classify_blocks_with_index(chunk, all_classes, index),
+            None => classify_blocks(chunk, all_classes),
+        }
         processed += chunk.len();
         status.set(format!("Classifying… {processed}/{total} entries"));
         TimeoutFuture::new(0).await;
@@ -106,6 +162,38 @@ async fn classify_in_chunks(
         }
     }
     true
+}
+
+/// Loads the LMSD index and classifies `blocks`; `None` when the upload went stale.
+/// The returned note explains a missing index (empty when the index loaded).
+#[expect(
+    clippy::future_not_send,
+    reason = "wasm32 single-threaded executor captures Dioxus Signals and TimeoutFuture"
+)]
+async fn classify_stage(
+    ctx: &UploadCtx,
+    blocks: &mut [lipid_core::SpectrumBlock],
+    line_count: usize,
+    expected_gen: u64,
+) -> Option<String> {
+    let mut status = ctx.status;
+    status.set(format!(
+        "Parsed {line_count} lines — loading the LIPID MAPS index…"
+    ));
+    let index = lmsd_index().await;
+    if is_stale(ctx, expected_gen) {
+        return None;
+    }
+    let index_note = match &index {
+        Ok(_) => String::new(),
+        Err(err) => format!(
+            " LIPID MAPS index unavailable ({err}); classes come from the curated rules alone."
+        ),
+    };
+    let index_ref = index.as_deref().ok();
+    classify_in_chunks(ctx, blocks, lmsd_classes(), index_ref, expected_gen)
+        .await
+        .then_some(index_note)
 }
 
 #[expect(
@@ -189,12 +277,11 @@ async fn run_source<S: ChunkSource>(
         return;
     }
 
-    status.set(format!("Parsed {line_count} lines — classifying…"));
-    let all_classes = lmsd_classes();
     let total = blocks.len();
-    if !classify_in_chunks(ctx, &mut blocks, all_classes, expected_gen).await {
+    let Some(index_note) = classify_stage(ctx, &mut blocks, line_count, expected_gen).await else {
         return;
-    }
+    };
+    let all_classes = lmsd_classes();
     status.set(format!("Classified {total} entries — building gallery…"));
     TimeoutFuture::new(0).await;
     if is_stale(ctx, expected_gen) {
@@ -209,7 +296,7 @@ async fn run_source<S: ChunkSource>(
     let gallery_count = result.gallery.len();
     analysis.set(Some(result));
     status.set(format!(
-        "Done — {block_count} entries analyzed (showing {gallery_count} gallery items)."
+        "Done — {block_count} entries analyzed (showing {gallery_count} gallery items).{index_note}"
     ));
     busy.set(false);
 }

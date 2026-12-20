@@ -167,7 +167,7 @@ pub fn app() -> Element {
             main { id: "main-content", style: StyleBuilder::new().property("max-width", "1100px").margin("0 auto").build(),
                 h1 { style: StyleBuilder::new().margin("0 0 0.35rem").font_size("1.8rem").property("letter-spacing", "-0.02em").build(), "Lipid Selecto-rs" }
                 p { style: StyleBuilder::new().margin("0 0 1.25rem").color(light.text2).font_size(Typography::BODY).property("max-width", "60rem").build(),
-                    "Filter uploaded MGF or SMILES files against LIPID MAPS rules and export results in the input format."
+                    "Classify uploaded MGF or SMILES files by LIPID MAPS lookup, then curated class rules, and export results in the input format."
                 }
                 LipidClassesCard {}
                 { upload_panel(&ctx, on_file_change, on_drop) }

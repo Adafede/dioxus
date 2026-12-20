@@ -223,6 +223,7 @@ pub(super) fn SummaryPanel(
             div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").gap("0.4rem").align_items("center").font_size("0.9rem").build(),
                 span { style: StyleBuilder::new().color("#16a34a").font_weight("700").build(), "{filtered_count} items matching filters" }
                 span { style: StyleBuilder::new().color("#475569").build(), "· {s.lipid_items} lipids out of {s.total_items} total" }
+                span { style: StyleBuilder::new().color("#475569").build(), "({s.lmsd_matches} found in LIPID MAPS, the rest classified by curated rules)" }
                 if s.formula_only_guesses > 0 {
                     span { style: StyleBuilder::new().color("#b45309").build(), "(+{s.formula_only_guesses} formula-only family guesses, no structure)" }
                 }

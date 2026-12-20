@@ -52,11 +52,10 @@ mod tests {
         let analysis = build_analysis_from_classified(blocks, 16, classes);
         assert_eq!(analysis.summary.total_items, example_smiles().len());
         assert_eq!(analysis.summary.total_items, 204);
-        // 190 rather than 195 since the degenerate evolved SMARTS (e.g. FA09
-        // fatty nitriles) were disabled; see `DISABLED_CLASS_CODES` in
-        // lipid-core. Mirrors `example_smiles_parse_classify_and_depict`.
-        assert_eq!(analysis.summary.lipid_items, 190);
-        assert_eq!(analysis.summary.unclassified, 14);
+        // Curated rules, no LMSD index. Mirrors
+        // `example_smiles_parse_classify_and_depict` in lipid-core.
+        assert_eq!(analysis.summary.lipid_items, 198);
+        assert_eq!(analysis.summary.unclassified, 6);
 
         let asset_rows: Vec<&str> = asset_text
             .lines()

@@ -15,14 +15,26 @@ fn gallery_class_badge(item: &GalleryItem) -> Element {
         .primary_class_name
         .as_deref()
         .or_else(|| item.classification.as_ref().map(|c| c.family.category()));
-    let badge_title = item.classification.as_ref().map_or_else(String::new, |c| {
-        let src = if c.derived_from_smiles {
-            "SMILES"
-        } else {
-            "formula"
-        };
-        format!("{} ({src})", c.family.category())
-    });
+    let badge_title = item.lmsd_hit.as_ref().map_or_else(
+        || {
+            item.classification.as_ref().map_or_else(String::new, |c| {
+                let src = if c.derived_from_smiles {
+                    "curated rules on SMILES"
+                } else {
+                    "formula only"
+                };
+                format!("{} ({src})", c.family.category())
+            })
+        },
+        |hit| {
+            format!(
+                "{} {} (LIPID MAPS: {})",
+                hit.lm_id,
+                hit.main_code,
+                hit.kind.label()
+            )
+        },
+    );
     badge_label.map_or_else(
         || rsx! {},
         |class_name| {
@@ -36,6 +48,24 @@ fn gallery_class_badge(item: &GalleryItem) -> Element {
             }
         },
     )
+}
+
+fn lmsd_line(item: &GalleryItem) -> Element {
+    let Some(hit) = &item.lmsd_hit else {
+        return rsx! {};
+    };
+    let url = format!("https://www.lipidmaps.org/databases/lmsd/{}", hit.lm_id);
+    let note = if hit.ambiguous {
+        " · records disagree on class"
+    } else {
+        ""
+    };
+    rsx! {
+        div { style: StyleBuilder::new().property("margin-bottom", "0.15rem").color(ColorScheme::LIGHT.text3).font_size("0.72rem").build(),
+            a { href: "{url}", target: "_blank", rel: "noopener noreferrer", "{hit.lm_id}" }
+            " · {hit.kind.label()}{note}"
+        }
+    }
 }
 
 fn gallery_card(item: &GalleryItem) -> Element {
@@ -82,6 +112,7 @@ fn gallery_card(item: &GalleryItem) -> Element {
                         div { style: StyleBuilder::new().property("margin-bottom", "0.2rem").color(ColorScheme::LIGHT.text).font_size("0.82rem").font_weight("600").build(), "{title}" }
                     }
                     { gallery_class_badge(item) }
+                    { lmsd_line(item) }
                     if let Some(smiles) = &item.smiles {
                         div { style: StyleBuilder::new().property("margin-bottom", "0.15rem").color(ColorScheme::LIGHT.text3).font_size("0.72rem").property("font-family", "ui-monospace, monospace").property("max-width", "100%").property("overflow", "hidden").property("text-overflow", "ellipsis").property("white-space", "nowrap").build(), "{smiles}" }
                     }
@@ -162,6 +193,7 @@ mod tests {
             primary_class_color: "#336699",
             primary_class_name: Some("Fatty Acids".to_string()),
             classification: None,
+            lmsd_hit: None,
         };
         let mut dom = VirtualDom::new_with_props(|item: GalleryItem| gallery_card(&item), item);
         let edits = format!("{:?}", dom.rebuild_to_vec());
