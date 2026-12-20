@@ -106,13 +106,15 @@ async fn inspect_row(
             }
             Err(_) => failures.motifs += 1,
         }
-        if let Ok(np) = score_smiles_rust(smiles) {
+        if let Ok((np, probability)) = score_smiles_rust(smiles) {
             inspect.np_score = Some(np.score);
             inspect.np_confidence = Some(np.confidence);
+            inspect.np_probability = Some(probability);
         } else {
             failures.np_score += 1;
             inspect.np_score = None;
             inspect.np_confidence = None;
+            inspect.np_probability = None;
         }
     }
     outcome

@@ -5,7 +5,7 @@ use crate::error::SmellfishError;
 use crate::np_score::{NpModel, NpScoringMode};
 use std::path::Path;
 
-fn load_checked_in_model() -> NpModel {
+pub(super) fn load_checked_in_model() -> NpModel {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/smellfish-rs/public/np_model.bin");
     let Ok(bytes) = std::fs::read(&path) else {

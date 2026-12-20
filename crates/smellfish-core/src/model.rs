@@ -64,6 +64,9 @@ pub struct MoleculeRow {
     pub pubchem_cids: Vec<String>,
     /// Ertl NP-likeness score and coverage (`None` if model unavailable or invalid SMILES).
     pub np_score: Option<NpScore>,
+    /// Calibrated natural-product probability under a 1:1 prior
+    /// ([`crate::np_probability`]; `None` when unavailable).
+    pub np_probability: Option<f64>,
     /// Human-readable NP-likeness bucket label.
     pub np_label: String,
     /// Classified scaffold ring family.
@@ -194,6 +197,9 @@ pub struct RdkitInspectResponse {
     /// Fraction of fingerprint bits found in the Ertl model.
     #[serde(default)]
     pub np_confidence: Option<f64>,
+    /// Calibrated natural-product probability, filled in from [`crate::np_probability`].
+    #[serde(default)]
+    pub np_probability: Option<f64>,
     /// Heavy-atom count used for normalization.
     #[serde(default)]
     pub num_atoms: Option<usize>,

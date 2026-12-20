@@ -7,7 +7,7 @@ use crate::model::{DatasetMotifContext, MotifContext, NpScore, RdkitDescriptors,
 
 use super::chemist::{EvidenceCounts, is_np_core_hit};
 use super::ring_family::classify_ring_family;
-use super::{ERTL_AMBIGUOUS, ERTL_FISHY, ERTL_MODERATE, ERTL_STRONG};
+use super::{ERTL_AMBIGUOUS, ERTL_MODERATE, ERTL_STRONG, ERTL_SYNTHETIC};
 
 /// Assessment result built for a single molecule row.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,7 +24,8 @@ pub(crate) struct EvidenceAssessment {
 
 /// Empirical classification labels for an optional finite Ertl NP-likeness score.
 ///
-/// Thresholds match [`super::chemist::run_checks`] and [`super::verdict::classify_np_evidence`]:
+/// Thresholds match [`super::chemist::run_checks`]; the verdict uses the calibrated
+/// probability instead. Labels:
 /// `>= 2.0` strong NP, `>= 1.0` NP-like, `>= 0.0` ambiguous, `> -2.0` synthetic-leaning,
 /// `<= -2.0` highly synthetic; `None` or non-finite returns `"unavailable"`.
 #[must_use]
@@ -40,7 +41,7 @@ pub(crate) const fn np_likeness_label(score: Option<f64>) -> &'static str {
         "NP-like"
     } else if s >= ERTL_AMBIGUOUS {
         "NP-ambiguous"
-    } else if s > ERTL_FISHY {
+    } else if s > ERTL_SYNTHETIC {
         "synthetic-leaning"
     } else {
         "highly synthetic"

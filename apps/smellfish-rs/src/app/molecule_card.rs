@@ -25,8 +25,15 @@ fn render_card_head(row: &MoleculeRow) -> Element {
 fn render_np_section(row: &MoleculeRow) -> Element {
     rsx! {
         div { class: "meta",
-            strong { "Ertl NP-likeness" }
+            strong { "NP probability and Ertl NP-likeness" }
             div { class: "chip-list",
+                if let Some(p) = row.np_probability {
+                    span {
+                        class: if p >= 0.8 { "chip good" } else if p >= 0.2 { "chip warn" } else { "chip fail" },
+                        title: "Calibrated on LOTUS against ChEMBL, 1:1 prior (docs/benchmarks/np.md)",
+                        "p(NP) {p:.2}"
+                    }
+                }
                 if let Some(np) = row.np_score {
                     span {
                         class: if np.score >= 1.0 { "chip good" } else if np.score >= 0.0 { "chip warn" } else { "chip fail" },

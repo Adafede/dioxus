@@ -118,10 +118,10 @@ fn format_csv_rows_formats_rows_and_neutralizes_formulas() {
 
     let csv = format_csv_rows(&[row]);
     assert!(csv.starts_with(
-        "label,smiles,inchikey,np_score,np_label,np_confidence,ring_family,substituents,lotus_qids,lotus_taxa,pubchem_cids,verdict_category,chemist_checks\n"
+        "label,smiles,inchikey,np_score,np_label,np_confidence,np_probability,ring_family,substituents,lotus_qids,lotus_taxa,pubchem_cids,verdict_category,chemist_checks\n"
     ));
     assert!(
-        csv.contains("\"Caffeine, test\",CN1C=NC2=C1C(=O)N(C(=O)N2C)C,RYYVLZVUVIJVGH-UHFFFAOYSA-N,1.250,NP-like,85%,fused heteroaromatic scaffold,ethyl(1);methyl(3),Q60235,Coffea arabica,2519,likely,NP-likeness:pass"),
+        csv.contains("\"Caffeine, test\",CN1C=NC2=C1C(=O)N(C(=O)N2C)C,RYYVLZVUVIJVGH-UHFFFAOYSA-N,1.250,NP-like,85%,,fused heteroaromatic scaffold,ethyl(1);methyl(3),Q60235,Coffea arabica,2519,likely,NP-likeness:pass"),
         "unexpected CSV row: {csv}"
     );
 
@@ -144,14 +144,14 @@ fn format_csv_rows_formats_rows_and_neutralizes_formulas() {
             status: CheckStatus::Pass,
             detail: "ok".to_string(),
         }],
-        verdict: Verdict::new(VerdictCategory::Fishy, "fishy"),
+        verdict: Verdict::new(VerdictCategory::Synthetic, "synthetic-like"),
         ..MoleculeRow::default()
     };
     let exported = format_csv_rows(&[formula_row]);
     let data_line = exported.lines().nth(1).unwrap_or("");
     assert!(
         data_line.starts_with(
-            "'=cmd|'/C calc'!A0,'+CCO,LFQSCWFLJHTTHZ-UHFFFAOYSA-N,-1.250,\"synthetic, label\",90%,acyclic,"
+            "'=cmd|'/C calc'!A0,'+CCO,LFQSCWFLJHTTHZ-UHFFFAOYSA-N,-1.250,\"synthetic, label\",90%,,acyclic,"
         ),
         "text cells neutralized while numeric score stays numeric: {data_line}"
     );
@@ -168,7 +168,7 @@ fn format_csv_rows_formats_rows_and_neutralizes_formulas() {
     };
     let exported_missing = format_csv_rows(&[missing_score_row]);
     assert!(
-        exported_missing.contains("NoModel,CCO,,,unavailable,,acyclic,,,,,neutral,"),
+        exported_missing.contains("NoModel,CCO,,,unavailable,,,acyclic,,,,,neutral,"),
         "missing score must export empty numeric cells: {exported_missing}"
     );
 }

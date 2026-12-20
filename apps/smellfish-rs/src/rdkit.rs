@@ -60,18 +60,19 @@ pub(crate) async fn bridge_warnings() -> Vec<String> {
     }
 }
 
-/// Scores a SMILES string with the pure-Rust Ertl model (`npscorer` convention).
+/// Scores a SMILES string with the pure-Rust Ertl model (`npscorer` convention)
+/// and returns it with the calibrated natural-product probability.
 ///
 /// # Errors
 ///
 /// Returns a human-readable error when the NP model is unloaded or Rust scoring fails.
-pub(crate) fn score_smiles_rust(smiles: &str) -> Result<NpScore, String> {
+pub(crate) fn score_smiles_rust(smiles: &str) -> Result<(NpScore, f64), String> {
     NP_MODEL.with(|cell| {
         let borrow = cell.borrow();
         let Some(model) = borrow.as_ref() else {
             return Err("Ertl NP model is not loaded".to_string());
         };
-        model.score_smiles(smiles).map_err(|err| err.to_string())
+        smellfish_core::np_probability::score_smiles(model, smiles).map_err(|err| err.to_string())
     })
 }
 

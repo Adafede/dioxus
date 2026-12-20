@@ -3,18 +3,9 @@
 
 use crate::np_probability::{FEATURE_NAMES, NpFeatures, ProbabilityModel, sigmoid};
 use crate::np_score::NpModel;
-use std::path::Path;
 
 fn ertl() -> NpModel {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/smellfish-rs/public/np_model.bin");
-    let Ok(bytes) = std::fs::read(&path) else {
-        unreachable!("missing checked-in model at {}", path.display());
-    };
-    let Ok(model) = NpModel::from_bytes(&bytes) else {
-        unreachable!("invalid checked-in np_model.bin");
-    };
-    model
+    super::np_score::load_checked_in_model()
 }
 
 fn probability(smiles: &str) -> f64 {

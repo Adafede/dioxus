@@ -42,7 +42,7 @@ while remaining `wasm32-unknown-unknown` compatible.
   | `json-count-core`   | Streaming RFC 8259 JSON non-null field counter, string unescaper, and result sorting         |
   | `lipid-core`        | LIPID MAPS taxonomy, LMSD index lookup, curated class rules, tagging, and MGF/SMILES export        |
   | `mgf-analysis-core` | Adduct mass grammar, precursor mass-error statistics, MS2 recalibration, and diagnostics     |
-  | `smellfish-core`    | Natural-product evidence assessment, Ertl functional groups and LOTUS scaffolds, typed verdicts, CSV I/O, and generic-HTTP SPARQL client |
+  | `smellfish-core`    | Natural-product evidence assessment, Ertl functional groups and LOTUS scaffolds, calibrated NP probability (ADR-0007), typed verdicts, CSV I/O, and generic-HTTP SPARQL client |
   | `stats-core`        | Streaming quantile sketch, running moments, seeded reservoirs, and resistant line fits        |
 
 ### Layer 1 — Web Adapters, UI & Governance (`crates/`)
@@ -104,4 +104,4 @@ Canonical domain and system terms shared across crate APIs, CLI help, and UI cop
   | `LipidFamily`     | Top-level LIPID MAPS structural category (`FA`, `GL`, `GP`, `SP`, `ST`, `PR`, `SL`, `PK`) |
   | `PrecursorStats`  | Bounded streaming summary of precursor mass errors and sampled scatter points             |
   | `CalibrationModel` | MS2 fragment mass-error correction mode (`None`, `OrbitrapPPM`, `TOFDa`) parameterized by `ShrinkageLambda` |
-  | `EvidenceInputs`  | Orthogonal descriptor, motif, stereoisomer-mismatch, and SPARQL signals combined into a `smellfish-core` `VerdictCategory` |
+  | `EvidenceInputs`  | Descriptor, motif and stereoisomer-mismatch signals behind the evidence notes; the `VerdictCategory` comes from the LOTUS record or the calibrated probability (ADR-0007) |
