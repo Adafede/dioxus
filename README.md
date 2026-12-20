@@ -16,9 +16,9 @@ pinned to Rust `1.100.1` via `rust-toolchain.toml` (MSRV `1.100.0`).
 - **mgf-precursor-erro-rs**: MGF precursor *m/z* recalibration, mass-error
   analysis in Da and ppm, and SVG histogram plotting.
 - **lipid-selecto-rs**: browser-side MGF/SMILES lipid classification and
-  filtering using 86 compiled-in LIPID MAPS SMARTS rules
-  (`crates/lipid-core/src/chemical_class/lmsd.rs`), some of which are disabled
-  as degenerate (see *Known limitations*).
+  filtering: an LMSD lookup by structure key or `InChIKey`, then curated
+  LIPID MAPS main-class rules for structures not in LMSD (see *Known
+  limitations*).
 - **cxsmiles-yoga**: CX-SMILES generator and coordinate depiction tool
   collapsing positional isomers (`m:`) and variable-length repeats (`Sg:n:`).
 - **smellfish-rs**: natural-product likeness scoring combining Ertl
@@ -64,7 +64,7 @@ dioxus/
     ├── chem-depict/          panic-guarded SMILES parsing, lookup keys, 2D SVG depiction
     ├── cxsmiles-core/        CX-SMILES positional and repeating series synthesis
     ├── json-count-core/      streaming JSON key/value-type counter and column unescaping
-    ├── lipid-core/           LIPID MAPS classification, LMSD SMARTS rules, filtered exports
+    ├── lipid-core/           LIPID MAPS lookup, curated class rules, filtered exports
     ├── mgf-analysis-core/    adduct grammar, precursor statistics, MS2 recalibration
     ├── smellfish-core/       natural-product evidence, verdicts, CSV, SPARQL queries
     ├── stats-core/           streaming quantiles, moments, reservoirs, line fits
@@ -190,20 +190,13 @@ Workflows under `.github/workflows/` run through `./mk`:
   interactions (`web-sys` `Blob`, drag/drop events, live QLever/LIPID MAPS HTTP
   requests, and RDKit.js JS interop) are checked for `wasm32` compilation and
   linting but require browser testing at runtime.
-- **Evolved lipid SMARTS are unvalidated**: many LMSD main-class rules in
-  `crates/lipid-core/src/chemical_class/lmsd_part{1,2}.rs` were produced by the
-  `smarts-evoliposuction` genetic algorithm and selected by in-sample MCC on a
-  single training split, with no held-out or cross-validated evaluation and no
-  non-lipid decoys (see `QUESTIONS.md` H-04/H-05). No accuracy figure is
-  claimed for them. Rules whose SMARTS are degenerate (range quantifiers,
-  isotope wildcards, impossible atom counts, or fewer than three atoms, e.g.
-  `FA00` `*#,-,=[As]`, `PK11` `[#6]/[x4]`) are listed in
-  `DISABLED_CLASS_CODES` and never assign their class; the
-  `disabled_lmsd_rules_match_degenerate_token_heuristic` test keeps that list
-  equal to the rules its syntactic token heuristic flags; passing it does not
-  mean the remaining rules are chemically meaningful. Classes
-  whose rule is disabled (for example fatty nitriles, acyltrehaloses) are
-  currently not detected from structure.
+- **Lipid classes outside LMSD are rule-based**: structures found in the
+  bundled LMSD index get their recorded class. Others fall back to the curated
+  rules in `crates/lipid-core/src/chemical_class/curated.rules` (ADR-0006),
+  whose accuracy over LMSD and false-positive rate on ChEMBL decoys are in
+  `docs/benchmarks/lipid.md`. Fatty acyls, prenols and sterols are the weakest
+  categories there. The genetic-algorithm SMARTS remain only as
+  `lipid_core::legacy` for comparison and for custom class lists.
 - **smellfish-rs verdicts are heuristic**: verdict thresholds (Ertl ±2.0) and
   evidence weights are not calibrated against a held-out NP/synthetic set.
   LOTUS 1%-prevalence scaffolds only count as evidence when they contain a
