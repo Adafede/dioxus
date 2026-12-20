@@ -2385,7 +2385,7 @@ dependencies = [
 name = "mgf"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "miniz_oxide 0.8.9",
  "quick-xml",
 ]
