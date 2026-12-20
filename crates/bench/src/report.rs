@@ -18,6 +18,9 @@ fn describe(metric: &str) -> &'static str {
         "NP_DISTINCT" => "Ertl score within 1e-3 of npscorer, distinct-bit mode",
         "NP_COUNT_WEIGHTED" => "Ertl score within 1e-3 of npscorer, count-weighted mode",
         "LMSD_SMARTS" => "all LMSD class SMARTS give the RDKit answer",
+        "LIPID_RULES_MAIN" => "LMSD rows: curated rules alone give the LMSD main class",
+        "LIPID_RULES_DECOY_CLEAN" => "ChEMBL rows: curated rules assign no lipid class",
+        "LIPID_LOOKUP_MAIN" => "LMSD rows: shipped LMSD index returns the main class",
         _ => "",
     }
 }
@@ -59,6 +62,13 @@ pub fn render_markdown(report: &ParityReport, floors: &Floors) -> String {
             describe(name)
         );
     }
+    out.push_str(
+        "\nThe `LIPID_*` rows are not RDKit comparisons: they score lipid-core \
+         against the LMSD main class recorded in the panel, and count the \
+         ChEMBL rows it leaves unclassified. Half of the LMSD rows fall in the \
+         half of LMSD the curated rules were tuned on; `lipid.md` has the \
+         full-LMSD figures.\n",
+    );
     out.push_str("\n## LMSD SMARTS disagreements\n\n");
     if !report.smarts_skipped.is_empty() {
         let skipped: Vec<&str> = report.smarts_skipped.iter().map(String::as_str).collect();

@@ -19,6 +19,9 @@ const SCIENCE_MINIMUMS: &[(&str, u32)] = &[
     ("NP_DISTINCT", 0),
     ("NP_COUNT_WEIGHTED", 0),
     ("LMSD_SMARTS", 856),
+    ("LIPID_RULES_MAIN", 822),
+    ("LIPID_RULES_DECOY_CLEAN", 940),
+    ("LIPID_LOOKUP_MAIN", 1000),
 ];
 
 fn science_floor(mk_local: &str, name: &str) -> Option<u32> {

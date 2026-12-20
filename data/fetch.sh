@@ -36,4 +36,7 @@ done
 if [ ! -f "$out/lmsd.tsv" ]; then
     (cd "$out" && unzip -o -q lmsd.sdf.zip && python3 -I "$root/data/build/lmsd_to_tsv.py" structures.sdf lmsd.tsv)
 fi
+if [ ! -f "$out/chembl_decoys.tsv" ]; then
+    python3 -I "$root/data/build/chembl_decoys.py" "$out/chembl_37_chemreps.txt.gz" "$out/lmsd.tsv" "$out/chembl_decoys.tsv"
+fi
 echo "datasets ready in $out"

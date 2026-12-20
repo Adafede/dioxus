@@ -69,6 +69,12 @@ pub struct ParityReport {
     pub np_count_weighted: Rate,
     /// All LMSD class SMARTS agree with `RDKit` on the molecule.
     pub lmsd_smarts: Rate,
+    /// Panel LMSD rows: the curated rules (no index) give the LMSD main class.
+    pub lipid_rules_main: Rate,
+    /// Panel `ChEMBL` rows the curated rules leave unclassified.
+    pub lipid_rules_decoy_clean: Rate,
+    /// Panel LMSD rows the shipped index finds with the right main class.
+    pub lipid_lookup_main: Rate,
     /// Per LMSD code: (`RDKit` only, `chematic` only) match counts.
     pub smarts_disagreements: BTreeMap<String, (usize, usize)>,
     /// LMSD codes left out of the SMARTS comparison because `RDKit` cannot parse them.
@@ -88,6 +94,9 @@ impl ParityReport {
             ("NP_DISTINCT", self.np_distinct),
             ("NP_COUNT_WEIGHTED", self.np_count_weighted),
             ("LMSD_SMARTS", self.lmsd_smarts),
+            ("LIPID_RULES_MAIN", self.lipid_rules_main),
+            ("LIPID_RULES_DECOY_CLEAN", self.lipid_rules_decoy_clean),
+            ("LIPID_LOOKUP_MAIN", self.lipid_lookup_main),
         ]
     }
 }
@@ -120,6 +129,31 @@ fn close(a: f64, b: f64, tol: f64) -> bool {
     a.is_finite() && b.is_finite() && (a - b).abs() <= tol
 }
 
+/// Adds one panel row to the `LIPID_*` rates (no `RDKit` involved).
+fn score_lipid_row(
+    report: &mut ParityReport,
+    m: &GoldenMolecule,
+    index: &lipid_core::lookup::LmsdIndex,
+    classes: &[lipid_core::ChemicalClass],
+) {
+    match m.source.as_str() {
+        "lmsd" => {
+            let rules = crate::lipid::rules_primary(&m.smiles, classes);
+            report
+                .lipid_rules_main
+                .add(rules.is_some_and(|c| c.code() == m.main_class));
+            let hit = index.lookup_smiles(&m.smiles);
+            report
+                .lipid_lookup_main
+                .add(hit.is_some_and(|h| h.main_code == m.main_class));
+        }
+        "chembl" => report
+            .lipid_rules_decoy_clean
+            .add(crate::lipid::rules_primary(&m.smiles, classes).is_none()),
+        _ => {}
+    }
+}
+
 /// Measures parity of `molecules` against their goldens.
 ///
 /// # Errors
@@ -129,9 +163,13 @@ pub fn measure(
     molecules: &[GoldenMolecule],
     skipped_codes: &BTreeSet<String>,
     np_model: &Path,
+    lmsd_index: &Path,
 ) -> io::Result<ParityReport> {
     let model = NpModel::from_bytes(&std::fs::read(np_model)?)
         .map_err(|e| io::Error::other(e.to_string()))?;
+    let index = lipid_core::lookup::LmsdIndex::from_bytes(&std::fs::read(lmsd_index)?)
+        .map_err(io::Error::other)?;
+    let classes = lipid_core::lmsd_classes();
     let queries = lmsd_queries();
     let config = MatchConfig::default();
     let mut report = ParityReport {
@@ -141,6 +179,7 @@ pub fn measure(
     };
     for m in molecules {
         *report.by_source.entry(m.source.clone()).or_default() += 1;
+        score_lipid_row(&mut report, m, &index, classes);
         let Some(rdkit_canonical) = m.rdkit_canonical.as_deref() else {
             continue;
         };
