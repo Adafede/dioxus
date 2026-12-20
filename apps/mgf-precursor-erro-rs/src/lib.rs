@@ -23,7 +23,11 @@ pub(crate) mod app;
 pub(crate) mod errors;
 /// SVG chart renderers used by the web UI.
 pub mod plotting;
+#[cfg(target_arch = "wasm32")]
+mod worker_entry;
 
 pub use app::app;
 /// Error surfaced by SVG plotting routines.
 pub use errors::PlotError;
+#[cfg(target_arch = "wasm32")]
+pub use worker_entry::mgf_worker_fit;

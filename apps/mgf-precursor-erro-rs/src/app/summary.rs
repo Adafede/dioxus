@@ -4,9 +4,7 @@
 //! Summary distribution cards and main results dashboard orchestration.
 
 use dioxus::prelude::*;
-use mgf_analysis_core::{
-    ErrorUnit, PrecursorRecalibration, PrecursorStats, cross_validated_precursor_fit,
-};
+use mgf_analysis_core::{ErrorUnit, FIT_FOLDS, PrecursorRecalibration, PrecursorStats};
 use ui::StyleBuilder;
 
 use super::UploadSignals;
@@ -132,14 +130,11 @@ fn distribution_cards(m: &PrecursorStats) -> Element {
     }
 }
 
-/// Folds for the cross-validated precursor recalibration estimate.
-const PRECURSOR_FIT_FOLDS: usize = 5;
-
 fn precursor_fit_note(fit: Option<&PrecursorRecalibration>) -> Element {
     let Some(fit) = fit else {
         return rsx! {
             p { style: heading_style("0.75rem 0 0", "0.85rem", "#64748b"),
-                "Precursor recalibration estimate: needs at least {PRECURSOR_FIT_FOLDS * 5} spectra with reference masses spread over more than one m/z."
+                "Precursor recalibration estimate: needs at least {FIT_FOLDS * 5} spectra with reference masses spread over more than one m/z."
             }
         };
     };
@@ -173,8 +168,8 @@ pub(super) fn ResultsPanel(signals: UploadSignals) -> Element {
         "Counts of spectra up to each reported mass-error cutoff (cumulative)",
         |bucket| fmt_bucket_cumul(m, bucket, spectra),
     );
-    let precursor_fit = cross_validated_precursor_fit(&m.plot_points, PRECURSOR_FIT_FOLDS);
     drop(guard);
+    let precursor_fit = signals.fits.read().precursor;
 
     rsx! {
         div {
@@ -275,10 +270,12 @@ mod tests {
 
         let mut dom = VirtualDom::new_with_props(
             |stats: PrecursorStats| {
+                let fits = mgf_analysis_core::fit_file(&stats);
                 let signals = UploadSignals {
                     file_name: use_signal(|| "sample.mgf".to_owned()),
                     status: use_signal(|| "Done".to_owned()),
                     metrics: use_signal(|| Some(stats)),
+                    fits: use_signal(|| fits),
                     busy: use_signal(|| false),
                     drag_active: use_signal(|| false),
                     original_mgf_content: use_signal(|| "BEGIN IONS\nEND IONS\n".to_owned()),

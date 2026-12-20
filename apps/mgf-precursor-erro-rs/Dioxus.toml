@@ -10,4 +10,4 @@ title = "MGF Precursor Error"
 
 [web.watcher]
 reload_html = true
-watch_path = ["src"]
+watch_path = ["src", "public"]

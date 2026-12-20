@@ -172,10 +172,22 @@ fn run_blob_scan(blob: Blob, mut signals: UploadSignals, gen_id: u64) {
         }
         match outcome {
             Ok((stats, raw)) => {
+                signals.status.set(format!(
+                    "Read {} spectra; fitting recalibration lines...",
+                    stats.total_spectra
+                ));
+                let (fits, worker_failure) = super::fit_client::fit(&stats).await;
+                if !signals.analysis_generation.is_current(gen_id) {
+                    return;
+                }
+                let note = worker_failure.map_or_else(String::new, |err| {
+                    format!(" (fitted on the page; the background worker is unavailable: {err})")
+                });
                 signals
                     .status
-                    .set(format!("Processed {} spectra.", stats.total_spectra));
+                    .set(format!("Processed {} spectra.{note}", stats.total_spectra));
                 signals.original_mgf_content.set(raw);
+                signals.fits.set(fits);
                 signals.metrics.set(Some(stats));
             }
             Err(err) => {

@@ -11,13 +11,15 @@
 use dioxus::events::{DragData, FormData};
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
-use mgf_analysis_core::PrecursorStats;
+use mgf_analysis_core::{FileFits, PrecursorStats};
 use ui::{
     DocumentHead, EdamAnnotations, EdamTerm, SimpleAnalyticsBadge, StyleBuilder, UploadZone,
     WebMcpConfig, skip_link,
 };
 
 mod browser;
+#[cfg(target_arch = "wasm32")]
+mod fit_client;
 mod format_ui;
 mod plot_ui;
 mod recalibration_ui;
@@ -93,6 +95,8 @@ pub(super) struct UploadSignals {
     pub(super) file_name: Signal<String>,
     pub(super) status: Signal<String>,
     pub(super) metrics: Signal<Option<PrecursorStats>>,
+    /// Recalibration fits of `metrics`, set together with it.
+    pub(super) fits: Signal<FileFits>,
     pub(super) busy: Signal<bool>,
     pub(super) drag_active: Signal<bool>,
     pub(super) original_mgf_content: Signal<String>,
@@ -109,6 +113,7 @@ pub fn app() -> Element {
         file_name: use_signal(String::new),
         status: use_signal(|| "Drop an MGF file to begin.".to_owned()),
         metrics: use_signal(|| None::<PrecursorStats>),
+        fits: use_signal(FileFits::default),
         busy: use_signal(|| false),
         drag_active: use_signal(|| false),
         original_mgf_content: use_signal(String::new),

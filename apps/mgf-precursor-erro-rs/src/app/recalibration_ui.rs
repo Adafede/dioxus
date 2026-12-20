@@ -6,8 +6,8 @@
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{
-    FRAGMENT_SEARCH, FragmentRecalibration, MAX_FRAGMENT_SPECTRA, TOP_PEAKS,
-    cross_validated_fragment_fit, generate_recalibrated_mgf,
+    FIT_FOLDS, FRAGMENT_SEARCH, FragmentRecalibration, MAX_FRAGMENT_SPECTRA, TOP_PEAKS,
+    generate_recalibrated_mgf,
 };
 use ui::StyleBuilder;
 
@@ -16,9 +16,6 @@ use super::browser::download_recalibrated_mgf;
 use super::format_ui::{alert_banner_style, error_banner_style, heading_style, surface_box};
 use crate::plotting::svg_helpers::make_svg_responsive;
 use crate::plotting::{render_fragment_error_histogram, render_fragment_error_vs_mz};
-
-/// Spectrum-grouped folds for the fragment fit.
-const FRAGMENT_FIT_FOLDS: usize = 5;
 
 fn chart(svg: &Result<String, String>) -> Element {
     match svg {
@@ -59,10 +56,8 @@ pub(super) fn RecalibrationPanel(signals: UploadSignals, raw_retention_capped: b
     let raw_mgf = signals.original_mgf_content;
     let file_name = signals.file_name;
     let mut status = signals.status;
-    let fit = use_memo(move || {
-        let guard = metrics.read();
-        cross_validated_fragment_fit(&guard.as_ref()?.fragment_points, FRAGMENT_FIT_FOLDS)
-    });
+    let fits = signals.fits;
+    let fit = use_memo(move || fits.read().fragment.clone());
     let charts = use_memo(move || {
         let guard = fit.read();
         let Some(fit) = guard.as_ref() else {
@@ -111,7 +106,7 @@ pub(super) fn RecalibrationPanel(signals: UploadSignals, raw_retention_capped: b
                 div {
                     style: alert_banner_style("1px solid #cbd5e1", "#f8fafc", "#334155", "0"),
                     "Too few annotated fragments for a cross-validated fit ({annotated.0} peaks in {annotated.1} spectra; "
-                    "at least {FRAGMENT_FIT_FOLDS * 3} spectra are needed)."
+                    "at least {FIT_FOLDS * 3} spectra are needed)."
                 }
             }
             if has_raw && has_fit {
