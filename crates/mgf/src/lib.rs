@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-//! Streaming MGF (`Mascot Generic Format`) block parser and spectrum model.
+//! Streaming MGF (`Mascot Generic Format`) block parser and spectrum model,
+//! with readers for NIST MSP libraries ([`MspLineParser`]) and mzML 1.1
+//! ([`read_mzml`]) that produce the same [`MgfBlock`] records.
 //!
 //! Provides `BEGIN IONS ... END IONS` line-by-line parsing with first-line
 //! UTF-8 BOM stripping, case-insensitive header keys, positive-m/z peak
@@ -26,9 +28,13 @@
 
 #![warn(missing_docs)]
 
+mod msp;
+mod mzml;
 mod parser;
 mod types;
 
+pub use msp::{MspLineParser, parse_msp};
+pub use mzml::{MzmlError, MzmlReader, read_mzml};
 pub use parser::{MgfLineParser, extract_pepmass_from_line, is_ions_marker, parse_leading_float};
 pub use types::{MgfBlock, MgfHeader, MgfPeak};
 

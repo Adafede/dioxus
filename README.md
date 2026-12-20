@@ -69,7 +69,7 @@ dioxus/
     ├── stream-io/            async byte and line streaming (BlobCursor, BlobLines, ChunkSource)
     ├── upload/               browser BlobSource, Dioxus FileData extraction, DOM downloads
     ├── ui/                   Dioxus components, StyleBuilder, and theme tokens
-    ├── mgf/                  streaming MGF block parser and header/peak model
+    ├── mgf/                  streaming MGF, MSP and mzML readers, header/peak model
     ├── chem-depict/          panic-guarded SMILES parsing, lookup keys, 2D SVG depiction
     ├── cxsmiles-core/        CX-SMILES positional and repeating series synthesis
     ├── json-count-core/      streaming JSON key/value-type counter and column unescaping

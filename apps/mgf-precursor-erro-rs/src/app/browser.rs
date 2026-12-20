@@ -119,16 +119,25 @@ async fn fetch_example_blob(url: &str) -> Result<Blob, String> {
 )]
 async fn scan_blob(
     blob: &Blob,
+    msp: bool,
     on_progress: impl FnMut(u64, u64),
 ) -> Result<(PrecursorStats, String), UploadError> {
     let mut lines = BlobLines::new(BlobSource::new(blob), on_progress);
-    let mut ingestor = LineIngestor::new();
+    let mut ingestor = if msp {
+        LineIngestor::msp()
+    } else {
+        LineIngestor::new()
+    };
     let mut retained = String::new();
     let mut capped = false;
 
     while let Some(line) = lines.next_line().await? {
         ingestor.feed_line(&line);
-        append_retained_line(&mut retained, &mut capped, &line, MAX_RAW_RETENTION_BYTES);
+        // The recalibrated download rewrites MGF text; an MSP library keeps
+        // nothing, which hides the download.
+        if !msp {
+            append_retained_line(&mut retained, &mut capped, &line, MAX_RAW_RETENTION_BYTES);
+        }
     }
     let mut stats = ingestor.finish();
     stats.raw_retention_capped = capped;
@@ -146,7 +155,10 @@ fn run_blob_scan(blob: Blob, mut signals: UploadSignals, gen_id: u64) {
             .status
             .set(format!("Scanning {total_bytes} bytes..."));
 
-        let outcome = scan_blob(&blob, |done, total| {
+        let msp = dioxus::prelude::ReadableExt::peek(&signals.file_name)
+            .to_ascii_lowercase()
+            .ends_with(".msp");
+        let outcome = scan_blob(&blob, msp, |done, total| {
             if signals.analysis_generation.is_current(gen_id) {
                 signals
                     .status

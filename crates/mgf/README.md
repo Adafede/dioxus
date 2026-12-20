@@ -4,7 +4,9 @@
 license](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
 [![CI](https://github.com/Adafede/dioxus/actions/workflows/ci.yml/badge.svg)](https://github.com/Adafede/dioxus/actions/workflows/ci.yml)
 
-Streaming MGF (`Mascot Generic Format`) block parser and spectrum model.
+Streaming MGF (`Mascot Generic Format`) block parser and spectrum model, with
+readers for NIST MSP libraries ([`MspLineParser`]) and mzML 1.1 ([`read_mzml`])
+that produce the same [`MgfBlock`] records.
 
 Provides `BEGIN IONS ... END IONS` line-by-line parsing with first-line UTF-8
 BOM stripping, case-insensitive header keys, positive-m/z peak validation,

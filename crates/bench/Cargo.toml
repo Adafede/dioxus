@@ -15,6 +15,7 @@ publish = false
 chem-depict = { path = "../chem-depict", version = "0.1" }
 chematic = { workspace = true, features = ["chem", "fp", "smarts", "smiles"] }
 lipid-core = { path = "../lipid-core", version = "0.1" }
+mgf = { path = "../mgf", version = "0.1" }
 mgf-analysis-core = { path = "../mgf-analysis-core", version = "0.1" }
 smellfish-core = { path = "../smellfish-core", version = "0.1" }
 

@@ -1,0 +1,21 @@
+Name: Caffeine
+Precursor_type: [M+H]+
+PrecursorMZ: 195.0877
+Formula: C8H10N4O2
+InChIKey: RYYVLZVUVIJVGH-UHFFFAOYSA-N
+SMILES: CN1C=NC2=C1C(=O)N(C(=O)N2C)C
+Ion_mode: P
+Spectrum_type: MS2
+RetentionTime: 1.52 min
+Comments: "synthetic fixture"
+Num Peaks: 3
+110.0713 20
+138.0662 80 "C6H8N3O+"
+195.0877 100
+
+NAME: Citric acid
+PRECURSORMZ: 191.0197
+PRECURSORTYPE: [M-H]-
+IONMODE: Negative
+Num peaks: 2
+111.0088 100; 87.0088 45;

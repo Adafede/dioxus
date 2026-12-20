@@ -6,7 +6,7 @@
 //! ```text
 //! metabocheck lipid FILE [INDEX]   classes of MGF or SMILES records (TSV)
 //! metabocheck np FILE              Ertl NP-likeness of SMILES lines (TSV)
-//! metabocheck masserror FILE       precursor mass-error summary of an MGF
+//! metabocheck masserror FILE       precursor mass-error summary of an MGF, MSP or mzML file
 //! ```
 //!
 //! The browser apps run the same code; this binary is for files too large for
@@ -108,9 +108,29 @@ fn np(path: &Path, model_path: &Path) -> io::Result<usize> {
 }
 
 fn masserror(path: &Path) -> io::Result<usize> {
-    let mut ingestor = LineIngestor::new();
-    for line in lines(path)? {
-        ingestor.feed_line(&line?);
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let mut ingestor = if extension.as_deref() == Some("msp") {
+        LineIngestor::msp()
+    } else {
+        LineIngestor::new()
+    };
+    if extension.as_deref() == Some("mzml") {
+        let file = io::BufReader::new(std::fs::File::open(path)?);
+        let mut unreadable = 0_usize;
+        for spectrum in mgf::read_mzml(file) {
+            match spectrum {
+                Ok(block) => ingestor.feed_block(&block),
+                Err(_) => unreadable += 1,
+            }
+        }
+        println!("unreadable_spectra\t{unreadable}");
+    } else {
+        for line in lines(path)? {
+            ingestor.feed_line(&line?);
+        }
     }
     let stats = ingestor.finish();
     println!("spectra\t{}", stats.total_spectra);
