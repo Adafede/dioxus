@@ -164,7 +164,6 @@ impl SpectrumState {
                 "MS:1000523" => array.double = true,
                 "MS:1000521" => array.double = false,
                 "MS:1000574" => array.zlib = true,
-                "MS:1000576" => {}
                 other if is_integer(other) || is_compression(other) => {
                     array.unsupported =
                         Some(param.name.clone().unwrap_or_else(|| other.to_string()));
