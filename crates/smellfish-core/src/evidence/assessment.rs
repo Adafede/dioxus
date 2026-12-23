@@ -144,7 +144,8 @@ fn primary_evidence_notes(
     }
     if !stereo_tags.is_empty() {
         notes.push(format!(
-            "{} stereochemical center(s) — consistent with enzymatic origin",
+            "{} stereochemical center(s) specified — not scored: synthetic \
+             compounds are also drawn with defined stereochemistry",
             stereo_tags.len()
         ));
     }
