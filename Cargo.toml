@@ -1,9 +1,6 @@
 [workspace]
-# Resolver 3, not 2: it is the edition-2024 resolver, and its one behavioural
-# change over 2 is MSRV-aware version selection — a dependency is not resolved to
-# a version that needs a newer compiler than `rust-version` claims. Without it a
-# `cargo update` can quietly raise the workspace's real MSRV, and the MSRV CI job
-# is the thing that finds out.
+# Resolver 3 selects dependency versions that respect `rust-version`, so a
+# `cargo update` cannot raise the real MSRV.
 resolver = "3"
 
 members = [
@@ -29,39 +26,20 @@ members = [
   "crates/workspace-gates",
 ]
 
-# `smarts-evoliposuction` is a laptop CLI, not an app, and it is listed here
-# rather than merely omitted. Two reasons, both load-bearing:
-#
-# It pulls `reqwest`/`tokio`/`zip`/`rayon` and three Earth Metabolome Initiative
-# git dependencies. Admitting it forces a second major of `sha2`, `digest`,
-# `crypto-common`, `hashbrown` and `darling` into the workspace graph -- all of
-# which the six apps are already compiled against -- so `deny check bans` would
-# need 22 new skips and a `bzip2` license exception, to accommodate a binary
-# that never ships. That is a supply-chain regression bought for a tool.
-#
-# Listing it also fixes a real error: a crate that is neither a member nor
-# excluded but still inherits `workspace = true` makes `cargo` refuse to build
-# it, with "current package believes it's in a workspace when it's not". It was
-# inheriting, so it was broken, so it needed to be excluded. Its own
-# `Cargo.toml` is now self-contained -- literal versions, its own lockfile --
-# and builds on its own.
+# `smarts-evoliposuction` is a native CLI with its own lockfile. As a member it
+# would add second majors of `sha2`, `digest`, `hashbrown` and `darling` to the
+# graph the apps build against; it must be listed here because a crate that is
+# neither a member nor excluded does not build.
 exclude = ["apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction"]
 
-# The metadata every crate inherits. Each crate overrides `description`,
-# `keywords` and `categories`, because those are the three that are actually
-# per-crate; the rest are the same everywhere and one place is one answer.
+# Inherited by every crate; each sets its own `description`, `keywords` and
+# `categories`.
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100.0"
 readme = "README.md"
 repository = "https://github.com/Adafede/dioxus"
-# `homepage` is deliberately not set: the Cargo book says it should only be used
-# for a site that is neither the repository nor the docs, and this repository has
-# no such site.
-#
-# `authors` is not set either. Cargo documents it as deprecated, and it is only
-# read for `CARGO_PKG_AUTHORS` in a build script, which nothing here uses.
 license = "AGPL-3.0-only"
 
 # ── Shared dependency versions ────────────────────────────────────────────────
@@ -71,10 +49,8 @@ dioxus = { version = "0.7", features = ["web"] }
 futures-executor = "0.3"
 gloo-timers = { version = "0.4", features = ["futures"] }
 js-sys = "0.3"
-# The transport and query crates of the LOTUS explorer, consumed by
-# `apps/smellfish-rs`. Pinned to a rev: the query text decides which
-# compounds smellfish reports as known natural products, so a change to it is
-# a scientific change and moves only through a reviewed bump here.
+# Pinned to a rev: its query text decides which compounds smellfish reports as
+# known natural products, so a bump is a scientific change.
 lotus-search = { git = "https://github.com/lotusnprod/lotus-explore-rs", rev = "28ec21d4c2ef1ba9d2a32c9c7ad5267eb93265d9", version = "0.1" }
 rustc-hash = "2.1"
 serde = { version = "1.0", features = ["derive"] }
@@ -82,10 +58,8 @@ serde_json = "1.0"
 thiserror = "2.0"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-# A dotted key rather than an inline table, because a multi-line inline table is
-# TOML 1.1 and Cargo accepts it while most other tools do not: taplo reports a
-# syntax error on it, and cargo-make prints "Unable to parse Cargo.toml" on
-# every invocation. This form is TOML 1.0 and parses everywhere.
+# Dotted keys, not a multi-line inline table: that is TOML 1.1, which taplo and
+# cargo-make do not parse.
 web-sys.version = "0.3"
 web-sys.features = [
   "Blob",
@@ -101,28 +75,19 @@ web-sys.features = [
 ]
 
 # ── Clippy lints ───────────────────────────────────────────────────────────────
-# All, pedantic, cargo denied by default; nursery warned (unstable, evaluated per
-# occurrence). Restriction lints are NOT enabled wholesale — selected individually
-# per project needs, each justified below.
+# `all`, `pedantic` and `cargo` are denied and `nursery` warns. Restriction lints
+# are enabled one by one.
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 cargo = { level = "deny", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 
-# Individual pedantic lints we want stricter control over
+# Individual lints
 dbg_macro = "deny"
-# Every `v[i]` and `&v[a..b]` is a panic site that survives review by reading the
-# surrounding code. Enabling it cost 201 sites: 157 that a host `cargo clippy`
-# sees, and 44 more that only a `wasm32` build compiles. Every one is now either
-# an `Option`-returning form or a scoped `#[allow]` that names the invariant that
-# makes the index sound — the union-find in `cxsmiles-yoga`, the permutation
-# inversion in its positional builder, the histogram bins in `mgf-precursor-erro-rs`
-# — and the exceptions are visible in a `grep` rather than implied by a lint that
-# was switched off.
+# Exceptions are scoped `#[allow]`s that name the invariant making the index
+# sound.
 indexing_slicing = "deny"
-# An assertion without a message leaves the next reader guessing which of the
-# values in the expression was wrong.
 missing_assert_message = "deny"
 missing_const_for_fn = "warn"
 module_name_repetitions = "warn"
@@ -130,32 +95,20 @@ needless_lifetimes = "warn"
 needless_pass_by_ref_mut = "warn"
 needless_pass_by_value = "warn"
 similar_names = "warn"
-# `unsafe_code` is `forbid`, so there is no unsafe block to leave unexplained.
-# The lint stays denied so that a future `#[allow(unsafe_code)]` cannot quietly
-# reintroduce one without a justification beside it.
+# `unsafe_code` is forbidden; this covers a future `#[allow(unsafe_code)]`.
 undocumented_unsafe_blocks = "deny"
-# A non-NFC identifier means two spellings of one name, which is a silent
-# duplicate-key class of bug in the map and set keys these apps are built on.
+# Two spellings of one identifier would be two different map keys.
 unicode_not_nfc = "deny"
 
 fn_params_excessive_bools = "deny"
 struct_excessive_bools = "deny"
 
 expect_used = "deny"
-# `panic` lint: `panic!` in hot paths aborts the WASM app; build scripts are
-# exempted at their call sites (build failure must abort the build).
+# A panic in a wasm app is a blank page. Build scripts are exempted at the call
+# site.
 panic = "deny"
 # ── Restriction tier (selected individually; these are opinionated by design) ──
-# Panics in a WASM frontend abort the whole app into a blank screen, so every
-# reachable panic site is a real defect. Enabled: `panic`, `unwrap_used`,
-# `expect_used`, `indexing_slicing`. Deliberately NOT enabled:
-# - `missing_docs_in_private_items` — valuable but enumerated below; the
-#   workspace self-generates READMEs from public/fn-level docs already.
-# - `missing_docs` (rust lint) — every crate here is `publish = false` and its
-#   `pub` surface is `pub(crate)`; the READMEs are generated from module-level
-#   `//!` docs instead, so a per-item requirement would be 1,000+ doc comments
-#   on items nobody outside the crate can name.
-# - `todo` / `unimplemented` — deny below: landing one is a build break.
+# Restriction lints
 todo = "deny"
 unimplemented = "deny"
 unnecessary_wraps = "deny"
@@ -167,10 +120,8 @@ cargo_common_metadata = "warn"
 lint_groups_priority = "warn"
 missing_errors_doc = "warn"
 missing_panics_doc = "warn"
-# Multiple crate versions can occur due to dioxus's optional features using
-# different versions of const-serialize (0.7.2 vs 0.8.0-alpha). This is an
-# infrastructure issue with dependent crates, not a code quality issue.
-# Fixing this requires updating dioxus or its feature flags upstream.
+# dioxus pulls two versions of const-serialize (0.7.2 and 0.8.0-alpha) through
+# optional features; only an upstream change removes the duplicate.
 multiple_crate_versions = "allow"
 must_use_candidate = "deny"
 too_many_lines = "warn"
@@ -183,13 +134,8 @@ cast_possible_wrap = "warn"
 cast_precision_loss = "deny"
 cast_sign_loss = "deny"
 
-# `suboptimal_flops` moved from `nursery` into `pedantic` in clippy 1.99 and is
-# allowed back out. All six sites it finds here are the same line of arithmetic:
-# padding a plot axis by a percentage of its span, `min - span * 0.05`. A fused
-# multiply-add buys one FMA on a computation that runs once per plot, and it
-# changes the result in the last bit -- two roundings become one -- so adopting it
-# would be a behaviour change in exchange for nothing. The lint's premise is that
-# the arithmetic is hot enough for the rounding to matter, and no site here is.
+# Its six sites pad a plot axis (`min - span * 0.05`) once per plot. A fused
+# multiply-add would change the last bit of the result for no measurable gain.
 suboptimal_flops = "allow"
 
 # Other pedantic lints
@@ -200,8 +146,8 @@ duration_suboptimal_units = "deny"
 explicit_iter_loop = "deny"
 float_cmp = "deny"
 format_push_string = "deny"
-# `future_not_send` is denied at the workspace level but suppressed at the
-# crate level for wasm async functions that capture non-Send browser futures.
+# Suppressed per crate for wasm async functions that hold non-`Send` browser
+# futures.
 future_not_send = "deny"
 if_not_else = "deny"
 ignored_unit_patterns = "deny"
@@ -218,12 +164,8 @@ option_if_let_else = "deny"
 or_fun_call = "deny"
 redundant_closure = "deny"
 redundant_closure_for_method_calls = "deny"
-# `redundant_pub_crate` is disabled because it is unsatisfiable alongside
-# `unreachable_pub` below: its only suggested fix is to widen an item to `pub`,
-# which `unreachable_pub` then rejects. For an item in a private module that
-# must stay visible crate-wide, `pub(crate)` and `pub(super)` are the *same*
-# visibility and both are flagged. `unreachable_pub` is the lint that actually
-# enforces a minimal exported surface, so it stays denied.
+# Conflicts with `unreachable_pub`: its fix is to widen the item to `pub`, which
+# that lint rejects.
 redundant_pub_crate = "allow"
 semicolon_if_nothing_returned = "deny"
 significant_drop_tightening = "deny"
@@ -241,50 +183,19 @@ unused_self = "deny"
 
 # ── Rust lints ────────────────────────────────────────────────────────────────
 [workspace.lints.rust]
-# An item nothing can reach is either unfinished work or a leftover. Either way
-# it should be a deliberate decision at review time, not silence.
 dead_code = "deny"
-# `_ = expr` drops the value immediately, which for a type with a `Drop` impl
-# skips whatever the drop was for — a lock released early, a file truncated
-# before the error is reported. The explicit form (`drop(x)`, or a real binding)
-# says which was meant.
+# `_ = expr` drops at once, which releases a guard or closes a file early.
 let_underscore_drop = "deny"
 missing_debug_implementations = "deny"
-# The 2021/2024 idiom lints as a group: `elided_lifetimes_in_paths`,
-# `bare_trait_objects`, `unused_extern_crates` and the rest. Enabled as a group
-# rather than one at a time because each is a one-line change when it fires and
-# the group is the set of things that edition 2024 made the default.
 rust_2018_idioms = { level = "deny", priority = -1 }
-# `missing_docs` is disabled because this is an internal project collection,
-# not a published library. Documentation is provided at module/API level
-# where it adds value, not on every private struct field.
-# missing_docs = "warn"  # Disabled: internal project
-# `unreachable_pub` is enabled at workspace level for visibility auditing
 unreachable_pub = "deny"
 unsafe_code = "forbid"
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
-# `unused_qualifications` is deliberately NOT enabled. It fires inside the
-# `rsx!` macro expansion, where a glob-imported type in a closure annotation
-# reads as an unnecessary path segment: 31 of the 36 sites it finds here are
-# `move |evt: Event<MouseData>|` inside an `rsx!` block, and the suggestion it
-# offers is to delete the `onclick:` attribute along with the path. A lint whose
-# fix is wrong on five sites out of six trains people to ignore it, so the five
-# real qualifications were fixed by hand and the lint stays off.
-# `unused_crate_dependencies` is deliberately NOT enabled. These apps are
-# browser targets: a host `cargo check` does not compile the
-# `#[cfg(target_arch = "wasm32")]` branches where most of them are used, so the
-# lint reports `chematic`, `gloo-timers` and `lotus-search` as
-# unused in exactly the builds that cannot see the use. The question it asks —
-# "is this dependency referenced by any of this crate's source?" — is the one
-# `cargo machete` already answers correctly from the source text, and
-# `./mk ci`
-# runs that. Turning the lint on here would mean either `use x as _;` in every
-# app or a permanently red gate, and neither makes an unused dependency go away.
-
-# ── Profiles ─────────────────────────────────────────────────────────────────
-# The three below are the only ones; everything else is a Cargo default, and a
-# setting that equals its default is a line to keep in sync for nothing.
+# Not enabled: `missing_docs` (every crate is `publish = false` and READMEs come
+# from the `//!` docs), `unused_qualifications` (fires inside `rsx!` expansions
+# with a wrong fix) and `unused_crate_dependencies` (reports wasm-only
+# dependencies as unused on host builds; `cargo machete` covers that).
 
 [workspace.lints.rustdoc]
 bare_urls = "warn"
@@ -297,44 +208,20 @@ private_intra_doc_links = "warn"
 redundant_explicit_links = "warn"
 unescaped_backticks = "warn"
 
-# `dx serve` and `cargo test` both run through `dev`, and both are dominated by
-# dependency code rather than by this workspace's own. Debug builds of a
-# dependency at `opt-level = 0` are the reason `./mk test` takes seconds
-# per chemistry-heavy test rather than milliseconds.
+# ── Profiles ─────────────────────────────────────────────────────────────────
+# Dependencies are optimised and this workspace's crates are not: chemistry tests
+# are dominated by dependency code, and unoptimised local code keeps backtraces
+# and `dx serve` reloads usable.
 [profile.dev]
-
-# Optimise only the dependencies, never this workspace's own crates: a debug
-# build of our code is what makes the backtraces and the `dx serve` reload
-# usable, and `opt-level` on it defeats both.
 [profile.dev.package."*"]
 opt-level = 2
-# Dependencies still build with debug info. An optimised dependency with no
-# debuginfo is a dependency whose panic message names an address.
+# Line tables only, so a dependency panic still names a source line.
 debug = 1
 
-# The shipped wasm build, which is what `./mk web-build` produces.
-#
-# `opt-level` is measured rather than assumed, because "z" and "s" are a real
-# size/speed trade. Measured rather than guessed, on `cxsmiles-yoga`, whose
-# canonicalisation is the hot path of every chemistry app here:
-#
-#   linked wasm, `cargo build --profile wasm-release -p index --target
-#   wasm32-unknown-unknown`:  1 331 592 bytes at "s", 1 260 661 at "z" — 5.3%
-#   cxsmiles-yoga's own 124 tests:  0.72 s at "s", 1.34 s at "z" — 1.9x
-#
-# 5% of a download is not worth nearly doubling the time the app spends working.
-# Note that the Dioxus CLI post-processes the bundle, which narrows the size gap
-# to nothing in the shipped artefact; the speed difference is in our own code and
-# survives it.
-# `./mk web-size` re-measures the shipped bundles on demand.
-#
-# `[profile.release]` uses `panic = "abort"` to keep host release binaries small;
-# pre-parse SMILES and atom bounds in `chem-depict` guard untrusted input
-# across both `release` and `wasm-release`.
+# Host release binaries. `panic = "abort"` means `catch_unwind` does not help
+# here; `chem-depict` bounds SMILES length and atom count before parsing.
 [profile.release]
 opt-level = "z"
-# No debuginfo: nothing in a released wasm bundle is ever stepped through in a
-# debugger, and the sections are megabytes.
 debug = false
 strip = "symbols"
 lto = true
@@ -342,44 +229,17 @@ panic = "abort"
 incremental = false
 codegen-units = 1
 
-# What the browser apps are actually built with, by `./mk web-build` and by
-# the Dioxus CLI's `--release`.
-#
-# Note: `wasm32-unknown-unknown` prebuilt `std` compiles with `panic = "abort"`.
-# `chem-depict` enforces pre-parse SMILES length (`16_384`) and post-parse
-# depiction atom bounds (`512`), while `cxsmiles-core` enforces input-size
-# (`MAX_INPUT_BYTES`) and post-parse atom bounds (`MAX_MOLECULE_ATOMS`), protecting
-# browser tabs against third-party parser panics rather than runtime unwinding.
+# The profile `./mk web-build` uses. `wasm32-unknown-unknown` also aborts on
+# panic, so the same input bounds apply (`chem-depict`, and `MAX_INPUT_BYTES` and
+# `MAX_MOLECULE_ATOMS` in `cxsmiles-core`).
 [profile.wasm-release]
 inherits = "release"
-# See the measurement above for why this is "s" and not "z".
+# Measured on cxsmiles-yoga: "z" links 5.3% smaller before `dx` post-processing
+# and none smaller after it, and runs the test suite 1.9x slower (1.34 s against
+# 0.72 s).
 opt-level = "s"
-# `strip = "debuginfo"`, overriding the `"symbols"` inherited from `release`.
-# Not `"none"`, and not `"symbols"`, and the difference between the three is
-# worth the paragraph.
-#
-# LLVM 23 — the one in Rust 1.99 — changed the `strip` codegen option so that
-# removing symbols also removes *all* custom sections. One of them is
-# `__wasm_bindgen_unstable`, the metadata `wasm-bindgen` reads to generate the
-# bindings, so `"symbols"` makes the very next step fail:
-#
-#   error: failed to read wasm-bindgen data from cxsmiles-yoga.wasm
-#   the `__wasm_bindgen_unstable` custom section is missing, but the module
-#   still contains wasm-bindgen shims
-#
-# wasm-bindgen's message names the cause. On Rust 1.98 (LLVM 22) `"symbols"`
-# removed only the symbol sections, so it worked and nobody looked.
-#
-# `"debuginfo"` is the value that keeps the custom sections and still strips the
-# DWARF, and the DWARF is where the size was. Measured across all six bundles,
-# after `dx build`'s own `wasm-opt -Oz --debuginfo`:
-#
-#   strip = "symbols"    4 499 987 bytes   broken on 1.99, wasm-bindgen errors
-#   strip = "none"       6 875 025 bytes   +53%: the custom sections and the
-#                                          unstripped debug info
-#   strip = "debuginfo"  4 481 148 bytes   this one, and 0.4% smaller than
-#                                          "symbols" ever produced
-#
-# So "symbols" was buying nothing that "debuginfo" does not buy, and costing the
-# ability to build at all.
+# Not "symbols": since LLVM 23 (Rust 1.99) that also removes the
+# `__wasm_bindgen_unstable` custom section and `wasm-bindgen` then fails.
+# "debuginfo" keeps it and drops the DWARF: 4 481 148 bytes over the six bundles,
+# against 6 875 025 with "none".
 strip = "debuginfo"

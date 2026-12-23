@@ -1,8 +1,7 @@
 # ── Build artefacts ──────────────────────────────────────────
 target/
 dist/
-# `cargo mutants` writes a log per mutant here; it is a run report, not source.
-# `.old` is the same thing from a rename rather than a fresh run.
+# `cargo mutants` run reports.
 mutants.out/
 mutants.out.old/
 
@@ -15,24 +14,14 @@ apps/*/.dioxus/
 .LSOverride
 
 # ── IDE / editor ─────────────────────────────────────────────────────────────
-# `.vscode/` is TRACKED, deliberately: `settings.json` there points rust-analyzer
-# at nextest and at the shared target directory, and `extensions.json` is the
-# list an editor needs to match the gate. Both are part of the toolchain config
-# rather than personal preference, so they are committed rather than ignored.
-#
-# The negation is needed because a developer's global `core.excludesFile`
-# commonly lists `.vscode/`. A `.gitignore` in the repository takes precedence
-# over the global one, so `!.vscode/` is what actually un-ignores it; without
-# the line, `git add .vscode/settings.json` fails on such a machine and succeeds
-# on another, which is the worse of the two outcomes.
+# `.vscode/` is tracked (rust-analyzer and extension settings). The negation
+# overrides a global `core.excludesFile` that lists it.
 !.vscode/
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
 !.vscode/README.md
 
-# `.idea/` is the JetBrains one and is still ignored: the files in it are per
-# machine (window layout, index state) and a shared one is noise.
 .idea/
 *.iml
 *.swp
@@ -47,8 +36,7 @@ apps/*/.dioxus/
 
 # ── Pre-commit cache ────────────────────────────────────────
 .pre-commit-cache/
-# Coverage output. `./mk coverage` writes `lcov.info` (and older
-# `cargo tarpaulin` / HTML reports land beside it).
+# Coverage output of `./mk coverage`.
 lcov.info
 lcov.info.*
 *.tarpaulin
@@ -56,33 +44,10 @@ lcov.info.*
 SESSION_LOG.md
 
 # ── LIPID MAPS data and the outputs of evolving it ──────────────────────────
-# Everything below is produced by `smarts-evoliposuction`
-# (`apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction`), and none of it is
-# source. It is listed individually rather than as one pattern because the two
-# largest files are third-party licensed data — `git add -A` on a machine that
-# has run the tool once would otherwise put 55 MB of LIPID MAPS into history, and
-# a licence is not something a later commit can take back.
-#
-#   LMSD.sdf.zip     21 MB, downloaded from lipidmaps.org by
-#                    `smarts-evoliposuction download`. Third-party data.
-#   LMSD.sdf.tsv     33 MB, the same records as the zip, converted to TSV.
-#   example_lipids.smi  the scratch input used while developing a rule set.
-#   smarts_results.csv  the tool's default output name, so it lands in whatever
-#                    directory the tool was run from — including this one.
-#   smiles_sets/,     70 MB of SMILES split out of the TSV, and the tested
-#   smarts_results_    SMARTS per class.
-#   tested_smarts/
-#
-# A SMARTS rule set *is* worth committing — it is a result, reproducible from a
-# seed — but it belongs in the rule library, not as whatever the tool last
-# happened to write. Nothing here is that.
-#
-# `.gitignore` is not a lock: `git add -f` overrides it, and a file already
-# tracked stays tracked however many rules are added here.
-# `crates/workspace-gates/tests/gate_consistency/` fails if any rule below is
-# deleted, so this list cannot quietly stop working.
-#
-# The tool's own README.md and src/ *are* tracked — only its data is not.
+# Downloads and outputs of `smarts-evoliposuction`. The LMSD files are
+# third-party licensed data and must not enter history;
+# `crates/workspace-gates/tests/gate_consistency/` fails if a rule below is
+# removed.
 /apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/LMSD.sdf.zip
 /apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/LMSD.sdf.tsv
 /apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/example_lipids.smi
@@ -91,20 +56,10 @@ SESSION_LOG.md
 /smarts_results_tested_smarts/
 /smiles_sets/
 
-# --- local agent tooling (not for publication) ---
-# The review ledger and per-agent instruction files. Nothing here is source:
-# it is regenerated per machine, and shipping it would make the repository carry
-# a second, silently-stale copy of its own rules.
-#
-# These entries are a convenience, not a lock. `git add -f` overrides them and an
-# already-tracked file stays tracked however many rules are added. The tracked
-# agent instructions live in AGENTS.md and .github/ai/ and are maintained
-# deliberately, not deleted in passing.
+# Machine-local agent state. The tracked agent instructions are AGENTS.md,
+# .github/ai/ and .mcp.json.
 .kb/
 /.agent-work/
-# `.gemini/` and `.agents/` hold local skill/plugin configs that are not
-# source. They are not listed in setup.sh or CI, so a file that lands here
-# without an explicit `git add -f` is someone's machine-local state.
 .gemini/
 .agents/
 CLAUDE.md

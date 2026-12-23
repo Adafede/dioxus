@@ -1,16 +1,6 @@
-# Linting. The lint *levels* live in `[workspace.lints]` in the root `Cargo.toml`
-# so every crate inherits them; this file is about running them, and about the
-# targets a single workspace-wide run cannot reach.
-
-# The WASM lint surface, across all 18 wasm32 crates and apps in one pass.
-#
-# A host `cargo clippy --workspace` never compiles a `#[cfg(target_arch =
-# "wasm32")]` branch, so dead code behind a cfg gate, a redundant `pub(crate)`
-# re-export and a `clippy::indexing_slicing` in a browser adapter all compile
-# cleanly here and are linted by nothing. `cargo check --target wasm32` only
-# type-checks them, so clippy runs too with `--all-targets`.
-#
-# Not `--workspace --target wasm32`: `workspace-gates` is a host-only crate.
+# Host clippy never compiles `#[cfg(target_arch = "wasm32")]` code, so the wasm32
+# crates and apps are linted here. Named packages, not `--workspace`:
+# `workspace-gates` and `bench` are host-only.
 [tasks."lint-wasm"]
 cwd = "${REPO_ROOT}"
 description = "Clippy all 18 wasm crates and apps for wasm32-unknown-unknown, warnings denied."
@@ -23,16 +13,8 @@ cargo clippy --target wasm32-unknown-unknown --all-targets --locked \
   -- -D warnings
 """
 
-# The unsafe audit. `unsafe_code = "forbid"` in the workspace lints covers this
-# repository's own code; this is the transitive question, which is a different
-# one.
-#
-# It is `make/scripts/unsafe-audit.sh` and not `cargo geiger`, for the reason
-# written at the top of that script: cargo-geiger 0.13.0 carries a TOML 0.5
-# manifest parser and cannot read a workspace with a multi-line inline table in
-# any dependency's manifest, which this one has. The task is called `unsafe`
-# because it no longer runs geiger, and a name that says what a tool is when the
-# tool is gone is the kind of thing a reader believes.
+# Unsafe code in dependencies; the workspace itself forbids it. A script, not
+# `cargo geiger`, whose 0.13.0 manifest parser cannot read this dependency tree.
 [tasks."unsafe"]
 cwd = "${REPO_ROOT}"
 description = "Report the unsafe code in the dependency tree."

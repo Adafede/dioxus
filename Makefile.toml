@@ -1,61 +1,25 @@
-# Task runner for the dioxus workspace. `./mk <task>`.
+# cargo-make tasks behind `./mk`; `./mk --list` prints them. The tasks live in
+# `make/*.toml`, loaded through `make/all.toml`.
 #
-# This is the single task runner CI calls. `.github/workflows/ci.yml` runs
-# `./mk ci-core`, `./mk mutants-plan --mode diff`, sharded `./mk mutants-diff`,
-# `./mk web-build-all`, `./mk web-size`, and `./mk local:test-evoliposuction` so
-# local and pipeline checks share one definition.
-#
-# `crates/workspace-gates/tests/gate_consistency/` holds the local gate, the
-# git hooks and CI to the same set of checks, and fails the build if they
-# disagree.
-#
-# The tasks are split across `make/*.toml` by concern. This file holds the shared
-# configuration and the gate itself.
-#
-# Run `./mk --list` (or `cargo make --no-workspace --list-all-steps`) for the
-# current list rather than reading this file: it is the one that cannot go stale.
-
-# The task files, one per concern.
-#
-# `extend` has to be the first key in this file. Put `[config]` above it and
-# cargo-make parses the file without complaint and loads none of the task files,
-# so every task is "not found" and the gate appears to have no tasks at all.
-# `make/all.toml` is the one-line indirection that lets this name more than one.
-# Verified against cargo-make 0.37.24.
+# `extend` must be the first key: below `[config]` it is ignored without an
+# error and no task file loads (cargo-make 0.37.24).
 extend = "make/all.toml"
 
 [config]
-# The task runner's own built-in tasks (`make`, `run`, `build`, `watch`, ...) are
-# noise in a list meant to describe this repository's checks.
+# Hide cargo-make's built-in tasks from the list.
 skip_core_tasks = true
 
 [env]
-# Every task passes `--locked`, so the lockfile is authoritative. Set once here
-# rather than repeated in each task.
 CARGO_TERM_COLOR = "always"
 
-# The absolute path to the workspace root.
-#
-# cargo-make runs a task once per member crate with the working directory set to
-# that member, so a task cannot assume it is at the root. The `cwd =` value and
-# every script path below are written against this rather than a relative path,
-# which is what makes them work from a member directory.
-#
-# Set here rather than derived in each task because it is the one fact every
-# cwd-sensitive task needs, and deriving it in seven places is seven chances to
-# derive it differently.
+# cargo-make can run a task from a member directory; `cwd` and script paths use
+# this absolute root.
 REPO_ROOT = "${CARGO_MAKE_WORKSPACE_WORKING_DIRECTORY}"
-# cargo-make loads this file once per workspace member and merges the results, so
-# without this the tasks are not visible at all and `./mk ci` reports
-# `Task "ci" not found`. Verified by removing the line.
-#
-# `./mk` invokes `cargo make --no-workspace` so local tasks run once from the
-# workspace root rather than repeating across every workspace member.
+# Without this, members do not see the tasks and `./mk ci` reports
+# `Task "ci" not found`.
 CARGO_MAKE_EXTEND_WORKSPACE_MAKEFILE = "true"
 
 # ── The gate ─────────────────────────────────────────────────────────────────
-# `./mk ci` runs the full local gate (including `./mk ci-core` and
-# `./mk mutants-diff`). Everything in `ci-core` needs no network access.
 
 [tasks."setup-extra"]
 cwd = "${REPO_ROOT}"
