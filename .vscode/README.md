@@ -1,13 +1,10 @@
 # `.vscode/`
 
-Editor configuration for this workspace, tracked deliberately: what is here is
-toolchain config rather than personal preference, so it is committed rather than
-left to each contributor's defaults. Two of the defaults that matter most here
-are the wrong ones for a Dioxus project, and a mismatch is a diff on every save.
+Editor configuration for this workspace. It is tracked because it makes the
+editor run the same checks as the gate.
 
-`settings.json` and `extensions.json` are **strict JSON**, not JSONC, so that
-JSON parsers accept them without syntax errors. The reasoning behind individual
-settings lives here instead of in comments inside the files.
+`settings.json` and `extensions.json` are strict JSON, not JSONC, so the
+reasons for the settings are given here and not in comments.
 
 The rules for what is checked are `rustfmt.toml`, `clippy.toml` and
 `.editorconfig`; `settings.json` only makes an editor use them.
@@ -39,11 +36,9 @@ diagnostics in the editor.
 ### Formatting
 
 rustfmt only for Rust, with the checked-in config. No formatter for TOML on
-save: `tombi format` is what CI compares against, and an editor running a
-different one is a diff per save. Markdown uses `DavidAnson.vscode-markdownlint`
+save: CI compares against `tombi format`. Markdown uses `DavidAnson.vscode-markdownlint`
 for general prose; generated crate READMEs are formatted with `panache` and
-diffed by `./mk local:readme-check`, so editing one by hand is undone on the
-next regeneration.
+checked by `./mk local:readme-check`; edit the `//!` docs, not the README.
 
 ### Exclusions
 
@@ -53,16 +48,12 @@ does not index a release build.
 
 ## `extensions.json`
 
-Deliberately short. Each one earns its place:
-
 - **rust-analyzer** is the language server for the whole project.
-- **tamasfe.even-better-toml** is a TOML language server, a separate extension
-  from the `tombi` formatter the hooks run; they answer different questions and
-  neither replaces the other.
+- **tamasfe.even-better-toml** is a TOML language server. It does not format:
+  `tombi` does, in the hooks.
 - **DavidAnson.vscode-markdownlint** provides markdown linting and formatting
   for hand-written prose in `.github/` and docs (generated crate READMEs are
   formatted by `panache`).
 
-`typos` is **not** here on purpose: it is a CLI check, installed by `./mk setup`
-and run by `./mk typos` and the git hook. An editor extension would underline a
-word the CLI does not flag, or the reverse, and the gate is what decides.
+`typos` is not listed: it is a CLI check, installed by `./mk setup` and run by
+`./mk typos` and the git hook.
