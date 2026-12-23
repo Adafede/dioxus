@@ -156,3 +156,32 @@ fn mzml_integer_arrays_are_refused_not_read_as_floats() {
         );
     }
 }
+
+#[test]
+fn mzml_param_groups_apply_where_they_are_referenced() {
+    // Spectrum and array descriptions sit in referenceableParamGroups, as
+    // ProteoWizard writes them; m/z 100 and intensity 1000 as 64-bit floats.
+    // The parameter after the list belongs to no group.
+    let text = "<mzML><referenceableParamGroupList>\
+        <referenceableParamGroup id=\"ms2\"><cvParam accession=\"MS:1000511\" value=\"2\"/>\
+        <cvParam accession=\"MS:1000129\"/></referenceableParamGroup>\
+        <referenceableParamGroup id=\"mz\"><cvParam accession=\"MS:1000523\"></cvParam>\
+        <cvParam accession=\"MS:1000514\"/></referenceableParamGroup>\
+        <referenceableParamGroup id=\"int\"><cvParam accession=\"MS:1000523\"/>\
+        <cvParam accession=\"MS:1000515\"/></referenceableParamGroup>\
+        </referenceableParamGroupList><softwareList><software>\
+        <cvParam accession=\"MS:1000521\"/></software></softwareList>\
+        <run><spectrumList><spectrum id=\"x\">\
+        <referenceableParamGroupRef ref=\"ms2\"/><binaryDataArrayList>\
+        <binaryDataArray><referenceableParamGroupRef ref=\"mz\"/>\
+        <binary>AAAAAAAAWUA=</binary></binaryDataArray>\
+        <binaryDataArray><referenceableParamGroupRef ref=\"int\"/>\
+        <binary>AAAAAABAj0A=</binary></binaryDataArray>\
+        </binaryDataArrayList></spectrum></spectrumList></run></mzML>";
+    let Some(Ok(block)) = read_mzml(BufReader::new(text.as_bytes())).next() else {
+        unreachable!("the spectrum decodes");
+    };
+    assert_eq!(block.header.ms_level, Some(2));
+    assert_eq!(block.header.ion_mode.as_deref(), Some("negative"));
+    assert_eq!(peaks(&block), [(100.0, Some(1000.0))]);
+}
