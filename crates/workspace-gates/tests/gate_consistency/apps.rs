@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `apps` gates, extracted from `gate_consistency.rs`.
-//
-// They share the helpers in `main.rs` -- `read`, `makefiles` and the rest --
-// so each module opens with `use super::*`. Split by what is being checked
-// rather than by size: the groups fail for different reasons and get read
-// separately.
 use super::*;
 
-/// The `id` every app's `<main>` must carry, because it is the `href`
-/// `ui::skip_link` hardcodes. Duplicated from `crates/ui/src/a11y.rs` on
-/// purpose: this test reads app source as text and cannot import the constant
-/// out of the component that renders it.
+/// The `id` every app's `<main>` must carry: the `href` of `ui::skip_link`.
+/// Repeated from `crates/ui/src/a11y.rs` because this test reads app source as
+/// text.
 const MAIN_LANDMARK_ID: &str = "id: \"main-content\"";
 
 fn app_dirs_with(marker: &str) -> Result<Vec<String>> {
@@ -26,21 +19,9 @@ fn app_dirs_with(marker: &str) -> Result<Vec<String>> {
     Ok(apps)
 }
 
-/// Every app, against the two halves of its skip link.
-///
-/// A working skip link needs three things in three different places: an app
-/// that renders the link, a `main` element whose `id` is what the link's
-/// `href` says, and a `DocumentHead` -- which is what injects the focus rule
-/// that un-hides the link, since `ui` parks it at `top: -100%`. None of the
-/// three is visible to a linter from any of the others, and the failure mode
-/// is a link that reads correctly in the source and goes nowhere in the
-/// browser.
-///
-/// This is what found that `index` and `mgf-precursor-erro-rs` rendered no
-/// un-hiding rule, that `cxsmiles-yoga`, `lipid-selecto-rs` and `smellfish-rs`
-/// rendered no skip link at all, that `smellfish-rs` had no `main` element to
-/// point at, and that `lipid-selecto-rs` and `mgf-precursor-erro-rs` named
-/// theirs `#main` while the other four named theirs `#main-content`.
+/// Every app renders the skip link, a `main` element with the `id` the link
+/// points at, and a `DocumentHead`, which injects the focus rule that reveals
+/// the link.
 #[test]
 fn every_app_pairs_its_skip_link_with_a_main_landmark() -> Result<()> {
     let root = repo_root();
@@ -106,15 +87,9 @@ fn every_app_pairs_its_skip_link_with_a_main_landmark() -> Result<()> {
     Ok(())
 }
 
-/// `smarts-evoliposuction` is excluded from the workspace and verified
-/// separately in CI via `./mk local:test-evoliposuction`. It previously sat
-/// broken and uncompiled because it imported `smiles_parser`, which is not in
-/// its manifest, while the root `Cargo.toml` claimed it built when uncommented.
-///
-/// This test asserts the structural contract: that it is *excluded* rather than
-/// half-membered, that it commits its `Cargo.lock`, that it declares itself a
-/// standalone `[workspace]` (without which Cargo refuses to build it at all),
-/// and that it no longer inherits anything from the root workspace.
+/// `smarts-evoliposuction` is excluded from the workspace, commits its
+/// `Cargo.lock`, declares its own `[workspace]` (Cargo refuses to build it
+/// otherwise) and inherits nothing from the root manifest.
 #[test]
 fn the_excluded_tool_declares_itself_a_standalone_workspace() -> Result<()> {
     const TOOL: &str = "apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction";
@@ -171,27 +146,11 @@ fn the_excluded_tool_declares_itself_a_standalone_workspace() -> Result<()> {
     Ok(())
 }
 
-/// No source file in the workspace is longer than this.
-///
-/// Not a style opinion. A file that runs to a thousand lines is a file nobody
-/// reads end to end, and the ones that got here had drifted for months without
-/// anyone noticing: `smarts-evoliposuction` was excluded from the workspace and
-/// so compiled by nothing at all, and it had been broken the whole time. Size is
-/// the cheapest proxy for "is this still reviewable", and this is the gate that
-/// keeps it true.
-///
-/// The limit is 800. That is above every file here and below the two that
-/// started this, so it is a ceiling rather than a target -- the point is the
-/// trend, not the number. Raising it means adding a row to [`OVERSIZED`] with a
-/// reason, which is a thing to argue with in review rather than something to
-/// discover later.
+/// No source file in the workspace is longer than this, unless it is listed in
+/// [`OVERSIZED`] with a reason.
 const MAX_FILE_LINES: usize = 800;
 
 /// Files allowed past [`MAX_FILE_LINES`], each with why.
-///
-/// A path on its own is not a decision. This is the same shape as the skip list
-/// in `deny.toml` and the exclude globs in `.cargo/mutants.toml`: the entries
-/// are written down so that deleting one is a visible act.
 const OVERSIZED: &[(&str, &str)] = &[];
 
 #[test]
@@ -226,11 +185,8 @@ fn no_source_file_is_longer_than_the_limit() -> Result<()> {
     Ok(())
 }
 
-/// Every file on the [`OVERSIZED`] list still exists, and still needs to be there.
-///
-/// An entry for a file that has since been split is a permanent exemption: the
-/// next reader has no way to tell whether the reason still holds, and the list
-/// only ever grows.
+/// Every [`OVERSIZED`] entry names a file that exists and is still over the
+/// limit.
 #[test]
 fn the_oversized_list_has_no_stale_entries() -> Result<()> {
     for (path, _) in OVERSIZED {

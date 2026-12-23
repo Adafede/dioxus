@@ -1,22 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `mk_runner` gates, extracted from `gate_consistency.rs`.
-//
-// They share the helpers in `main.rs` -- `read`, `makefiles` and the rest --
-// so each module opens with `use super::*`. Split by what is being checked
-// rather than by size: the groups fail for different reasons and get read
-// separately.
 use super::*;
 
-/// `./mk` must exist, be executable, and hold `--no-workspace`.
-///
-/// Without the flag cargo-make re-runs every task once per workspace member:
-/// 20 executions of everything that is not a Cargo task. There is no config
-/// key and no environment variable for it in 0.37 --
-/// `CARGO_MAKE_CRATE_IS_WORKSPACE`, `CARGO_MAKE_WORKSPACE_EMULATION` and
-/// `CARGO_MAKE_WORKSPACE_SKIP_MEMBERS` were all tried and all left the fan-out
-/// in place -- so the flag in `.mk/tier.sh` is the whole mechanism.
+/// `./mk` exists, is executable, and passes `--no-workspace`. Without the flag
+/// cargo-make 0.37 runs every task once per workspace member, and no config
+/// key or environment variable turns that off.
 #[test]
 fn mk_holds_the_no_workspace_flag() -> Result<()> {
     let path = repo_root().join("mk");

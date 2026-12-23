@@ -1,40 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-//! Repository checks the gate can run cheaply.
+//! Repository checks that `./mk` cannot make itself: the apps' landmarks and
+//! file sizes, ignored data files, the mutants configuration, the task files
+//! cargo-make loads, and the workflows' use of `./mk`.
 //!
-//! That the local gate, the git hooks and CI are one gate is structural:
-//! CI and the hooks only call `./mk`, and the standard rusti-graben `mk` pins and
-//! version-checks every tool (`./mk tools`). What remains here is what that
-//! cannot see: the apps' landmarks and file sizes, ignored data files, the
-//! mutants configuration, the task files cargo-make loads, and the workflows'
-//! use of `./mk`.
+//! Config files are read as text; there is no YAML or TOML parser in the
+//! workspace. Every scraper asserts that it found something, so one that
+//! matches nothing fails. The task list is read from `Makefile.toml` and
+//! `make/*.toml`, not from the runner: cargo-make reports an empty list
+//! without an error when `extend` is not the first key.
 //!
-//! ## The scraping is textual, and why
-//!
-//! There is no YAML or TOML parser in this workspace, and adding one to read two
-//! config files would be a dependency for a test. What these checks need is
-//! "which names appear under this key", which is decided by indentation and by a
-//! prefix. Every scraper below asserts on its own output being non-empty, so one
-//! that silently finds nothing fails rather than passes everything.
-//!
-//! The task list is read out of `Makefile.toml` and `make/*.toml` as *source*,
-//! not through `./mk --list-all-steps`. Asking the runner to confirm
-//! itself would be circular, and it would fail open in exactly the case that
-//! matters: cargo-make loads no task file at all when `extend` is not the first
-//! key in `Makefile.toml`, and reports that as an empty list rather than an
-//! error.
-//!
-//! ## Why this lives in `crates/workspace-gates/tests/`
-//!
-//! The workspace has no root package, so there is no `tests/` directory that a
-//! `--workspace` build is obliged to compile. Hosting these repository-wide
-//! checks in a dedicated private crate keeps `upload` focused on streaming and
-//! browser helpers while still compiling and running under `./mk test` and
-//! `./mk lint --all-targets`.
-//!
-//! The tests return `Result` rather than panicking, because the workspace denies
-//! `clippy::unwrap_used` and `clippy::expect_used` and that reaches test targets.
+//! The tests return `Result` because the workspace denies `unwrap_used` and
+//! `expect_used` in test targets too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;

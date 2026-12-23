@@ -1,19 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `task_files` gates, extracted from `gate_consistency.rs`.
-//
-// They share the helpers in `main.rs` -- `read`, `makefiles` and the rest --
-// so each module opens with `use super::*`. Split by what is being checked
-// rather than by size: the groups fail for different reasons and get read
-// separately.
 use super::*;
 
-/// The `extend` indirection must actually name every file in `make/`.
-///
-/// A file added to `make/` and not added to `make/all.toml` is a task file
-/// nothing loads, and `./mk --list-all-steps` shows the omission as an
-/// absence rather than as an error.
+/// `make/all.toml` names every file in `make/`; one it does not name is never
+/// loaded, and its tasks are missing without an error.
 #[test]
 fn every_task_file_is_extended() -> Result<()> {
     let root = repo_root();

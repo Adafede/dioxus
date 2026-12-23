@@ -1,20 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `data_files` gates, extracted from `gate_consistency.rs`.
-//
-// They share the helpers in `main.rs` -- `read`, `makefiles` and the rest --
-// so each module opens with `use super::*`. Split by what is being checked
-// rather than by size: the groups fail for different reasons and get read
-// separately.
 use super::*;
 
-/// Data that must never be committed, and the reason each one exists.
-///
-/// This is a list of paths, not a list of rules: it is here so that deleting a
-/// `.gitignore` line has to be done in two places, and so the two places can be
-/// compared. The largest of these is 33 MB of third-party LIPID MAPS data, and a
-/// licence is not something a later commit can take back.
+/// Data that must never be committed, and why each file exists. Removing an
+/// ignore rule therefore takes a change here as well.
 const LOCAL_ONLY_DATA: &[(&str, &str)] = &[
     (
         "/apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/LMSD.sdf.zip",
@@ -43,12 +33,8 @@ const LOCAL_ONLY_DATA: &[(&str, &str)] = &[
     ),
 ];
 
-/// Every one of them has an ignore rule, and the rule is the path.
-///
-/// Text, not `git check-ignore`: this has to run in a checkout with no `.git` at
-/// all, and a subprocess that fails is a test that fails for the wrong reason.
-/// A rule that is present but does not match is a different bug, and the
-/// simplest way to rule it out is to assert the rule *is* the path.
+/// Each path is itself a `.gitignore` rule. Compared as text so the test also
+/// runs in a checkout without `.git`.
 #[test]
 fn the_local_data_files_are_ignored() -> Result<()> {
     let gitignore = read(".gitignore")?;
