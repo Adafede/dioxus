@@ -8,12 +8,14 @@ use std::hash::BuildHasher;
 
 use mgf::{MgfBlock, MgfLineParser, MspLineParser};
 
-use crate::adduct::parse::{adduct_charge, header_charge_value};
+use crate::adduct::parse::{HYDROGEN_MASS, adduct_charge, header_charge_value};
 use crate::adduct::{
-    AdductFamily, effective_polarity, expected_precursor_mz_with_spec, normalize_adduct_label,
-    resolve_adduct_mass_spec_cached,
+    AdductFamily, Polarity, effective_polarity, expected_precursor_mz_with_spec,
+    normalize_adduct_label, resolve_adduct_mass_spec_cached,
 };
-use crate::mass::{exact_mass_from_formula_cached, exact_mass_from_smiles_cached};
+use crate::mass::{
+    exact_mass_from_formula_cached, exact_mass_from_smiles_cached, smiles_net_charge,
+};
 use crate::metrics::stats::PrecursorStats;
 use crate::metrics::{ErrorMeasurement, WarningDetail};
 use crate::numeric::da_to_ppm;
@@ -261,6 +263,19 @@ fn record_unrecognized_adduct(metrics: &mut PrecursorStats, raw_adduct: &str) {
         .or_insert(0) += 1;
 }
 
+// With no adduct the ion is taken to be the molecule brought to charge `z` by
+// protons alone, `[M+nH]z+` or `[M-nH]z-`. A structure drawn with a net charge
+// already carries part of it, so a quaternary ammonium at `1+` gains none.
+fn proton_only_spec(pol: Polarity, charge: Option<&str>, smiles: Option<&str>) -> (f64, f64) {
+    let z = f64::from(header_charge_value(charge).unwrap_or(1));
+    let drawn = f64::from(smiles.and_then(smiles_net_charge).unwrap_or(0));
+    let protons = match pol {
+        Polarity::Positive => z - drawn,
+        Polarity::Negative => -z - drawn,
+    };
+    (1.0, protons * HYDROGEN_MASS)
+}
+
 pub(crate) fn record_block<S: BuildHasher>(
     metrics: &mut PrecursorStats,
     block: &MgfBlock,
@@ -310,7 +325,8 @@ pub(crate) fn record_block<S: BuildHasher>(
     }
 
     let adduct_spec = if raw_adduct.is_empty() {
-        None
+        metrics.assumed_proton_adducts += 1;
+        pol.map(|pol| proton_only_spec(pol, charge, block.header.smiles.as_deref()))
     } else {
         let Some(spec) = resolve_adduct_mass_spec_cached(raw_adduct, pol, charge, adduct_cache)
         else {

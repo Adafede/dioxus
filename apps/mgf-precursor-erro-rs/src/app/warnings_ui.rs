@@ -19,6 +19,7 @@ struct WarningSnapshot {
     ms1_skipped: usize,
     unterminated: usize,
     unresolved: usize,
+    assumed_protons: usize,
     charge_mismatches: Vec<(String, usize)>,
     mass_conflicts: Vec<(String, usize)>,
 }
@@ -114,6 +115,7 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
             ms1_skipped: m.ms1_blocks_skipped,
             unterminated: m.unterminated_blocks,
             unresolved: m.unresolved_ionization,
+            assumed_protons: m.assumed_proton_adducts,
             charge_mismatches: owned_counts(m.sorted_charge_mismatches()),
             mass_conflicts: owned_counts(m.sorted_reference_mass_conflicts()),
             high_error: m
@@ -140,7 +142,7 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
     };
 
     rsx! {
-        if data.skipped > 0 || !data.adducts.is_empty() || data.unterminated > 0 || !data.mass_conflicts.is_empty() {
+        if data.skipped > 0 || !data.adducts.is_empty() || data.unterminated > 0 || data.assumed_protons > 0 || !data.mass_conflicts.is_empty() {
             div {
                 style: alert_banner_style("1px solid #fcd34d", "#fffbeb", "#92400e", "0.9rem"),
                 p { style: bold_heading.clone(), "Warnings" }
@@ -150,6 +152,9 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
                 }
                 if data.unresolved > 0 {
                     p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unresolved} spectra had neither an adduct nor a polarity (CHARGE sign or IONMODE), so their expected m/z is unknown." }
+                }
+                if data.assumed_protons > 0 {
+                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.assumed_protons} spectra had no adduct and were scored as [M+zH]z+ or [M−zH]z− from their polarity, counting any charge the SMILES already carries; another ion (sodium, ammonium, an in-source loss) shows up here as a large error." }
                 }
                 if data.unterminated > 0 {
                     p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unterminated} blocks were closed by the next BEGIN IONS instead of END IONS; they were analysed, but the file is malformed." }

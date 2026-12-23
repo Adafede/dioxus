@@ -99,6 +99,9 @@ pub struct PrecursorStats {
     /// Blocks skipped because neither an adduct nor a polarity (`CHARGE` sign,
     /// `IONMODE`) says how the molecule was ionised.
     pub unresolved_ionization: usize,
+    /// Blocks scored without an adduct, as `[M+zH]z+` or `[M-zH]z-` from the
+    /// polarity (fewer protons where the SMILES itself is charged).
+    pub assumed_proton_adducts: usize,
     /// Blocks whose `EXACTMASS`, `FORMULA`, and `SMILES` masses disagree by more
     /// than `1 mDa`, keyed by the SMILES (or formula) of the record.
     pub reference_mass_conflicts: BTreeMap<String, usize>,
