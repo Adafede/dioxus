@@ -86,7 +86,8 @@ impl Element {
         }
     }
 
-    /// Mass of the most abundant isotope (Da, AME2020).
+    /// Mass of the most abundant isotope (Da; AME2012, as tabulated in the NIST
+    /// Atomic Weights and Isotopic Compositions database).
     #[must_use]
     pub const fn monoisotopic_mass(self) -> f64 {
         match self {

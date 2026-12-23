@@ -11,7 +11,7 @@ use crate::adduct::parse::{
     parse_adduct_term_mass, parse_charge_value, parse_polarity_tokens,
 };
 
-// Independent IUPAC (CIAAW 2021) / 2022 CODATA masses for test oracle checks.
+// Independent AME2012 isotope masses and the CODATA 2018 electron mass for test oracle checks.
 const ORACLE_ELECTRON: f64 = 0.000_548_579_909_065;
 const ORACLE_H1: f64 = 1.007_825_032_23;
 const ORACLE_NA23: f64 = 22.989_769_282;

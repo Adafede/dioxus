@@ -15,7 +15,7 @@ Formula algebra and sub-formula annotation for small-molecule mass spectra.
   precursor ion within a [`Tolerance`], dropping impossible ones
   (ring-and-double-bond count below −0.5) and ranking even-electron ions first.
 
-Masses are those of the most abundant isotopes (AME2020); isotope peaks are not
+Masses are those of the most abundant isotopes (AME2012); isotope peaks are not
 modelled.
 
 ## Example
