@@ -13,7 +13,7 @@
 //! - the `m/z` (MS:1000514) and intensity (MS:1000515) arrays are decoded
 //!   from base64, 32- or 64-bit little-endian floats, uncompressed or zlib.
 //!
-//! MS-Numpress and other compressions are reported as errors for that
+//! Integer arrays, MS-Numpress and other compressions are reported as errors for that
 //! spectrum, not silently skipped. Chromatograms are ignored.
 
 use std::fmt;
@@ -144,7 +144,7 @@ impl SpectrumState {
                 "MS:1000521" => array.double = false,
                 "MS:1000574" => array.zlib = true,
                 "MS:1000576" => {}
-                other if is_compression(other) => {
+                other if is_integer(other) || is_compression(other) => {
                     array.unsupported =
                         Some(attribute(element, "name").unwrap_or_else(|| other.to_string()));
                 }
@@ -221,6 +221,11 @@ impl SpectrumState {
         self.block.terminated = true;
         Ok(self.block)
     }
+}
+
+/// 32- and 64-bit integer array accessions; this reader decodes floats only.
+fn is_integer(accession: &str) -> bool {
+    matches!(accession, "MS:1000519" | "MS:1000522")
 }
 
 /// Compression and numeric-transform accessions of the PSI-MS vocabulary

@@ -128,3 +128,31 @@ fn malformed_mzml_is_an_error_not_a_panic() {
     .collect();
     assert!(truncated.iter().all(Result::is_err) || truncated.is_empty());
 }
+
+#[test]
+fn mzml_integer_arrays_are_refused_not_read_as_floats() {
+    // m/z 100 as a 64-bit float; one 4-byte intensity, typed below.
+    let doc = |intensity_type: &str| {
+        format!(
+            "<mzML><run><spectrumList><spectrum id=\"x\"><binaryDataArrayList>\
+             <binaryDataArray><cvParam accession=\"MS:1000523\"/>\
+             <cvParam accession=\"MS:1000514\"/><binary>AAAAAAAAWUA=</binary></binaryDataArray>\
+             <binaryDataArray><cvParam accession=\"{intensity_type}\"/>\
+             <cvParam accession=\"MS:1000515\"/><binary>AAB6RA==</binary></binaryDataArray>\
+             </binaryDataArrayList></spectrum></spectrumList></run></mzML>"
+        )
+    };
+    let read = |text: String| read_mzml(BufReader::new(text.as_bytes())).next();
+    // 32-bit integer.
+    assert!(matches!(
+        read(doc("MS:1000519")),
+        Some(Err(MzmlError::Unsupported(_)))
+    ));
+    // 32-bit float, and an accession that says nothing about the encoding.
+    for float in ["MS:1000521", "MS:1000042"] {
+        assert_eq!(
+            read(doc(float)).and_then(Result::ok).as_ref().map(peaks),
+            Some(vec![(100.0, Some(1000.0))])
+        );
+    }
+}
