@@ -14,7 +14,7 @@ Two kinds of evidence were mixed in the tree:
 1. **A LOTUS record is reported as a fact.** A molecule with a referenced, non-deprecated LOTUS occurrence is "Known NP (LOTUS record)". Two cases are cautions instead:
    - the record belongs to another stereoisomer only;
    - the structure scores synthetic-like (p < 0.2), which may mean a contaminant or a wrong record.
-2. **Otherwise the verdict is a calibrated probability.** `smellfish_core::np_probability` is a logistic regression over the Ertl score and twelve descriptors of the parent fragment: Fsp3, ring count, aromatic and heteroatom fractions, size, natural and synthetic Ertl group counts, and LOTUS scaffolds. The verdict bands are fixed on the probability scale:
+2. **Otherwise the verdict is a calibrated probability.** `smellfish_core::np_probability` is a logistic regression over the Ertl score and eleven descriptors of the parent fragment: the share of its fragments the Ertl model knows, Fsp3, ring count, aromatic and heteroatom fractions, size, and natural and synthetic Ertl group counts. The verdict bands are fixed on the probability scale:
 
    | Band | Category |
    | --- | --- |
@@ -24,7 +24,7 @@ Two kinds of evidence were mixed in the tree:
    | p < 0.2 | Synthetic-like structure (`Synthetic`) |
 
    When less than half the molecule's Ertl fragments are in the model, the verdict says the structure is outside the model's coverage (`Skeptical`) and does not use the band.
-3. **Training and validation live in `crates/bench`.** `bench np` fits the model on LOTUS natural products against ChEMBL molecules absent from LOTUS (`data/manifest.toml`), one per InChIKey connectivity block. It splits the molecules into five folds by Bemis–Murcko scaffold, fits on four and writes `docs/benchmarks/np.md` for the fifth. The coefficients ship as `crates/smellfish-core/data/np_probability.tsv`. A 2,000-molecule sample of the held-out fold is committed as `oracle/np_holdout.tsv`, and the `NP_AUC` and `NP_BRIER_SKILL` floors of ADR-0005 apply to it.
+3. **Training and validation live in `crates/bench`.** `bench np` fits the model on LOTUS natural products against ChEMBL molecules absent from LOTUS (`data/manifest.toml`). Natural products are taken one per InChIKey connectivity block. It splits the molecules into five folds by Bemis–Murcko scaffold, fits on four and writes `docs/benchmarks/np.md` for the fifth. The coefficients ship as `crates/smellfish-core/data/np_probability.tsv`. A 2,000-molecule sample of the held-out fold is committed as `oracle/np_holdout.tsv`, and the `NP_AUC` and `NP_BRIER_SKILL` floors of ADR-0005 apply to it.
 4. **The prior is stated.** Training uses equal class sizes, so p assumes a 1:1 prior. The benchmark page gives the log-odds shift for other priors.
 5. **Wording.** Category names describe the structure, never the submitter: `Fishy` becomes `Synthetic` (`synthetic-like` in CSV, `.verdict-synthetic` in CSS). The CSV gains an `np_probability` column after `np_confidence`.
 

@@ -22,7 +22,7 @@ The UI (`src/app.rs` and `src/app/*`) calls [`crates/cxsmiles-core`](../../crate
   | Family                          | CX-SMILES construct                         | Example                                                                                   |
   | ------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------- |
   | Positional isomers              | `m:<starIdx>:<pos1>.<pos2>.…`               | `c2ccc(cc2)-c1ccccc1.[*]Cl \|m:12:0.2.5\|` (monochlorobiphenyl isomers)                   |
-  | Variable-length repeat          | `Sg:n:<atomIndices>:<min>-<max>:ht`         | `OC(=O)C(F)(F)C(F)F \|Sg:n:3,4,5:1-3:ht\|` (PFAS) / `CCCCCCC \|Sg:n:3:1-3:ht\|` (alkyl) |
+  | Variable-length repeat          | `Sg:n:<atomIndices>:<min>-<max>:ht:<b1>,<b2>::` | `C(F)(F)C(F)(F)C(=O)O \|Sg:n:3,4,5:1-3:ht:2,5::\|` (PFAS) / `CCCCC \|Sg:n:2:1-3:ht:1,2::\|` (alkyl) |
   | Best-effort (incomplete recall) | `m:` or `Sg:n:` from the largest cluster    | six structural isomers (`CC(C)(C)O` … `COCCC`)                                            |
 
 ### Recall

@@ -3,9 +3,9 @@
 
 //! `lipid-selecto-rs` — browser-based lipid classification and filtering.
 //!
-//! Thin Dioxus WebAssembly UI over `lipid-core` (MGF/SMILES extraction,
-//! compiled LIPID MAPS SMARTS classification, gallery projection, and filtered
-//! exports).
+//! Thin Dioxus WebAssembly UI over `lipid-core`: MGF/SMILES extraction,
+//! classification by LMSD lookup and then curated LIPID MAPS main-class rules,
+//! gallery projection, and filtered exports.
 //!
 //! # Usage
 //!

@@ -78,9 +78,9 @@ Stages:
   | `best_coverage_score` | Positive-set coverage score |
   | `status` | `ok`, `empty_after_parse`, `read_error`, etc. |
 
-### 2. Curated rules in `lipid-core`
+### 2. Evolved SMARTS in `lipid-core`
 
-Selected SMARTS rules from LMSD evolution are stored statically in
+Selected SMARTS from the evolution are stored statically in
 `crates/lipid-core/src/chemical_class/lmsd_part{1,2}.rs` (exposed publicly via
 `lipid_core::lmsd_classes()`). Each `ChemicalClass` carries `index`, `code`
 (crate-internal, e.g. `"FA01"`), `name`, `smarts`, `color`, `family`

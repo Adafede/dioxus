@@ -29,7 +29,7 @@ Most structures users load are already in LMSD, where the class is a recorded fa
 
 ## Consequences
 
-- On all of LMSD the curated rules give the main class for 88.6% of records (88.8% on the held-out half) and call 5.3% of ChEMBL decoys a lipid. Some of those decoys are steroids and terpenoids that LIPID MAPS itself would class as lipids.
+- On all of LMSD the curated rules give the main class for 90.0% of records (90.2% on the held-out half) and call 5.6% of ChEMBL decoys a lipid. Some of those decoys are steroids and terpenoids that LIPID MAPS itself would class as lipids.
 - The lookup path is only as current as the committed index. A new LMSD release means rebuilding it with the manifest and panel in one change.
 - The asset adds 2.5 MB to the app, about 1.6 MB compressed, fetched once and only when a file is classified.
 - Writing a rule is now a review task, not a search run. A rule that helps one class and hurts another shows up in the per-category and confusion tables of `lipid.md`.
