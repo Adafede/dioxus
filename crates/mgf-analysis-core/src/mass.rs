@@ -42,6 +42,12 @@ fn smiles_neutral_mass(smiles: &str) -> Option<f64> {
     formula_neutral_mass(&formula)
 }
 
+/// Net formal charge of the structure `smiles` draws.
+pub(crate) fn smiles_net_charge(smiles: &str) -> Option<i32> {
+    let mol = chem_depict::parse_smiles_safe(smiles.trim()).ok()?;
+    Some(mol.atoms().map(|(_, atom)| i32::from(atom.charge)).sum())
+}
+
 pub(crate) fn exact_mass_from_smiles_cached<S: BuildHasher>(
     smiles: &str,
     memo: &mut HashMap<String, Option<f64>, S>,

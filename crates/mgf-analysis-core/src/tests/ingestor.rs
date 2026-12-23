@@ -52,6 +52,28 @@ fn unknown_polarity_without_adduct_is_unresolved_not_m_over_z() {
 }
 
 #[test]
+fn precharged_structure_without_adduct_is_not_protonated_again() {
+    // Choline and acetate are drawn as the ions observed: C5H14NO+ at
+    // m/z 104.10699 and C2H3O2- at m/z 59.01385.
+    let stats = ingest_lines(
+        "BEGIN IONS\nPEPMASS=104.10699\nSMILES=C[N+](C)(C)CCO\nCHARGE=1+\nEND IONS\n\
+         BEGIN IONS\nPEPMASS=59.01385\nSMILES=CC(=O)[O-]\nCHARGE=1-\nEND IONS"
+            .lines(),
+        |_| {},
+    );
+    assert_eq!(stats.spectra, 2);
+    assert!(
+        stats.abs_error_da_mean < 1.0e-4,
+        "{} Da: a proton was moved on an ion that carries its own charge",
+        stats.abs_error_da_mean
+    );
+    assert_eq!(
+        stats.assumed_proton_adducts, 2,
+        "the missing adduct is reported"
+    );
+}
+
+#[test]
 fn charge_header_contradicting_adduct_is_reported_not_divided() {
     let stats = ingest_lines(
         "BEGIN IONS\nPEPMASS=201.0\nEXACTMASS=400.0\nADDUCT=[M+H]+\nCHARGE=2+\nEND IONS".lines(),
