@@ -2,71 +2,29 @@
 
 ## Workspace Map
 
-### Shared Crates (`crates/`)
+Crate and app responsibilities and the layering rule are in
+[`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md). What that page does not
+say:
 
-- `crates/ui` --- Pure-Rust Dioxus design system with flat crate-root exports:
-  components (`Button`, `ButtonVariant`, `Card`, `Footer`, `Header`,
-  `NoticeBar`, `NoticeTone`, `SegmentedControl`, `SegmentedControlItem`,
-  `SimpleAnalyticsBadge`, `UploadZone`), `DocumentHead`, `skip_link`,
-  `WebMcpConfig`, `EdamAnnotations`, `EdamTerm`, `StyleBuilder`, theme tokens
-  (`ColorScheme`, `Radius`, `Shadow`, `Spacing`, `Typography`). Apps must use
-  `StyleBuilder` or local style helpers instead of raw `style: "..."` strings.
-- `crates/stream-io` --- Portable async chunked byte and line readers
-  (`BlobCursor`, `BlobLines`, `ChunkSource`, `SliceSource`, `StreamError`).
-- `crates/upload` --- Browser `BlobSource` (`wasm32`), Dioxus `FileData`
-  extraction (`dispatch_file_upload`, `UploadGen`, `BROWSER_ONLY_MESSAGE`,
-  `Blob`, `ExtractedFile`),
-  `UploadError`, and `download_text` / `download_svg`.
-- Layer 0 domain crates (`crates/{mgf,chem-depict,cxsmiles-core,json-count-core,lipid-core,mgf-analysis-core,ms,smellfish-core,stats-core}`)
-  --- Pure-Rust (`ZERO` `dioxus`/`web-sys`) parsers, chemistry, classification,
-  recalibration, and evidence models consumed by `apps/`.
-- `crates/workspace-gates` --- `tests/gate_consistency/` holding repository-wide
-  structural, documentation, and ratchet integration tests.
-- `crates/bench` --- host-only parity against the pinned RDKit oracle
-  (`oracle/`, `crates/bench/golden/`) and the `SCIENCE_FLOOR_*` ratchets in
-  `mk.local`; `./mk local:bench` rewrites `docs/benchmarks/parity.md`.
-
-### Applications (`apps/`)
-
-- `apps/index` --- Portal landing page (`wasm32`).
-- `apps/json-count-rs` --- Streaming JSON key/value/type counter (`wasm32` + host
-  streaming tests).
-- `apps/lipid-selecto-rs` --- MGF SMILES lipid classifier, SVG grid, and MGF
-  filter (`wasm32` + host library tests).
-- `apps/cxsmiles-yoga` --- CX-SMILES generator for congeneric and positional
-  series (`wasm32` + host graph/roundtrip tests).
-- `apps/smellfish-rs` --- NP-likeness scorer with RDKit.js and serialized QLever
-  SPARQL enrichment (`wasm32` + host CSV/verdict/query tests).
-- `apps/mgf-precursor-erro-rs` --- MGF precursor mass-error analysis, plotting,
-  and mass recalibration (`wasm32` + host parser/calibration/plotting tests).
-
-### Excluded Standalone Binary
-
-- `apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction` --- Listed under
-  `exclude` in root `Cargo.toml`, with its own `[workspace]` table and committed
-  `Cargo.lock`.
+- Layer 0 domain crates (`crates/{mgf,chem-depict,cxsmiles-core,json-count-core,lipid-core,mgf-analysis-core,ms,smellfish-core,stats-core,stream-io}`)
+  must not depend on `dioxus` or `web-sys`.
+- Apps style through `ui::StyleBuilder` or local style helpers, never raw
+  `style: "..."` strings.
+- `crates/workspace-gates/tests/gate_consistency/` holds the repository-wide
+  structure, documentation, and ratchet tests.
+- `crates/bench` checks parity against the pinned RDKit oracle (`oracle/`,
+  `crates/bench/golden/`) and the `SCIENCE_FLOOR_*` ratchets in `mk.local`;
+  `./mk local:bench` rewrites `docs/benchmarks/parity.md`.
+- `apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction` is excluded from the
+  workspace, with its own `[workspace]` table and committed `Cargo.lock`.
 
 ## Verification and Build Commands
 
-- Inspect all custom `cargo-make` tasks with `./mk --list` (`Makefile.toml` and
-  `make/*.toml`); invoke non-default `cargo-make` tasks via `./mk local:<task>`.
-- WASM bundle builds:
-
-```bash
-./mk setup-extra
-./mk web-dev APP=cxsmiles-yoga
-./mk web-build-all
-./mk web-size
-./mk local:e2e-web
-dx build --profile wasm-release --platform web --package cxsmiles-yoga
-```
-
-- Excluded standalone binary checks:
-
-```bash
-cargo clippy --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/Cargo.toml --all-targets --locked -- -D warnings
-cargo test --manifest-path apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction/Cargo.toml --locked
-```
+- `./mk --list` prints every gate and `cargo-make` task (`Makefile.toml`,
+  `make/*.toml`); run a task with `./mk local:<task>`.
+- WASM bundles: `./mk setup-extra`, then `./mk web-dev APP=<app>`,
+  `./mk web-build-all`, `./mk web-size`, `./mk local:e2e-web`.
+- Excluded CLI: `./mk local:test-evoliposuction`.
 
 ## Executable Invariants (Never Break)
 
