@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-use crate::np_probability::{FEATURE_NAMES, NpFeatures, ProbabilityModel, sigmoid};
+use crate::np_probability::{Coefficient, FEATURE_NAMES, NpFeatures, ProbabilityModel, sigmoid};
 use crate::np_score::NpModel;
 
 fn ertl() -> NpModel {
@@ -94,4 +94,103 @@ fn no_feature_is_derived_from_the_evaluation_positives() {
     // natural products included, so it cannot be a feature of a model whose
     // held-out score is reported.
     assert!(!FEATURE_NAMES.contains(&"lotus_scaffolds"));
+}
+
+#[test]
+fn score_smiles_gives_the_ertl_score_and_the_embedded_probability() {
+    let ertl = ertl();
+    let caffeine = "CN1C=NC2=C1C(=O)N(C(=O)N2C)C";
+    let Ok((score, p)) = crate::np_probability::score_smiles(&ertl, &format!(" {caffeine}\n"))
+    else {
+        unreachable!("caffeine must score");
+    };
+    let Ok(expected) = ertl.score_smiles(caffeine) else {
+        unreachable!("caffeine must score");
+    };
+    assert!(
+        (score.score - expected.score).abs() < 1e-12
+            && (score.confidence - expected.confidence).abs() < 1e-12,
+        "{score:?} is not the Ertl score {expected:?}"
+    );
+    assert!(
+        (p - probability(caffeine)).abs() < 1e-12,
+        "{p} is not the embedded model's probability"
+    );
+    assert!(
+        matches!(
+            crate::np_probability::score_smiles(&ertl, "C1CC"),
+            Err(crate::SmellfishError::InvalidSmiles(_))
+        ),
+        "an unclosed ring is not a structure"
+    );
+}
+
+#[test]
+fn descriptors_are_fractions_of_the_heavy_atoms() {
+    // 13 heavy atoms: seven carbons (one sp3, six in a benzene ring written
+    // with alternating bonds), three oxygens, and one each of N, Cl and S.
+    let Ok(mol) = chematic::smiles::parse("NCC1=CC=C(Cl)C=C1S(=O)(=O)O") else {
+        unreachable!("test SMILES must parse");
+    };
+    let ertl = ertl();
+    let Ok(features) = NpFeatures::compute(&ertl, &mol) else {
+        unreachable!("test SMILES must score");
+    };
+    let Ok(score) = ertl.score_molecule(&mol, crate::np_score::NpScoringMode::default()) else {
+        unreachable!("test SMILES must score");
+    };
+    assert!(score.confidence < 1.0, "the test needs an unknown fragment");
+    // Natural: the primary amine and the sulfonic acid. Synthetic: the aryl chloride.
+    let expected = [
+        score.score,
+        score.confidence,
+        1.0 / 7.0,
+        1.0,
+        6.0 / 13.0,
+        3.0 / 13.0,
+        1.0 / 13.0,
+        1.0 / 13.0,
+        1.0 / 13.0,
+        13.0_f64.ln(),
+        2.0,
+        1.0,
+    ];
+    for ((name, got), want) in FEATURE_NAMES.iter().zip(features.values()).zip(expected) {
+        assert!((got - want).abs() < 1e-12, "{name}: {got} is not {want}");
+    }
+    assert!(
+        (features.ertl_confidence() - score.confidence).abs() < 1e-12,
+        "ertl_confidence() is the second feature"
+    );
+}
+
+#[test]
+fn log_odds_standardise_each_feature_before_weighting_it() {
+    let zero = Coefficient {
+        mean: 0.0,
+        scale: 1.0,
+        weight: 0.0,
+    };
+    let mut coefficients = [zero; 12];
+    let mut values = [0.0; 12];
+    // 3 * (5 - 1) / 2 = 6 and 2 * (10 - 2) / 4 = 4.
+    for (slot, mean, scale, weight, value) in [(0, 1.0, 2.0, 3.0, 5.0), (3, 2.0, 4.0, 2.0, 10.0)] {
+        if let (Some(c), Some(v)) = (coefficients.get_mut(slot), values.get_mut(slot)) {
+            *c = Coefficient {
+                mean,
+                scale,
+                weight,
+            };
+            *v = value;
+        }
+    }
+    let model = ProbabilityModel {
+        intercept: 0.5,
+        coefficients,
+    };
+    let log_odds = model.log_odds(&NpFeatures::from_values(values));
+    assert!(
+        (log_odds - 10.5).abs() < 1e-12,
+        "{log_odds} is not 0.5 + 6 + 4"
+    );
 }
