@@ -396,6 +396,34 @@ fn curated_rules_assign_textbook_main_classes() -> Result<(), Box<dyn std::error
 }
 
 #[test]
+fn curated_class_does_not_depend_on_how_aromatic_rings_are_written()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::chemical_class::curated::classify_curated;
+    for (kekule, aromatic, code) in [
+        // 4-nonylphenol, as LMSD writes its alkyl phenols and as most tools do.
+        ("C1C=C(CCCCCCCCC)C=CC=1O", "CCCCCCCCCc1ccc(O)cc1", "PK15"),
+        // Emodin, an anthraquinone.
+        (
+            "CC1=CC2=C(C(=C1)O)C(=O)C3=C(C2=O)C=C(C=C3O)O",
+            "Cc1cc2c(c(c1)O)C(=O)c1c(C2=O)cc(cc1O)O",
+            "PK13",
+        ),
+        // CDP-diacylglycerol.
+        (
+            "C(OC(CCCCCCCCCCC)=O)(COP(=O)(O)OP(=O)(O)OCC1C(O)C(O)C(N2C(=O)N=C(N)C=C2)O1)COC(CCCCCCCCCCC)=O",
+            "C(OC(CCCCCCCCCCC)=O)(COP(=O)(O)OP(=O)(O)OCC1C(O)C(O)C(n2c(=O)nc(N)cc2)O1)COC(CCCCCCCCCCC)=O",
+            "GP13",
+        ),
+    ] {
+        for smiles in [kekule, aromatic] {
+            let mol = chem_depict::parse_smiles_safe(smiles)?;
+            assert_eq!(classify_curated(&mol), Some(code), "{smiles}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn custom_class_slice_uses_per_class_smarts_matching() {
     let custom: Vec<_> = lmsd_classes().to_vec();
     let mut blocks = crate::tests::extract_blocks("CCCCCCCCCCCCCCCC(=O)O\tpalmitic_acid\n");

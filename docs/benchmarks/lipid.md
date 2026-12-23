@@ -21,46 +21,46 @@ The curated rules (`crates/lipid-core/src/chemical_class/curated.rules`) were wr
 
 | Measure | Curated rules | Legacy evolved rules |
 | --- | --- | --- |
-| Main class equals LMSD | 44386/50070 (88.6%) | 22739/50070 (45.4%) |
-| Family equals LMSD category | 46612/50070 (93.0%) | 42313/50070 (84.5%) |
+| Main class equals LMSD | 44971/50070 (89.8%) | 22739/50070 (45.4%) |
+| Family equals LMSD category | 47192/50070 (94.2%) | 42313/50070 (84.5%) |
 | ChEMBL decoys called a lipid | 266/5000 (5.3%) | 3950/5000 (79.0%) |
 
 Curated rules in detail:
 
 | Measure | Result |
 | --- | --- |
-| Any lipid class assigned | 47769/50070 (95.4%) |
-| Primary class equals LMSD main class | 44386/50070 (88.6%) |
-| Main class, tuning half | 21969/24835 (88.4%) |
-| Main class, held-out half | 22417/25235 (88.8%) |
+| Any lipid class assigned | 48133/50070 (96.1%) |
+| Primary class equals LMSD main class | 44971/50070 (89.8%) |
+| Main class, tuning half | 22259/24835 (89.6%) |
+| Main class, held-out half | 22712/25235 (90.0%) |
 
 | Category | Main class correct |
 | --- | --- |
-| FA | 9395/11735 (80.0%) |
+| FA | 9298/11735 (79.2%) |
 | GL | 7748/7795 (99.3%) |
-| GP | 10417/10545 (98.7%) |
-| PK | 6013/7221 (83.2%) |
-| PR | 1802/2648 (68.0%) |
+| GP | 10454/10545 (99.1%) |
+| PK | 6679/7221 (92.4%) |
+| PR | 1777/2648 (67.1%) |
 | SL | 1320/1351 (97.7%) |
 | SP | 4503/4639 (97.0%) |
-| ST | 3188/4136 (77.0%) |
+| ST | 3192/4136 (77.1%) |
 
 Most frequent errors:
 
 | LMSD main class | Rules said | Records |
 | --- | --- | --- |
-| PK12 | none | 583 |
 | FA07 | none | 485 |
-| PR01 | none | 387 |
-| ST01 | ST02 | 243 |
+| PR01 | none | 403 |
 | ST04 | ST01 | 241 |
+| ST01 | ST02 | 239 |
 | ST01 | ST05 | 189 |
 | PR01 | FA07 | 157 |
-| PK12 | PR01 | 148 |
-| PK13 | none | 134 |
+| FA08 | none | 149 |
+| PK12 | none | 142 |
 | FA12 | none | 123 |
-| FA03 | FA01 | 109 |
+| FA03 | FA01 | 110 |
 | FA07 | PK04 | 105 |
 | FA01 | none | 104 |
 | FA02 | FA01 | 104 |
-| FA03 | FA04 | 93 |
+| PK13 | none | 97 |
+| FA03 | FA04 | 92 |
