@@ -337,3 +337,20 @@ fn strips_leading_utf8_bom_across_csv_and_smiles_inputs() -> Result<(), Smellfis
     );
     Ok(())
 }
+
+#[test]
+fn error_rows_are_not_exported_as_assessed_molecules() {
+    let row = MoleculeRow {
+        label: "BadSmiles".to_string(),
+        smiles: "not_smiles".to_string(),
+        np_label: "—".to_string(),
+        verdict: Verdict::new(VerdictCategory::Neutral, "Error: parse error"),
+        error: Some("parse error".to_string()),
+        ..MoleculeRow::default()
+    };
+    let csv = format_csv_rows(&[row]);
+    assert_eq!(
+        csv.lines().nth(1),
+        Some("BadSmiles,not_smiles,,,—,,,,,,,,error,")
+    );
+}

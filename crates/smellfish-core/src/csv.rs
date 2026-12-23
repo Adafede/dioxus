@@ -329,7 +329,10 @@ pub fn format_csv_rows(rows: &[MoleculeRow]) -> String {
             let _ = write!(csv, "{p:.3}");
         }
         csv.push(',');
-        push_csv_field(&mut csv, r.ring_family.as_str());
+        // A row that failed has no ring family or verdict; the defaults of
+        // both would read as findings.
+        let failed = r.error.is_some();
+        push_csv_field(&mut csv, if failed { "" } else { r.ring_family.as_str() });
 
         push_joined_csv_with(
             &mut csv,
@@ -352,7 +355,12 @@ pub fn format_csv_rows(rows: &[MoleculeRow]) -> String {
         push_joined_csv_with(&mut csv, &mut scratch, &r.pubchem_cids, |buf, cid| {
             buf.push_str(cid);
         });
-        let _ = write!(csv, ",{},", r.verdict.category.csv_label());
+        let category = if failed {
+            "error"
+        } else {
+            r.verdict.category.csv_label()
+        };
+        let _ = write!(csv, ",{category},");
 
         push_joined_csv_with(&mut csv, &mut scratch, &r.chemist_checks, |buf, check| {
             buf.push_str(check.name);
