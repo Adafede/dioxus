@@ -185,3 +185,99 @@ fn mzml_param_groups_apply_where_they_are_referenced() {
     assert_eq!(block.header.ion_mode.as_deref(), Some("negative"));
     assert_eq!(peaks(&block), [(100.0, Some(1000.0))]);
 }
+
+/// Reads one spectrum whose content is `body`.
+fn read_spectrum(body: &str) -> Option<Result<MgfBlock, MzmlError>> {
+    let doc = format!(
+        "<mzML><run><spectrumList><spectrum id=\"x\">{body}</spectrum></spectrumList></run></mzML>"
+    );
+    read_mzml(BufReader::new(doc.as_bytes())).next()
+}
+
+/// A binary array with the given cvParam accessions and base64 data.
+fn array(accessions: &[&str], data: &str) -> String {
+    let params = accessions
+        .iter()
+        .map(|a| format!("<cvParam accession=\"{a}\"/>"))
+        .collect::<Vec<_>>()
+        .concat();
+    format!("<binaryDataArray>{params}<binary>{data}</binary></binaryDataArray>")
+}
+
+#[test]
+fn mzml_precursor_is_the_first_selected_ion() {
+    let ion = |mz: &str, charge: &str| {
+        format!(
+            "<precursor><selectedIonList><selectedIon>\
+             <cvParam accession=\"MS:1000744\" value=\"{mz}\"/>\
+             <cvParam accession=\"MS:1000041\" value=\"{charge}\"/>\
+             </selectedIon></selectedIonList></precursor>"
+        )
+    };
+    // A charge state outside a selected ion, then two precursors.
+    let body = format!(
+        "<cvParam accession=\"MS:1000129\"/><cvParam accession=\"MS:1000041\" value=\"3\"/>\
+         <cvParam accession=\"MS:1000744\" value=\"99.5\"/>\
+         <precursorList>{}{}</precursorList>",
+        ion("300.5", "2"),
+        ion("150.25", "1")
+    );
+    let block = read_spectrum(&body).and_then(Result::ok);
+    let header = block.as_ref().map(|b| &b.header);
+    assert_eq!(
+        header.and_then(|h| h.latest_precursor_mz),
+        Some(300.5),
+        "the first selected ion gives the precursor m/z"
+    );
+    assert_eq!(
+        header.and_then(|h| h.charge.as_deref()),
+        Some("2-"),
+        "the charge takes the sign of the scan polarity"
+    );
+}
+
+#[test]
+fn mzml_peaks_need_matching_arrays_and_a_positive_mz() {
+    const MZ: [&str; 2] = ["MS:1000523", "MS:1000514"];
+    const INTENSITY: [&str; 2] = ["MS:1000521", "MS:1000515"];
+    // m/z 0 and 100 as 64-bit floats, intensities 1000 and 1000 as 32-bit.
+    let two_mz = array(&MZ, "AAAAAAAAAAAAAAAAAABZQA==");
+    let two_intensities = array(&INTENSITY, "AAB6RAAAekQ=");
+    let one_intensity = array(&INTENSITY, "AAB6RA==");
+
+    let read = |body: String| read_spectrum(&body);
+    assert_eq!(
+        read(format!("{two_mz}{two_intensities}"))
+            .and_then(Result::ok)
+            .as_ref()
+            .map(peaks),
+        Some(vec![(100.0, Some(1000.0))]),
+        "a peak at m/z 0 is dropped"
+    );
+    assert_eq!(
+        read(two_mz.clone())
+            .and_then(Result::ok)
+            .as_ref()
+            .map(peaks),
+        Some(vec![(100.0, None)]),
+        "an m/z array alone is a spectrum without intensities"
+    );
+    let mismatch = read(format!("{two_mz}{one_intensity}")).and_then(Result::err);
+    assert_eq!(
+        mismatch.map(|e| e.to_string()).as_deref(),
+        Some("mzML binary array: 2 m/z values but 1 intensities")
+    );
+    // Five bytes cannot be 32-bit values.
+    assert!(matches!(
+        read(format!("{two_mz}{}", array(&INTENSITY, "AAB6RAA="))),
+        Some(Err(MzmlError::Decode(_)))
+    ));
+    // Data marked zlib that is not a zlib stream.
+    assert!(matches!(
+        read(array(
+            &["MS:1000523", "MS:1000574", "MS:1000514"],
+            "AAAAAAAAWUA="
+        )),
+        Some(Err(MzmlError::Decode(_)))
+    ));
+}
