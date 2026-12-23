@@ -21,7 +21,7 @@ const SCIENCE_MINIMUMS: &[(&str, u32)] = &[
     ("LMSD_SMARTS", 856),
     ("MOTIF_GROUPS", 1000),
     ("MOTIF_SUBSTITUENTS", 1000),
-    ("LIPID_RULES_MAIN", 822),
+    ("LIPID_RULES_MAIN", 832),
     ("LIPID_RULES_DECOY_CLEAN", 940),
     ("LIPID_LOOKUP_MAIN", 1000),
     ("NP_AUC", 974),

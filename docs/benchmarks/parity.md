@@ -16,7 +16,7 @@ Panel: 914 molecules (300 chembl, 204 example, 400 lmsd, 10 salt); RDKit parsed 
 | `LMSD_SMARTS` | 784/914 (857‰) | 856 | all LMSD class SMARTS give the RDKit answer |
 | `MOTIF_GROUPS` | 914/914 (1000‰) | 1000 | Ertl functional-group labels equal those of oracle/motifs.py |
 | `MOTIF_SUBSTITUENTS` | 914/914 (1000‰) | 1000 | Ertl substituent labels equal those of oracle/motifs.py |
-| `LIPID_RULES_MAIN` | 332/400 (830‰) | 822 | LMSD rows: curated rules alone give the LMSD main class |
+| `LIPID_RULES_MAIN` | 333/400 (832‰) | 832 | LMSD rows: curated rules alone give the LMSD main class |
 | `LIPID_RULES_DECOY_CLEAN` | 282/300 (940‰) | 940 | ChEMBL rows: curated rules assign no lipid class |
 | `LIPID_LOOKUP_MAIN` | 400/400 (1000‰) | 1000 | LMSD rows: shipped LMSD index returns the main class |
 

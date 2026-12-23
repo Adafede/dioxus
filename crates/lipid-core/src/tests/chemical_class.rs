@@ -424,6 +424,22 @@ fn curated_class_does_not_depend_on_how_aromatic_rings_are_written()
 }
 
 #[test]
+fn aryl_amides_are_fatty_amides_only_with_a_long_acyl_chain()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::chemical_class::curated::classify_curated;
+    for (smiles, code) in [
+        // Capsaicin: an 8-methylnon-6-enoyl amide of vanillylamine.
+        ("COc1cc(CNC(=O)CCCC/C=C/C(C)C)ccc1O", Some("FA08")),
+        // Hexananilide.
+        ("CCCCCC(=O)Nc1ccccc1", None),
+    ] {
+        let mol = chem_depict::parse_smiles_safe(smiles)?;
+        assert_eq!(classify_curated(&mol), code, "{smiles}");
+    }
+    Ok(())
+}
+
+#[test]
 fn custom_class_slice_uses_per_class_smarts_matching() {
     let custom: Vec<_> = lmsd_classes().to_vec();
     let mut blocks = crate::tests::extract_blocks("CCCCCCCCCCCCCCCC(=O)O\tpalmitic_acid\n");

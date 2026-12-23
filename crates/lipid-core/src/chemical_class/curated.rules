@@ -267,6 +267,11 @@ rule FA08
   all $CHAIN6
   none $PEPTIDE
   none c1ccccc1
+# An aryl group is allowed on an amide whose acyl chain has eight carbons or
+# more (capsaicinoids, N-acyl dopamines); shorter aryl amides are mostly drugs.
+rule FA08
+  all [C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]~[C;!R]~[CX3;!R](=O)[NX3]
+  none $PEPTIDE
 rule FA03
   all [CX3](=O)[OX2,OX1-,NX3]
   all $CHAIN6
