@@ -118,6 +118,11 @@ pub(crate) fn classify_curated(molecule: &Molecule) -> Option<&'static str> {
         .atoms()
         .filter(|(_, atom)| atom.element == Element::C)
         .count();
+    // Aromatic rings arrive written either way (LMSD itself uses Kekulé
+    // forms); the rules name aromatic atoms, so perceive them first.
+    let mut perceived = molecule.clone();
+    chematic::perception::aromatize(&mut perceived);
+    let molecule = &perceived;
     let config = MatchConfig::default();
     curated_rules()
         .iter()

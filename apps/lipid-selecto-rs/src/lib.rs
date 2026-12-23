@@ -57,7 +57,7 @@ mod tests {
         assert_eq!(analysis.summary.total_items, 204);
         // Curated rules, no LMSD index. Mirrors
         // `example_smiles_parse_classify_and_depict` in lipid-core.
-        assert_eq!(analysis.summary.lipid_items, 198);
-        assert_eq!(analysis.summary.unclassified, 6);
+        assert_eq!(analysis.summary.lipid_items, 197);
+        assert_eq!(analysis.summary.unclassified, 7);
     }
 }
