@@ -47,9 +47,17 @@ fn fragments_are_corrected_and_everything_else_is_kept() {
 
 #[test]
 fn lines_outside_blocks_and_unparsable_peaks_are_untouched() {
-    let input = "100.0 5\nBEGIN IONS\n-5 3\nnan 2\n120.0\nEND IONS\n";
+    let input = "100.0 5\nBEGIN IONS\n-5 3\nnan 2\nEND IONS\n";
     let out = generate_recalibrated_mgf(input, &ten_ppm());
     assert_eq!(out, input);
+}
+
+#[test]
+fn peaks_without_intensity_are_corrected() {
+    let out = generate_recalibrated_mgf("BEGIN IONS\n100.001\nEND IONS\n", &ten_ppm());
+    let peak = out.lines().nth(1).unwrap_or("");
+    assert!((mz_of(peak) - 100.001 / 1.000_01).abs() < 1e-9, "{peak}");
+    assert_eq!(peak.split_whitespace().count(), 1, "{peak}");
 }
 
 #[test]

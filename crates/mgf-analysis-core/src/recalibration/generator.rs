@@ -31,10 +31,9 @@ pub fn generate_recalibrated_mgf(original_content: &str, fit: &FragmentRecalibra
         } else if in_block
             && !probe.contains('=')
             && let Some(peak) = parse_peak_line(probe)
-            && let Some(intensity) = peak.intensity
         {
-            let _ = write!(out, "{} {intensity}", fit.corrected_mz(peak.mz));
-            for extra in probe.split_whitespace().skip(2) {
+            let _ = write!(out, "{}", fit.corrected_mz(peak.mz));
+            for extra in probe.split_whitespace().skip(1) {
                 out.push(' ');
                 out.push_str(extra);
             }
