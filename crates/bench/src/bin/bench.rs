@@ -125,7 +125,7 @@ fn main() -> ExitCode {
             "np" => np(&root),
             "markush" => markush(&root),
             other => Err(io::Error::other(format!(
-                "unknown task `{other}` (expected parity, lipid or np)"
+                "unknown task `{other}` (expected parity, lipid, np or markush)"
             ))),
         });
     match result {
