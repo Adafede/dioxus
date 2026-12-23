@@ -87,3 +87,11 @@ fn features_are_finite_and_named() {
     assert!(features.values().iter().all(|v| v.is_finite()));
     assert!((sigmoid(0.0) - 0.5).abs() < 1e-12);
 }
+
+#[test]
+fn no_feature_is_derived_from_the_evaluation_positives() {
+    // The LOTUS 1% scaffold list is counted over all of LOTUS, held-out
+    // natural products included, so it cannot be a feature of a model whose
+    // held-out score is reported.
+    assert!(!FEATURE_NAMES.contains(&"lotus_scaffolds"));
+}
