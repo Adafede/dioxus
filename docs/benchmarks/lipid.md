@@ -21,22 +21,22 @@ The curated rules (`crates/lipid-core/src/chemical_class/curated.rules`) were wr
 
 | Measure | Curated rules | Legacy evolved rules |
 | --- | --- | --- |
-| Main class equals LMSD | 44971/50070 (89.8%) | 22739/50070 (45.4%) |
-| Family equals LMSD category | 47192/50070 (94.2%) | 42313/50070 (84.5%) |
-| ChEMBL decoys called a lipid | 266/5000 (5.3%) | 3950/5000 (79.0%) |
+| Main class equals LMSD | 45074/50070 (90.0%) | 22739/50070 (45.4%) |
+| Family equals LMSD category | 47296/50070 (94.4%) | 42313/50070 (84.5%) |
+| ChEMBL decoys called a lipid | 281/5000 (5.6%) | 3950/5000 (79.0%) |
 
 Curated rules in detail:
 
 | Measure | Result |
 | --- | --- |
-| Any lipid class assigned | 48133/50070 (96.1%) |
-| Primary class equals LMSD main class | 44971/50070 (89.8%) |
-| Main class, tuning half | 22259/24835 (89.6%) |
-| Main class, held-out half | 22712/25235 (90.0%) |
+| Any lipid class assigned | 48237/50070 (96.3%) |
+| Primary class equals LMSD main class | 45074/50070 (90.0%) |
+| Main class, tuning half | 22311/24835 (89.8%) |
+| Main class, held-out half | 22763/25235 (90.2%) |
 
 | Category | Main class correct |
 | --- | --- |
-| FA | 9298/11735 (79.2%) |
+| FA | 9401/11735 (80.1%) |
 | GL | 7748/7795 (99.3%) |
 | GP | 10454/10545 (99.1%) |
 | PK | 6679/7221 (92.4%) |
@@ -55,7 +55,6 @@ Most frequent errors:
 | ST01 | ST02 | 239 |
 | ST01 | ST05 | 189 |
 | PR01 | FA07 | 157 |
-| FA08 | none | 149 |
 | PK12 | none | 142 |
 | FA12 | none | 123 |
 | FA03 | FA01 | 110 |
@@ -64,3 +63,4 @@ Most frequent errors:
 | FA02 | FA01 | 104 |
 | PK13 | none | 97 |
 | FA03 | FA04 | 92 |
+| FA01 | FA07 | 81 |
