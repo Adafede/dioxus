@@ -22,36 +22,21 @@ serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 zip = "9.0"
 
-# External crates by Luca Cappelletti (@LucaCappelletti94) / Earth Metabolome Initiative
-# See README.md for full credit and links.
-#
-# `smarts-rs` is declared as `branch = "main"` rather than pinned to a `rev`
-# because `smarts-evolution` declares it that way, and Cargo treats two source
-# specs as two packages even at the same commit: pinning ours to `rev = ...`
-# while upstream floats on `branch = main` puts two `smarts_rs` in one graph and
-# `PreparedTarget` from one is not the type `FoldSample` expects from the other.
-# Matching the spec upstream uses keeps exactly one. The resolved commit is in
-# `Cargo.lock`, so `--locked` builds stay reproducible; only `cargo update` can
-# move it, which is the ordinary Cargo guarantee and not something a `rev`
-# achieves here.
+# By Luca Cappelletti (@LucaCappelletti94) / Earth Metabolome Initiative; see
+# README.md. `smarts-rs` follows `branch = "main"` because `smarts-evolution`
+# declares it that way: a `rev` here would put two `smarts_rs` crates with
+# incompatible types in the graph. `Cargo.lock` holds the resolved commit.
 smarts-evolution = { git = "https://github.com/earth-metabolome-initiative/smarts-evolution", branch = "main", version = "0.1", features = ["tui"] }
 smarts-rs = { git = "https://github.com/earth-metabolome-initiative/smarts-rs", branch = "main", version = "0.1" }
 
-# `smiles-rs` comes from crates.io, not from git, because `smarts-rs` takes it
-# from there: `smarts-rs` declares `smiles-rs = "0.1.5"` with no git source, so
-# depending on the git checkout as well put two different crates named
-# `smiles_rs` in one graph. They are distinct types, and passing a git-`Smiles`
-# to `PreparedTarget::new`, which wants the crates.io one, is a type error whose
-# only note is "there are multiple different versions of crate `smiles_rs` in
-# the dependency graph".
+# From crates.io, as `smarts-rs` takes it; the git checkout would be a second,
+# incompatible `smiles_rs`.
 smiles-rs = "0.1.5"
 
 [dev-dependencies]
 tempfile = "3.27"
 
-# The workspace's lint table, restated rather than inherited. `#[expect(...)]`
-# attributes in this crate's test modules were added against these, so they are
-# load-bearing: relaxing one of these fails the build rather than the lint.
+# The workspace lint table, restated because a non-member cannot inherit it.
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 cargo = { level = "deny", priority = -1 }
@@ -149,16 +134,6 @@ private_intra_doc_links = "warn"
 redundant_explicit_links = "warn"
 unescaped_backticks = "warn"
 
-# Deliberately NOT a workspace member; see `exclude` in the root `Cargo.toml` for
-# why. That means no `workspace = true` inheritance and no shared lint table --
-# both of which require being a member -- so every value this crate needs is
-# spelled out here instead. It is a standalone binary crate with its own
-# `Cargo.lock`.
-#
-# Opts this crate out of the parent workspace from the inside. `exclude` in the
-# root `Cargo.toml` covers the other direction -- it stops this path being pulled
-# in as a member -- but Cargo still walks up from this directory, finds the root
-# `[workspace]`, finds this package is not a member, and refuses: "current
-# package believes it's in a workspace when it's not". This table is what makes
-# `cargo build` work here.
+# Its own workspace: without this table Cargo walks up to the root manifest and
+# refuses to build a package that is not a member.
 [workspace]

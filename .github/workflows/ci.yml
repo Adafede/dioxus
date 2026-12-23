@@ -38,7 +38,6 @@ jobs:
       - name: Run blocking non-mutation gates
         run: ./mk ci-core
 
-      # nextest writes a JUnit report (see .config/nextest.toml), so a failure names its test.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         if: always()
         with:
@@ -117,12 +116,9 @@ jobs:
             ./mk mutants-diff
           fi
 
-  # Repository jobs beyond the standard gate.
   # ── The WASM bundle ─────────────────────────────────────────────────────────
-  # Nothing in the gate produces a `.wasm`: the apps are checked and linted for
-  # wasm32 but never linked. So nothing in the gate would notice a change that
-  # doubled the bundle, and the one build that does produce it is not one
-  # anybody runs routinely.
+  # The gate lints the apps for wasm32 but never links them; this job builds the
+  # bundles and reports their size.
   wasm:
     name: WASM bundle size
     runs-on: ubuntu-latest
@@ -141,8 +137,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         with:
           name: wasm-bundles
-          # `dx` writes into the one workspace target directory, not under each
-          # app's own, so the path is not `apps/*/target/...`.
           path: target/dx/*/release/web/
           retention-days: 14
 

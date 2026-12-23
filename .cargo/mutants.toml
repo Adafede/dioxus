@@ -1,48 +1,11 @@
-# `cargo-mutants` configuration.
+# `cargo-mutants` reads this path without `--config`; a gate test checks that no
+# root `mutants.toml` shadows it. Packages are chosen on the command line
+# (`MUTANTS_PACKAGES` in `mk.local`, `./mk local:mutants-ui` and `mutants-mgf`).
 #
-# `.cargo/mutants.toml` is the only path `cargo-mutants` reads without a
-# `--config` flag, which is why it is a separate file and not a section of
-# `.cargo/config.toml`: Cargo parses every key in its own config against its own
-# schema, and `timeout_multiplier` as a bare float is a hard error there. The
-# original file had both in one and it only worked because the section header
-# above happened to be one Cargo ignored.
-#
-# `crates/workspace-gates/tests/gate_consistency/` asserts that this path
-# exists and that no root `mutants.toml` shadows it.
-#
-# The default is to mutate every file of every package named on the command
-# line. This file records the exclusions that are not derivable from
-# `make/test.toml`. An exclusion written down is a decision someone can argue
-# with; an omission is not.
-#
-# Two limits on what is here, both from this file's schema:
-#
-# * There is no package-exclusion key. Which packages are mutated is decided on
-#   the command line: `MUTANTS_PACKAGES` in `mk.local` selects the Layer 0 logic
-#   crates, and `make/test.toml` exposes `./mk local:mutants-ui` / `mutants-mgf`.
-#   That is why the split lives in `mk.local` and `make/test.toml` rather than here.
-# * `#[cfg(target_arch = "wasm32")]` code is unreachable from a host test run,
-#   so no mutant in it can be killed either way. Roughly half of these files is
-#   behind that gate. Those paths are covered by `./mk wasm` (mapped to `lint-wasm`), which
-#   does compile them, not by this.
-
-# Which files inside the mutated packages are worth mutating.
-#
-# Three groups are left out. A `build.rs` runs during every build, so mutating
-# it would rebuild the world once per mutant for a handful of lines of constant
-# folding. And two groups are rendering or standalone harnesses rather than
-# core logic: the Dioxus front ends (`main.rs`, `app.rs`, `src/app/`), static
-# examples (`examples.rs`, `examples/`), and `src/plotting/`, which draws SVG
-# through `plotters`.
-# A surviving mutant in any of them is a literal in a `class` attribute or a
-# coordinate, not a behaviour, and killing those means a rendering test per
-# component. What is left is the parsers, the query builders and the numerics,
-# which is where a surviving mutant is a wrong answer.
-#
-# Globs, not `exclude_re`: a regex here is matched against the file's path
-# without the `src/` prefix, so `/src/app\.rs$` matches nothing and the
-# exclusion reads as if it were in force. Verified with
-# `cargo mutants --package <p> --list | grep -c <file>`.
+# Not mutated: build scripts, Dioxus front ends, examples and SVG plotting, where
+# a surviving mutant is a literal or a coordinate. `wasm32`-only code cannot be
+# reached by a host test run and is checked by `./mk wasm` instead. These are
+# globs because `exclude_re` matches paths without the `src/` prefix.
 exclude_globs = [
   "**/build.rs",
   "**/main.rs",
@@ -51,29 +14,21 @@ exclude_globs = [
   "**/examples.rs",
   "**/examples/**",
   "**/plotting/**",
-  # Generated / curated static SMARTS lookup tables, not procedural logic.
+  # Static SMARTS tables.
   "**/lmsd_part*.rs",
-  # The browser entry points of `json-count-rs`, in a file of their own for this
-  # reason. Every function in it takes a `Blob`, a Dioxus `Signal`, or both, and
-  # `dioxus` is a wasm-only dependency of that crate, so the host test run that
-  # `cargo mutants` performs cannot link it.
+  # Browser entry points of `json-count-rs`; `dioxus` is wasm-only there, so a
+  # host test run cannot link them.
   "**/wasm_entry.rs",
 ]
 
-# A mutant that hangs has found an infinite loop, which is worth knowing about,
-# so the run is not allowed to hang on it. CI passes `--timeout "${MUTANTS_TIMEOUT:-120}"`
-# when sharding; this is the multiplier on however long the unmutated test run took.
+# Multiplier on the unmutated test time; CI also passes `--timeout`.
 timeout_multiplier = 1.5
 
-# Fail rather than shrug: a mutant whose test run could not be executed is not
-# a pass, and reporting it as one is how a gap in the suite goes unnoticed.
 minimum_test_timeout = 20
 
-# nextest is what the suite runs under elsewhere, and a mutant evaluated against
-# a different harness is evaluated against a different suite.
+# The same runner as the rest of the suite.
 test_tool = "nextest"
 
-# Skip gitignored target artifacts (~5-10x faster working-tree copies) and cap
-# denied lints during mutation so non-fatal diagnostics do not mask real mutants.
+# Do not copy gitignored build output into each mutant's tree.
 gitignore = true
 cap_lints = true

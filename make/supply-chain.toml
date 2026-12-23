@@ -1,51 +1,31 @@
-# Supply-chain and dependency hygiene tasks not built directly into `./mk`.
-# Standard `deny`, `audit`, `machete`, `udeps`, and `outdated` gates live in `./mk`.
-
-# The full upgrade, applied but not committed. Separate from `outdated` because
-# the two answer different questions and only one of them changes anything: a
-# report you read, and a diff you review.
+# Dependency tasks that are not `./mk` gates (`deny`, `audit`, `machete`,
+# `udeps` and `outdated` are).
 [tasks."upgrade"]
 cwd = "${REPO_ROOT}"
 description = "Apply the newest compatible dependency versions to Cargo.lock."
 script = "cargo update --workspace"
 
-# The incompatible upgrades -- the majors, and the ones `cargo update` will not
-# take on its own. These need a changelog read and usually a code change, so this
-# is a task you run deliberately and review, never one a hook runs. One major per
-# commit, majors one by one.
+# Run by hand, one major per commit.
 [tasks."upgrade-major"]
 cwd = "${REPO_ROOT}"
 description = "Apply the newest incompatible (major) dependency versions."
 script = "cargo upgrade --incompatible --workspace"
 
-# The real MSRV, measured rather than asserted. `rust-version` in the root
-# manifest is what CI compiles against; this is how that number was arrived at.
-# It bisects with a build per toolchain, so it is minutes rather than seconds
-# and is not in the gate.
+# Bisects with one build per toolchain.
 [tasks."msrv-find"]
 cwd = "${REPO_ROOT}"
 description = "Find the lowest toolchain the workspace actually builds on."
 script = "cargo msrv find --ignore-lockfile"
 
-# The version floor that is really required, and the check that the declared
-# minimums are not aspirational. Not in the gate: minimal-versions resolves a
-# second resolution that frequently does not build for reasons unrelated to this
-# code, so a red run is usually somebody else's floor rather than a defect here.
+# Not a gate: a minimal-versions resolution often fails to build for reasons in
+# other crates.
 [tasks."minimal-versions"]
 cwd = "${REPO_ROOT}"
 description = "Check the workspace against the minimum versions each dependency allows."
 script = "cargo minimal-versions check --workspace --all-features"
 
-# Every `uses:` pin in `.github/workflows/` is checked against the repository
-# that owns it.
-#
-# This exists because one of them was not: `actions/download-artifact` carried
-# `actions/upload-artifact`'s SHA, and the Pages deploy failed at "Set up job"
-# with "Unable to resolve action ... unable to find version b4b15b8c...". The two
-# are different actions in different repositories, and reading the line does not
-# show it — a SHA is a SHA and it looks like a pin.
-#
-# Manual network check: requires GitHub API access (`gh api`).
+# Checks that each pinned SHA exists in the repository of its own action; a SHA
+# copied from another action fails only at "Set up job". Needs `gh api`.
 [tasks."action-pins"]
 cwd = "${REPO_ROOT}"
 description = "Check every action pin in the workflows resolves in its own repository."

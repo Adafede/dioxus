@@ -1,18 +1,6 @@
-# Per-app dev servers and production builds, through the Dioxus CLI.
-#
-# `dx` is `dioxus-cli`, and the version matters: `dx` building an app against a
-# different `dioxus` dependency than the one in the lockfile is a build that
-# succeeds and an app that does not run. `./mk setup-extra` installs the version
-# read out of `Cargo.lock`.
-#
-# Each app has its own `Dioxus.toml`, so `dx` needs a package rather than a
-# directory when it runs from the workspace root.
-#
-# Production builds pass `--profile wasm-release` (`opt-level = "s"` rather than
-# `"z"` — see the measurement in the root `Cargo.toml`, and `strip = "debuginfo"`
-# to preserve `__wasm_bindgen_unstable` on LLVM 23+). On `wasm32-unknown-unknown`,
-# pre-parse SMILES and atom bounds in `chem-depict` guard third-party parsers.
-
+# Dev servers and production builds through the Dioxus CLI (`dx`).
+# `./mk setup-extra` installs the `dx` version that matches `Cargo.lock`.
+# Production builds use `--profile wasm-release` (root `Cargo.toml`).
 [tasks."web-dev"]
 cwd = "${REPO_ROOT}"
 description = "Serve one wasm app with a dev server. Arg: APP."
@@ -23,10 +11,8 @@ set -euo pipefail
 dx serve --package "$APP"
 """
 
-# `BASE_PATH` is the prefix the app is served under, and the Pages deploy needs
-# one per app: an app served from `/dioxus/json-count-rs` has to resolve its own
-# assets from there, not from `/`. Unset locally, where every app sits at the
-# root of the dev server.
+# `BASE_PATH` is the prefix the app is served under; the Pages deploy sets one
+# per app.
 [tasks."web-build"]
 cwd = "${REPO_ROOT}"
 description = "Build one wasm app for production. Args: APP, and optionally BASE_PATH."
@@ -37,8 +23,6 @@ set -euo pipefail
 dx build --profile wasm-release --package "$APP" ${BASE_PATH:+--base-path "$BASE_PATH"}
 """
 
-# The whole bundle, for the size report and for a change that might have grown
-# it. Every app rather than one, because the question is which app grew.
 [tasks."web-build-all"]
 cwd = "${REPO_ROOT}"
 description = "Build every wasm app for production."
@@ -50,28 +34,16 @@ for pkg in cxsmiles-yoga index json-count-rs lipid-selecto-rs mgf-precursor-erro
 done
 """
 
-# The size of what each app actually ships.
-#
-# No `wasm-opt` pass here, and that is the point: `dx build` already runs its own
-# bundled binaryen with `-Oz` (visible as "Running wasm-opt" under `--verbose`),
-# so the artefact in `target/dx/` is already the optimised one. Re-running
-# `wasm-opt -Oz` over it recovered 0.2% locally and nothing at all on the runner,
-# where Ubuntu's binaryen is older than the one `dx` ships and dies with "Fatal:
-# error parsing wasm" on the CLI's own output. A second pass that cannot be
-# trusted to parse its input is not worth an apt install and a network fetch.
-#
-# To see the unoptimised size, compare against a build with
-# `--profile wasm-release` before the CLI's optimisation pass, or ask the CLI.
+# `dx build` already runs `wasm-opt -Oz`, so the files measured here are the
+# shipped ones.
 [tasks."web-size"]
 cwd = "${REPO_ROOT}"
 description = "Report the size of each built app's shipped wasm bundle."
 script = """
 #!/usr/bin/env bash
 set -euo pipefail
-# `dx` writes to `target/dx/<package>/release/web/public/assets/`, not under the
-# app's own directory: it uses one workspace target directory for the whole
-# workspace, and the file name carries a content hash. The hash is dropped here
-# so the report is comparable between runs.
+# `dx` writes to `target/dx/<package>/release/web/public/assets/` with a content
+# hash in the file name.
 found=0
 total=0
 for wasm in target/dx/*/release/web/public/assets/*_bg-*.wasm; do
