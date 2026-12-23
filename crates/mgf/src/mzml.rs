@@ -13,9 +13,11 @@
 //! - the `m/z` (MS:1000514) and intensity (MS:1000515) arrays are decoded
 //!   from base64, 32- or 64-bit little-endian floats, uncompressed or zlib.
 //!
-//! Integer arrays, MS-Numpress and other compressions are reported as errors for that
+//! A `<referenceableParamGroupRef>` stands for the parameters of the group it
+//! names. Integer arrays, MS-Numpress and other compressions are reported as errors for that
 //! spectrum, not silently skipped. Chromatograms are ignored.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::io::BufRead;
 
@@ -89,6 +91,26 @@ fn attribute(element: &BytesStart<'_>, name: &str) -> Option<String> {
         })
 }
 
+/// The attributes of one `<cvParam>` this reader looks at.
+#[derive(Clone, Debug)]
+struct CvParam {
+    accession: String,
+    value: String,
+    name: Option<String>,
+    unit: Option<String>,
+}
+
+impl CvParam {
+    fn read(element: &BytesStart<'_>) -> Self {
+        Self {
+            accession: attribute(element, "accession").unwrap_or_default(),
+            value: attribute(element, "value").unwrap_or_default(),
+            name: attribute(element, "name"),
+            unit: attribute(element, "unitAccession"),
+        }
+    }
+}
+
 fn decode_array(array: &ArrayState) -> Result<Vec<f64>, MzmlError> {
     if let Some(name) = &array.unsupported {
         return Err(MzmlError::Unsupported(name.clone()));
@@ -133,11 +155,10 @@ fn decode_array(array: &ArrayState) -> Result<Vec<f64>, MzmlError> {
 }
 
 impl SpectrumState {
-    fn cv_param(&mut self, element: &BytesStart<'_>) {
-        let accession = attribute(element, "accession").unwrap_or_default();
-        let value = attribute(element, "value").unwrap_or_default();
+    fn cv_param(&mut self, param: &CvParam) {
+        let value = &param.value;
         if let Some(array) = self.array.as_mut() {
-            match accession.as_str() {
+            match param.accession.as_str() {
                 "MS:1000514" => array.kind = ArrayKind::Mz,
                 "MS:1000515" => array.kind = ArrayKind::Intensity,
                 "MS:1000523" => array.double = true,
@@ -146,19 +167,19 @@ impl SpectrumState {
                 "MS:1000576" => {}
                 other if is_integer(other) || is_compression(other) => {
                     array.unsupported =
-                        Some(attribute(element, "name").unwrap_or_else(|| other.to_string()));
+                        Some(param.name.clone().unwrap_or_else(|| other.to_string()));
                 }
                 _ => {}
             }
             return;
         }
         let header = &mut self.block.header;
-        match accession.as_str() {
+        match param.accession.as_str() {
             "MS:1000511" => header.ms_level = value.parse().ok(),
             "MS:1000130" => header.ion_mode = Some("positive".to_string()),
             "MS:1000129" => header.ion_mode = Some("negative".to_string()),
             "MS:1000016" => {
-                let minutes = attribute(element, "unitAccession").as_deref() == Some("UO:0000031");
+                let minutes = param.unit.as_deref() == Some("UO:0000031");
                 header.rt_seconds = value
                     .parse::<f64>()
                     .ok()
@@ -250,6 +271,10 @@ pub struct MzmlReader<R: BufRead> {
     buf: Vec<u8>,
     index: usize,
     done: bool,
+    /// Parameters of each `<referenceableParamGroup>`, by its `id`.
+    groups: HashMap<String, Vec<CvParam>>,
+    /// The group being read.
+    open_group: Option<String>,
 }
 
 impl<R: BufRead> fmt::Debug for MzmlReader<R> {
@@ -268,6 +293,8 @@ pub fn read_mzml<R: BufRead>(input: R) -> MzmlReader<R> {
         buf: Vec::new(),
         index: 0,
         done: false,
+        groups: HashMap::new(),
+        open_group: None,
     }
 }
 
@@ -299,9 +326,31 @@ impl<R: BufRead> MzmlReader<R> {
                         state = Some(fresh);
                         continue;
                     }
-                    let Some(s) = state.as_mut() else { continue };
+                    let Some(s) = state.as_mut() else {
+                        match tag {
+                            "referenceableParamGroup" => {
+                                self.open_group = attribute(&e, "id");
+                            }
+                            "cvParam" => {
+                                if let Some(id) = &self.open_group {
+                                    self.groups
+                                        .entry(id.clone())
+                                        .or_default()
+                                        .push(CvParam::read(&e));
+                                }
+                            }
+                            _ => {}
+                        }
+                        continue;
+                    };
                     match tag {
-                        "cvParam" => s.cv_param(&e),
+                        "cvParam" => s.cv_param(&CvParam::read(&e)),
+                        "referenceableParamGroupRef" => {
+                            let group = attribute(&e, "ref").and_then(|id| self.groups.get(&id));
+                            for param in group.into_iter().flatten() {
+                                s.cv_param(param);
+                            }
+                        }
                         "selectedIon" => s.in_selected_ion = true,
                         "binaryDataArray" => s.array = Some(ArrayState::default()),
                         "binary" => s.in_binary = true,
@@ -319,7 +368,12 @@ impl<R: BufRead> MzmlReader<R> {
                 }
                 Event::End(e) => {
                     let name = e.local_name();
-                    let Some(s) = state.as_mut() else { continue };
+                    let Some(s) = state.as_mut() else {
+                        if name.as_ref() == "referenceableParamGroup" {
+                            self.open_group = None;
+                        }
+                        continue;
+                    };
                     match name.as_ref() {
                         "selectedIon" => {
                             s.in_selected_ion = false;
