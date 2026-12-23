@@ -174,7 +174,7 @@ pub(crate) fn ingest_lines<'a>(
     ingestor.finish()
 }
 
-/// Largest tolerated disagreement between `EXACTMASS`, `FORMULA`, and `SMILES`
+/// Largest tolerated disagreement between `EXACTMASS` (or `MOLECULEMASS`), `FORMULA`, and `SMILES`
 /// monoisotopic masses before a record is reported as internally inconsistent.
 const REFERENCE_MASS_TOLERANCE_DA: f64 = 1.0e-3;
 
@@ -192,7 +192,7 @@ fn resolve_reference_mass<S: BuildHasher>(
     formula_cache: &mut HashMap<String, Option<f64>, S>,
 ) -> Option<f64> {
     let header = &block.header;
-    let exact = positive(header.exact_mass);
+    let exact = positive(header.reference_mass());
     let formula = positive(
         header
             .formula
@@ -222,7 +222,7 @@ fn resolve_reference_mass<S: BuildHasher>(
             .to_owned();
         *metrics.reference_mass_conflicts.entry(key).or_insert(0) += 1;
     }
-    positive(header.reference_mass()).or(formula).or(smiles)
+    exact.or(formula).or(smiles)
 }
 
 fn record_missing_mass(metrics: &mut PrecursorStats, block: &MgfBlock) {

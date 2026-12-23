@@ -544,3 +544,36 @@ fn msp_ingestor_scores_records_including_the_last_unterminated_one() {
     assert_eq!(stats.spectra, 2);
     assert_eq!(stats.unterminated_blocks, 0);
 }
+
+#[test]
+fn msp_nominal_molecular_weight_is_not_the_reference_mass() {
+    let mut ingestor = crate::LineIngestor::msp();
+    for line in [
+        "Name: caffeine",
+        "Precursor_type: [M+H]+",
+        "PrecursorMZ: 195.0877",
+        "Formula: C8H10N4O2",
+        "MW: 194",
+        "Num Peaks: 1",
+        "138.0662 80",
+    ] {
+        ingestor.feed_line(line);
+    }
+    let stats = ingestor.finish();
+    assert_eq!(stats.spectra, 1);
+    assert!(
+        stats.abs_error_ppm_mean < 1.0,
+        "error must be measured against the formula, got {} ppm",
+        stats.abs_error_ppm_mean
+    );
+}
+
+#[test]
+fn moleculemass_disagreeing_with_the_formula_is_reported() {
+    let stats = ingest_lines(
+        "BEGIN IONS\nPEPMASS=195.0877\nADDUCT=[M+H]+\nFORMULA=C8H10N4O2\nMOLECULEMASS=194.19\nEND IONS"
+            .lines(),
+        |_| {},
+    );
+    assert_eq!(stats.sorted_reference_mass_conflicts(), [("C8H10N4O2", 1)]);
+}
