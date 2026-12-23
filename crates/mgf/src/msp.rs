@@ -44,8 +44,6 @@ fn assign(header: &mut MgfHeader, key: &str, value: &str) {
         header.smiles = text();
     } else if key_is(key, &["exactmass"]) {
         header.exact_mass = parse_leading_float(value);
-    } else if key_is(key, &["mw", "molecularweight"]) {
-        header.molecule_mass = parse_leading_float(value);
     } else if key_is(key, &["retentiontime", "rt"]) {
         header.rt_seconds = parse_retention_seconds(value);
     } else if key_is(key, &["spectrumtype", "mslevel"]) {
