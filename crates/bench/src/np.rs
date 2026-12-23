@@ -147,13 +147,13 @@ fn solve(mut rows: Vec<Vec<f64>>) -> Option<Vec<f64>> {
         .collect()
 }
 
-fn standardisation(rows: &[&Record]) -> [Coefficient; 13] {
+fn standardisation(rows: &[&Record]) -> [Coefficient; 12] {
     let n = f64::from(u32::try_from(rows.len().max(1)).unwrap_or(u32::MAX));
     let mut out = [Coefficient {
         mean: 0.0,
         scale: 1.0,
         weight: 0.0,
-    }; 13];
+    }; 12];
     for (j, c) in out.iter_mut().enumerate() {
         let column = || rows.iter().filter_map(|r| r.features.values().get(j));
         let mean = column().sum::<f64>() / n;
@@ -411,7 +411,7 @@ pub fn measure(rows: &[Record], failed: usize) -> Benchmark {
 /// A logistic model on the Ertl score alone, as the baseline.
 fn ertl_only_calibration(train: &[&Record], test: &[&Record]) -> Calibration {
     let only = |r: &Record| {
-        let mut values = [0.0; 13];
+        let mut values = [0.0; 12];
         if let Some(v) = values.first_mut() {
             *v = r.features.ertl_score();
         }

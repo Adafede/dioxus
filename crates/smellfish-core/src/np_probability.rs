@@ -22,7 +22,7 @@ use crate::model::{NpScore, SourceClass};
 use crate::np_score::{NpModel, NpScoringMode, parent_fragment};
 
 /// Names of the [`NpFeatures`] columns, in [`NpFeatures::values`] order.
-pub const FEATURE_NAMES: [&str; 13] = [
+pub const FEATURE_NAMES: [&str; 12] = [
     "ertl_score",
     "ertl_confidence",
     "fsp3",
@@ -35,25 +35,24 @@ pub const FEATURE_NAMES: [&str; 13] = [
     "ln_heavy_atoms",
     "natural_groups",
     "synthetic_groups",
-    "lotus_scaffolds",
 ];
 
 /// Transparent descriptors of the parent fragment of a structure.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NpFeatures {
-    values: [f64; 13],
+    values: [f64; 12],
 }
 
 impl NpFeatures {
     /// Wraps descriptor values given in [`FEATURE_NAMES`] order.
     #[must_use]
-    pub const fn from_values(values: [f64; 13]) -> Self {
+    pub const fn from_values(values: [f64; 12]) -> Self {
         Self { values }
     }
 
     /// Descriptor values in [`FEATURE_NAMES`] order.
     #[must_use]
-    pub const fn values(&self) -> &[f64; 13] {
+    pub const fn values(&self) -> &[f64; 12] {
         &self.values
     }
 
@@ -113,7 +112,6 @@ impl NpFeatures {
             f64::from(u32::try_from(n).unwrap_or(u32::MAX))
         };
         let rings = u32::try_from(chematic::chem::ring_count(&mol)).unwrap_or(u32::MAX);
-        let lotus = u32::try_from(inspection.lotus_scaffolds.len()).unwrap_or(u32::MAX);
         Ok(Self {
             values: [
                 ertl_score.score,
@@ -128,7 +126,6 @@ impl NpFeatures {
                 heavy_f.ln(),
                 count(SourceClass::Natural),
                 count(SourceClass::Synthetic),
-                f64::from(lotus),
             ],
         })
     }
@@ -151,7 +148,7 @@ pub struct ProbabilityModel {
     /// Log-odds at the training mean of every feature.
     pub intercept: f64,
     /// One coefficient per [`FEATURE_NAMES`] entry.
-    pub coefficients: [Coefficient; 13],
+    pub coefficients: [Coefficient; 12],
 }
 
 /// The coefficients `bench np` fitted, embedded at build time.
@@ -178,7 +175,7 @@ impl ProbabilityModel {
     /// number does not parse, or a scale is not positive.
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut intercept = None;
-        let mut coefficients: [Option<Coefficient>; 13] = [None; 13];
+        let mut coefficients: [Option<Coefficient>; 12] = [None; 12];
         for line in text.lines().map(str::trim) {
             if line.is_empty() || line.starts_with('#') {
                 continue;
@@ -219,7 +216,7 @@ impl ProbabilityModel {
             mean: 0.0,
             scale: 1.0,
             weight: 0.0,
-        }; 13];
+        }; 12];
         for ((slot, coefficient), name) in out.iter_mut().zip(coefficients).zip(FEATURE_NAMES) {
             *slot = coefficient.ok_or_else(|| format!("feature `{name}` missing"))?;
         }
