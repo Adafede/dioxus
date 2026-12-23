@@ -1,18 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `mutants` gates, extracted from `gate_consistency.rs`.
-//
-// They share the helpers in `main.rs` -- `read`, `makefiles` and the rest --
-// so each module opens with `use super::*`. Split by what is being checked
-// rather than by size: the groups fail for different reasons and get read
-// separately.
 use super::*;
 
-/// Reads the token pair rather than the structure around it, because the same
-/// command is written once as a task's inline script and once as a folded YAML
-/// scalar whose first line holds only `./mk` and whose arguments are on
-/// the lines after it.
+/// Reads tokens, not structure: the command is written once as a task script
+/// and once as a folded YAML scalar with its arguments on later lines.
 fn mutated_packages(text: &str) -> BTreeSet<&str> {
     let mut names = BTreeSet::new();
     for line in text.lines() {
@@ -28,11 +20,8 @@ fn mutated_packages(text: &str) -> BTreeSet<&str> {
     names
 }
 
-/// `cargo-mutants` only reads `.cargo/mutants.toml` unless it is passed a
-/// `--config` flag, and nothing in the gate passes one. A config file at the
-/// repository root -- which is where most of the other config files in this
-/// repository live -- is therefore read by nothing, and every exclusion in it is
-/// a comment that reads as a decision.
+/// `cargo-mutants` reads only `.cargo/mutants.toml` unless given `--config`, so
+/// a `mutants.toml` at the repository root would be read by nothing.
 #[test]
 fn the_mutants_config_is_where_cargo_mutants_looks_for_it() {
     assert!(
@@ -48,11 +37,8 @@ fn the_mutants_config_is_where_cargo_mutants_looks_for_it() {
     );
 }
 
-/// The mutation scope is written out once, as `MUTANTS_PACKAGES` in `mk.local`,
-/// which `./mk mutants` -- the bounded runner -- mutates, and which the weekly
-/// job's survivor count is a claim about. The `mutants-list` task, which shows
-/// that scope without running it, writes it out a second time; if the two
-/// drift, the list is of a run nobody makes.
+/// `MUTANTS_PACKAGES` in `mk.local` and the `mutants-list` task name the same
+/// packages.
 #[test]
 fn the_mutants_task_names_a_scope() -> Result<()> {
     let mk_local = read("mk.local")?;

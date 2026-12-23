@@ -1,26 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-// The `workflows` gates, extracted from `gate_consistency.rs`.
-//
-// They share the helpers in `main.rs` -- `read`, `makefiles` and the rest --
-// so each module opens with `use super::*`. Split by what is being checked
-// rather than by size: the groups fail for different reasons and get read
-// separately.
 use super::*;
 
-/// Every `dtolnay/rust-toolchain` step must pass `toolchain:`.
-///
-/// The action's `toolchain` input is *required* and it does not fall back to
-/// `rust-toolchain.toml`: a step without it exits 1 with "'toolchain' is a
-/// required input", before a single check runs. Six steps across three workflows
-/// were written that way, on the reasoning that rustup reads the pinned
-/// file -- which is true, and is why those six steps do not exist any more, but
-/// the action cannot be left in place with its required input unset.
-///
-/// The MSRV job is the one that must keep the action, because its whole point
-/// is a toolchain other than the pinned one. That is why this asserts the input
-/// rather than the absence of the action.
+/// Every `dtolnay/rust-toolchain` step passes `toolchain:`. The input is
+/// required and does not fall back to `rust-toolchain.toml`; the MSRV job needs
+/// the action for a toolchain other than the pinned one.
 #[test]
 fn every_rust_toolchain_action_passes_its_required_input() -> Result<()> {
     const REQUIRES_TOOLCHAIN: &str = "dtolnay/rust-toolchain";
@@ -51,11 +36,8 @@ fn every_rust_toolchain_action_passes_its_required_input() -> Result<()> {
     Ok(())
 }
 
-/// Nothing in the hooks or the workflows may invoke `cargo make` directly.
-///
-/// Every one of them delegates to `./mk`, and a bare `cargo make` in a hook is a
-/// check that runs 20 times (once per workspace member) — which reads as a slow
-/// hook and is not noticed, because it still passes.
+/// Hooks and workflows call `./mk`, never `cargo make`: a bare `cargo make`
+/// runs the task once per workspace member.
 #[test]
 fn no_hook_or_workflow_bypasses_mk() -> Result<()> {
     // Every workflow, listed from the directory, so a new one is covered.
@@ -89,18 +71,9 @@ fn no_hook_or_workflow_bypasses_mk() -> Result<()> {
     Ok(())
 }
 
-/// Nothing inside a `${{ ... }}` may be Rust.
-///
-/// The gap this closes is real and was hit here: a deploy fix used
-/// `format!('/{0}/{1}', repo, pkg)` in an `env:` value. That is a Rust macro, and
-/// GitHub Actions rejected the workflow with "Unrecognized named-value: 'format'".
-/// Every gate in `./mk ci` passed first -- the YAML is well-formed, `actionlint`
-/// is not in the toolchain, and nothing here evaluates an expression. A file that
-/// GitHub refuses to parse is a broken deploy, and it reached review.
-///
-/// GitHub's expression language has functions (`format(...)`, `join(...)`) and
-/// no macros. So the shape to reject is a call with a `!` on its name, plus the
-/// Rust spellings that have no meaning there at all.
+/// No `${{ ... }}` holds Rust. GitHub's expression language has functions
+/// (`format(...)`, `join(...)`) and no macros; `format!(...)` is rejected with
+/// "Unrecognized named-value" only when the workflow runs.
 #[test]
 fn no_workflow_expression_contains_rust() -> Result<()> {
     let mut offenders: Vec<String> = Vec::new();
