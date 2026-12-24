@@ -394,3 +394,12 @@ fn stereocentres_keep_their_handedness() {
         }
     }
 }
+
+#[test]
+fn kekule_input_matches_the_aromatic_form() {
+    let result = generate(&lines(
+        "c1ccccc1OCOCN\nC1=CC=CC=C1OCOCOCN\nc1ccccc1OCOCOCOCN",
+    ))
+    .unwrap();
+    assert_eq!((result.coverage.covered, result.coverage.total), (3, 3));
+}

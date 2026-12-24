@@ -31,7 +31,7 @@ pub(crate) fn parse_list(smiles: &[String]) -> Result<Vec<Molecule>, CxError> {
                 max_bytes: MAX_INPUT_BYTES,
             });
         }
-        let mol = parse(trimmed).map_err(|err| CxError::ParseFailed {
+        let mut mol = parse(trimmed).map_err(|err| CxError::ParseFailed {
             smiles: trimmed.to_string(),
             detail: format!("{err:?}"),
         })?;
@@ -42,6 +42,8 @@ pub(crate) fn parse_list(smiles: &[String]) -> Result<Vec<Molecule>, CxError> {
                 limit: crate::roundtrip::MAX_MOLECULE_ATOMS,
             });
         }
+        // One form for every input: series mix Kekulé and aromatic SMILES.
+        chematic::perception::aromatize(&mut mol);
         mols.push(mol);
     }
     Ok(mols)
