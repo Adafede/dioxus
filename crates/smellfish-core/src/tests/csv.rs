@@ -354,3 +354,15 @@ fn error_rows_are_not_exported_as_assessed_molecules() {
         Some("BadSmiles,not_smiles,,,—,,,,,,,,error,")
     );
 }
+
+#[test]
+fn a_first_molecule_whose_name_contains_a_header_word_is_kept() -> Result<(), SmellfishError> {
+    for text in [
+        "CC(=O)O,acetic acid\nCCO,ethanol\n",
+        "CCO,Compound 1\nCCC,Compound 2\n",
+    ] {
+        let rows = parse_csv_rows(text)?;
+        assert_eq!(rows.len(), 2, "{text}: the first row is data");
+    }
+    Ok(())
+}

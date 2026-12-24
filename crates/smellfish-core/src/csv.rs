@@ -169,9 +169,13 @@ fn detect_delimiter(text: &str) -> char {
     }
 }
 
+/// Label words count only as a whole cell: "acetic acid" contains "id".
 fn row_looks_like_header(record: &[String]) -> bool {
     detect_column(record, SMILES_HEADERS).is_some()
-        || detect_column(record, LABEL_HEADERS).is_some()
+        || record.iter().any(|cell| {
+            let cell = strip_header_prefix(cell);
+            LABEL_HEADERS.iter().any(|h| cell.eq_ignore_ascii_case(h))
+        })
 }
 
 fn finish_csv_row(
