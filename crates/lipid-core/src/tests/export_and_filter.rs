@@ -409,3 +409,22 @@ END IONS
     );
     assert_eq!(tsv_blocks[0].title.as_deref(), Some("palmitic_acid"));
 }
+
+#[test]
+fn formula_only_guesses_export_no_main_class() {
+    let analysis = build_analysis(
+        extract_blocks("BEGIN IONS\nTITLE=x\nFORMULA=C16H32O2\nEND IONS\n"),
+        16,
+    );
+    let mgf = build_filtered_mgf_content(
+        &analysis.blocks,
+        &analysis.gallery,
+        lmsd_classes(),
+        &wide_criteria(analysis.blocks[0].class_matches()),
+    );
+    assert!(
+        mgf.contains("COMMENT=LIPID_MAPS_CATEGORY=Fatty Acyls [FA] (formula only)\n"),
+        "{mgf}"
+    );
+    assert!(mgf.contains("COMMENT=LIPID_MAPS_MAIN_CLASS=-\n"), "{mgf}");
+}
