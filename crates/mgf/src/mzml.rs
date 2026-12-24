@@ -188,10 +188,10 @@ impl SpectrumState {
                 header.latest_precursor_mz = value.parse().ok();
             }
             "MS:1000041" if self.in_selected_ion && !self.precursor_seen => {
-                let sign = if header.ion_mode.as_deref() == Some("negative") {
-                    '-'
-                } else {
-                    '+'
+                let sign = match header.ion_mode.as_deref() {
+                    Some("negative") => "-",
+                    Some(_) => "+",
+                    None => "",
                 };
                 header.charge = Some(format!("{value}{sign}"));
             }
@@ -259,8 +259,16 @@ fn is_compression(accession: &str) -> bool {
             | "MS:1002746"
             | "MS:1002747"
             | "MS:1002748"
+            | "MS:1003088"
             | "MS:1003089"
             | "MS:1003090"
+            | "MS:1003780"
+            | "MS:1003781"
+            | "MS:1003782"
+            | "MS:1003783"
+            | "MS:1003784"
+            | "MS:1003785"
+            | "MS:1003826"
     )
 }
 

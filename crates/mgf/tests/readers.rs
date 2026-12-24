@@ -281,3 +281,31 @@ fn mzml_peaks_need_matching_arrays_and_a_positive_mz() {
         Some(Err(MzmlError::Decode(_)))
     ));
 }
+
+#[test]
+fn mzml_compressions_other_than_zlib_are_refused() {
+    // Truncation, zstd and grid encoding, over bytes that would also read as
+    // 32-bit floats.
+    for compression in ["MS:1003088", "MS:1003780", "MS:1003785", "MS:1003826"] {
+        let spectrum = read_spectrum(&array(
+            &["MS:1000521", "MS:1000514", compression],
+            "AADIQg==",
+        ));
+        assert!(
+            matches!(spectrum, Some(Err(MzmlError::Unsupported(_)))),
+            "{compression}: {spectrum:?}"
+        );
+    }
+}
+
+#[test]
+fn mzml_charge_has_no_sign_without_a_polarity() {
+    let block = read_spectrum(
+        "<precursor><selectedIonList><selectedIon>\
+         <cvParam accession=\"MS:1000744\" value=\"300.5\"/>\
+         <cvParam accession=\"MS:1000041\" value=\"2\"/>\
+         </selectedIon></selectedIonList></precursor>",
+    )
+    .and_then(Result::ok);
+    assert_eq!(block.and_then(|b| b.header.charge).as_deref(), Some("2"));
+}
