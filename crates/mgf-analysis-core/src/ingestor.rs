@@ -333,6 +333,12 @@ pub(crate) fn record_block<S: BuildHasher>(
             record_unrecognized_adduct(metrics, raw_adduct);
             return;
         };
+        if pol.is_none() {
+            // `[M]` or `[M+FA]` alone does not say which way the ion is charged.
+            metrics.record_skipped();
+            metrics.unresolved_ionization += 1;
+            return;
+        }
         Some(spec)
     };
 
