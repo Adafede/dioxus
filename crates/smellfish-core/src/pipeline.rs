@@ -249,17 +249,25 @@ fn build_connectivity_index(rows: &[MoleculeRow]) -> HashMap<String, Vec<usize>>
     map
 }
 
-fn apply_lotus_summary(row: &mut MoleculeRow, summary: crate::model::SourceSummary) {
-    let key_set = if summary.taxa_matched_inchikeys.is_empty() {
+fn apply_lotus_summary(row: &mut MoleculeRow, mut summary: crate::model::SourceSummary) {
+    let by_key = if summary.taxa_matched_inchikeys.is_empty() {
         &summary.matched_inchikeys
     } else {
         &summary.taxa_matched_inchikeys
     };
-    row.lotus_stereo_mismatch = !key_set.is_empty()
-        && !row.inchikey.is_empty()
-        && !key_set
-            .iter()
-            .any(|ik| ik.eq_ignore_ascii_case(&row.inchikey));
+    let own_key = by_key
+        .keys()
+        .find(|ik| ik.eq_ignore_ascii_case(&row.inchikey))
+        .cloned();
+    row.lotus_stereo_mismatch = !by_key.is_empty() && !row.inchikey.is_empty() && own_key.is_none();
+    if let Some(key) = own_key {
+        // The exact structure is on record: its stereoisomers' records are not its own.
+        summary.taxa = summary
+            .taxa_matched_inchikeys
+            .remove(&key)
+            .unwrap_or_default();
+        summary.compounds = summary.matched_inchikeys.remove(&key).unwrap_or_default();
+    }
     row.lotus_taxa = summary.taxa.into_iter().collect();
     let with_taxa = &summary.compounds_with_taxa;
     row.lotus_compounds = summary
@@ -298,14 +306,21 @@ fn merge_enrichment(
     outcome: &mut EnrichmentOutcome,
     connectivity_index: &HashMap<String, Vec<usize>>,
 ) {
+    for row in rows.iter_mut() {
+        let no_key = InChIKey14::from_inchikey(&row.inchikey).is_none();
+        row.lotus_unchecked = no_key || outcome.enrichment.lotus.is_none();
+        row.pubchem_unchecked = no_key || outcome.enrichment.pubchem.is_none();
+    }
+    let mut lotus = outcome.enrichment.lotus.take().unwrap_or_default();
+    let mut pubchem = outcome.enrichment.pubchem.take().unwrap_or_default();
     for (connectivity, indices) in connectivity_index {
         let Some((&last_idx, rest)) = indices.split_last() else {
             continue;
         };
-        if let Some(summary) = outcome.enrichment.lotus.remove(connectivity) {
+        if let Some(summary) = lotus.remove(connectivity) {
             apply_summary_to_indices(rows, rest, last_idx, summary, apply_lotus_summary);
         }
-        if let Some(summary) = outcome.enrichment.pubchem.remove(connectivity) {
+        if let Some(summary) = pubchem.remove(connectivity) {
             apply_summary_to_indices(rows, rest, last_idx, summary, apply_pubchem_summary);
         }
     }

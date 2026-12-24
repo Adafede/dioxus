@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
+use crate::model::{CheckStatus, MoleculeRow, RawRow, parse_rdkit_inspect_json};
+use crate::pipeline::{RowInspection, finalize_pass2, prepare_pass1};
 use crate::qlever::enrich_sources;
 use crate::sparql::{QLEVER_PUBCHEM, QLEVER_WIKIDATA, WDQS_WIKIDATA};
 use futures_executor::block_on;
@@ -74,7 +76,11 @@ fn enrich_sources_parses_qlever_and_pubchem_hits() {
         "happy path must query QLever Wikidata and PubChem sequentially without ASK probes or WDQS"
     );
 
-    let lotus = outcome.enrichment.lotus.get("RYYVLZVUVIJVGH");
+    let lotus = outcome
+        .enrichment
+        .lotus
+        .as_ref()
+        .and_then(|m| m.get("RYYVLZVUVIJVGH"));
     assert!(
         lotus.is_some(),
         "LOTUS connectivity key should be populated"
@@ -103,12 +109,16 @@ fn enrich_sources_parses_qlever_and_pubchem_hits() {
         assert!(
             summary
                 .matched_inchikeys
-                .contains("RYYVLZVUVIJVGH-UHFFFAOYSA-N"),
+                .contains_key("RYYVLZVUVIJVGH-UHFFFAOYSA-N"),
             "matched_inchikeys should record the returned InChIKey"
         );
     }
 
-    let pubchem = outcome.enrichment.pubchem.get("RYYVLZVUVIJVGH");
+    let pubchem = outcome
+        .enrichment
+        .pubchem
+        .as_ref()
+        .and_then(|m| m.get("RYYVLZVUVIJVGH"));
     assert!(
         pubchem.is_some_and(|s| s.cids.contains("2519")),
         "PubChem CID 2519 should be populated"
@@ -173,7 +183,7 @@ fn enrich_sources_falls_back_to_wdqs_when_qlever_fails_and_reports_unreachable_p
         outcome.warnings
     );
     assert!(
-        outcome.enrichment.pubchem.is_empty(),
+        outcome.enrichment.pubchem.is_none(),
         "unreachable PubChem must yield empty PubChem map"
     );
 }
@@ -210,11 +220,19 @@ fn enrich_sources_reports_qlever_client_budget_429_as_http_not_30s_timeout() {
         outcome.warnings
     );
     assert!(
-        outcome.enrichment.lotus.contains_key("RYYVLZVUVIJVGH"),
+        outcome
+            .enrichment
+            .lotus
+            .as_ref()
+            .is_some_and(|m| m.contains_key("RYYVLZVUVIJVGH")),
         "LOTUS data should be populated from WDQS fallback"
     );
     assert!(
-        outcome.enrichment.pubchem.contains_key("RYYVLZVUVIJVGH"),
+        outcome
+            .enrichment
+            .pubchem
+            .as_ref()
+            .is_some_and(|m| m.contains_key("RYYVLZVUVIJVGH")),
         "PubChem data should still be populated"
     );
 }
@@ -288,10 +306,115 @@ fn enrich_sources_short_circuits_empty_inchikeys_and_validates_qids_cids() {
         &["RYYVLZVUVIJVGH-UHFFFAOYSA-N".to_string()],
         |_| {},
     ));
-    let lotus = outcome.enrichment.lotus.get("RYYVLZVUVIJVGH");
+    let lotus = outcome
+        .enrichment
+        .lotus
+        .as_ref()
+        .and_then(|m| m.get("RYYVLZVUVIJVGH"));
     assert!(lotus.is_some_and(|s| s.compounds.contains("Q60235")
         && !s.compounds.contains("Q")
         && !s.compounds.contains("not_a_qid")));
-    let pubchem = outcome.enrichment.pubchem.get("RYYVLZVUVIJVGH");
+    let pubchem = outcome
+        .enrichment
+        .pubchem
+        .as_ref()
+        .and_then(|m| m.get("RYYVLZVUVIJVGH"));
     assert!(pubchem.is_some_and(|s| s.cids.contains("2519") && !s.cids.contains("bad_cid")));
+}
+
+/// Screens one molecule with `inchikey` against scripted endpoint answers.
+fn screen(inchikey: &str, answers: Vec<(u16, &'static str)>) -> MoleculeRow {
+    let inspect = parse_rdkit_inspect_json(&format!(
+        r#"{{"inchikey":"{inchikey}","np_score":2.0,"np_confidence":0.9,"np_probability":0.9}}"#
+    ))
+    .unwrap_or_else(|err| unreachable!("valid JSON: {err}"));
+    let batch = prepare_pass1(vec![RowInspection {
+        raw: RawRow {
+            index: 1,
+            label: "x".to_string(),
+            smiles: "C".to_string(),
+        },
+        outcome: Ok(inspect),
+    }]);
+    let http = Scripted::new(answers);
+    let enrichment = block_on(enrich_sources(&http, &batch.unique_inchikeys, |_| {}));
+    finalize_pass2(batch, enrichment).rows.remove(0)
+}
+
+fn database_check(row: &MoleculeRow) -> Option<(CheckStatus, &str)> {
+    row.chemist_checks
+        .iter()
+        .find(|c| c.name == "Database")
+        .map(|c| (c.status, c.detail.as_str()))
+}
+
+#[test]
+fn a_failed_lookup_is_not_reported_as_absence() {
+    const KEY: &str = "RYYVLZVUVIJVGH-UHFFFAOYSA-N";
+    const NONE: &str = r#"{"results":{"bindings":[]}}"#;
+    const CID: &str = r#"{"results":{"bindings":[{"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_cid":{"value":"2519"}}]}}"#;
+
+    let absent = screen(KEY, vec![(200, NONE), (200, NONE)]);
+    assert_eq!(
+        database_check(&absent),
+        Some((CheckStatus::Fail, "Not in LOTUS or PubChem"))
+    );
+    assert!(absent.verdict.message.contains("no organism record"));
+
+    let lotus_down = screen(KEY, vec![(400, "bad"), (400, "bad"), (200, NONE)]);
+    assert_eq!(
+        database_check(&lotus_down),
+        Some((CheckStatus::Warn, "Not in PubChem, LOTUS not checked"))
+    );
+    assert!(
+        lotus_down.verdict.message.contains("LOTUS not checked"),
+        "{}",
+        lotus_down.verdict
+    );
+
+    let pubchem_down = screen(KEY, vec![(200, NONE), (400, "bad")]);
+    assert_eq!(
+        database_check(&pubchem_down),
+        Some((CheckStatus::Warn, "Not in LOTUS, PubChem not checked"))
+    );
+
+    for (answers, detail) in [
+        (vec![(200, NONE), (200, CID)], "PubChem only"),
+        (
+            vec![(400, "bad"), (400, "bad"), (200, CID)],
+            "In PubChem, LOTUS not checked",
+        ),
+    ] {
+        assert_eq!(
+            database_check(&screen(KEY, answers)),
+            Some((CheckStatus::Warn, detail))
+        );
+    }
+
+    let no_key = screen("", vec![]);
+    assert_eq!(
+        database_check(&no_key),
+        Some((CheckStatus::Warn, "LOTUS and PubChem not checked"))
+    );
+}
+
+#[test]
+fn an_exact_match_lists_its_own_taxa_and_compounds_only() {
+    let row = screen(
+        "RYYVLZVUVIJVGH-UHFFFAOYSA-N",
+        vec![
+            (
+                200,
+                r#"{"results":{"bindings":[
+                  {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"matched_inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"related_item":{"value":"http://www.wikidata.org/entity/Q1"},"source_taxon":{"value":"Coffea arabica"}},
+                  {"inchikey":{"value":"RYYVLZVUVIJVGH-UHFFFAOYSA-N"},"matched_inchikey":{"value":"RYYVLZVUVIJVGH-OTHERISOME-N"},"related_item":{"value":"http://www.wikidata.org/entity/Q2"},"source_taxon":{"value":"Bacillus"}}
+                ]}}"#,
+            ),
+            (200, r#"{"results":{"bindings":[]}}"#),
+        ],
+    );
+    assert!(!row.lotus_stereo_mismatch, "the exact structure matched");
+    assert_eq!(row.lotus_taxa, ["Coffea arabica"]);
+    let qids: Vec<&str> = row.lotus_compounds.iter().map(|c| c.qid.as_str()).collect();
+    assert_eq!(qids, ["Q1"]);
 }

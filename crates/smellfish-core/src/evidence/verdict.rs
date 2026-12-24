@@ -50,16 +50,28 @@ pub(crate) fn is_informative_lotus_scaffold(smiles: &str) -> bool {
 }
 
 /// Flat evidence inputs consumed by [`classify_np_evidence`].
+/// What LOTUS says about a molecule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LotusRecord {
+    /// The molecule itself has an organism record.
+    Exact,
+    /// Only another stereoisomer, sharing the 14-character connectivity, has one.
+    OtherStereoisomer,
+    /// LOTUS answered and holds none.
+    #[default]
+    Absent,
+    /// LOTUS was not consulted, so a record may exist.
+    Unchecked,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct EvidenceSignals {
     /// Calibrated natural-product probability (`None` when unavailable).
     pub(crate) probability: Option<f64>,
     /// Fraction of the Ertl fragments found in the model (`None` when unscored).
     pub(crate) ertl_confidence: Option<f64>,
-    /// Molecule itself is backed by a LOTUS organism record.
-    pub(crate) has_lotus: bool,
-    /// LOTUS record matched only via 14-char connectivity across stereoisomers.
-    pub(crate) lotus_stereo_mismatch: bool,
+    /// LOTUS organism record of the molecule.
+    pub(crate) lotus: LotusRecord,
     /// Molecule is a known `PubChem` compound. Not natural-product evidence:
     /// it only changes wording.
     pub(crate) has_pubchem: bool,
@@ -77,8 +89,12 @@ pub(crate) fn row_verdict(row: &MoleculeRow) -> Verdict {
             .np_score
             .map(|np| np.confidence)
             .filter(|c| c.is_finite()),
-        has_lotus: !row.lotus_taxa.is_empty(),
-        lotus_stereo_mismatch: row.lotus_stereo_mismatch,
+        lotus: match (row.lotus_taxa.is_empty(), row.lotus_stereo_mismatch) {
+            (false, false) => LotusRecord::Exact,
+            (false, true) => LotusRecord::OtherStereoisomer,
+            (true, _) if row.lotus_unchecked => LotusRecord::Unchecked,
+            (true, _) => LotusRecord::Absent,
+        },
         has_pubchem: !row.pubchem_cids.is_empty(),
     })
 }
@@ -94,19 +110,28 @@ fn probability_text(signals: &EvidenceSignals) -> String {
 #[must_use]
 pub(crate) fn classify_np_evidence(signals: &EvidenceSignals) -> Verdict {
     let p_text = probability_text(signals);
-    if signals.has_lotus {
-        return classify_with_lotus(signals, &p_text);
-    }
+    let unchecked = match signals.lotus {
+        LotusRecord::Exact | LotusRecord::OtherStereoisomer => {
+            return classify_with_lotus(signals, &p_text);
+        }
+        LotusRecord::Absent => false,
+        LotusRecord::Unchecked => true,
+    };
     let Some(p) = signals.probability else {
         return Verdict::new(
             VerdictCategory::Skeptical,
-            "No organism record and no NP probability (Ertl model unavailable)",
+            if unchecked {
+                "LOTUS not checked and no NP probability (Ertl model unavailable)"
+            } else {
+                "No organism record and no NP probability (Ertl model unavailable)"
+            },
         );
     };
-    let db = if signals.has_pubchem {
-        "no organism record, in PubChem"
-    } else {
-        "no organism record"
+    let db = match (unchecked, signals.has_pubchem) {
+        (true, true) => "LOTUS not checked, in PubChem",
+        (true, false) => "LOTUS not checked",
+        (false, true) => "no organism record, in PubChem",
+        (false, false) => "no organism record",
     };
     if let Some(confidence) = signals.ertl_confidence.filter(|c| *c < ERTL_MIN_CONFIDENCE) {
         return Verdict::new(
@@ -130,7 +155,7 @@ pub(crate) fn classify_np_evidence(signals: &EvidenceSignals) -> Verdict {
 }
 
 fn classify_with_lotus(signals: &EvidenceSignals, p_text: &str) -> Verdict {
-    if signals.lotus_stereo_mismatch {
+    if signals.lotus == LotusRecord::OtherStereoisomer {
         return Verdict::new(
             VerdictCategory::Caution,
             format!("LOTUS record for another stereoisomer only, verify provenance ({p_text})"),
