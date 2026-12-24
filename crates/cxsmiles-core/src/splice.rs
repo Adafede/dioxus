@@ -5,7 +5,7 @@
 
 use chematic::core::{AtomIdx, BondOrder, Molecule, MoleculeBuilder};
 
-use crate::graph::{atom_usize, u32_to_usize, usize_to_u32};
+use crate::graph::{atom_usize, renumber_stereo_order, u32_to_usize, usize_to_u32};
 
 fn build_unit_pos(atom_count: usize, unit: &[u32]) -> Vec<Option<usize>> {
     let mut pos = vec![None; atom_count];
@@ -127,6 +127,48 @@ fn bond_splice_chain(
     }
 }
 
+/// Records every stereocentre's neighbour order in the spliced chain, where a
+/// unit's outward neighbour is an anchor or the next copy along.
+fn set_chain_stereo(
+    b: &mut MoleculeBuilder,
+    scaffold: &Molecule,
+    sc: &[AtomIdx],
+    unit_pos: &[Option<usize>],
+    copy_atoms: &[Vec<AtomIdx>],
+    anchors: (u32, u32),
+    rpos: (usize, usize),
+) {
+    let at = |copy: usize, pos: usize| copy_atoms.get(copy).and_then(|c| c.get(pos)).copied();
+    let fixed = |atom: u32| sc.get(u32_to_usize(atom)).copied();
+    let last = copy_atoms.len().saturating_sub(1);
+    for (center, _) in scaffold.atoms() {
+        let Some(order) = scaffold.stereo_neighbor_order(center) else {
+            continue;
+        };
+        let Some(pos) = pos_in_table(unit_pos, center.0) else {
+            let copy = if center.0 == anchors.1 { last } else { 0 };
+            let order = renumber_stereo_order(order, |n| {
+                pos_in_table(unit_pos, n).map_or_else(|| fixed(n), |p| at(copy, p))
+            });
+            if let (Some(idx), Some(order)) = (fixed(center.0), order) {
+                b.set_stereo_neighbor_order(idx, order);
+            }
+            continue;
+        };
+        for k in 0..copy_atoms.len() {
+            let order = renumber_stereo_order(order, |n| match pos_in_table(unit_pos, n) {
+                Some(p) => at(k, p),
+                None if n == anchors.0 && k > 0 => at(k - 1, rpos.1),
+                None if n == anchors.1 && k < last => at(k + 1, rpos.0),
+                None => fixed(n),
+            });
+            if let (Some(idx), Some(order)) = (at(k, pos), order) {
+                b.set_stereo_neighbor_order(idx, order);
+            }
+        }
+    }
+}
+
 fn splice_zero(
     scaffold: &Molecule,
     unit_pos: &[Option<usize>],
@@ -160,6 +202,21 @@ fn splice_zero(
         )
     {
         let _ = b.add_bond(aa, ab, BondOrder::Single);
+    }
+    for (center, _) in scaffold.atoms() {
+        if let Some(idx) = sc.get(atom_usize(center)).copied().flatten()
+            && let Some(order) = scaffold.stereo_neighbor_order(center)
+            && let Some(order) = renumber_stereo_order(order, |n| {
+                let kept = match pos_in_table(unit_pos, n) {
+                    None => n,
+                    Some(_) if center.0 == anchor_a => anchor_b,
+                    Some(_) => anchor_a,
+                };
+                sc.get(u32_to_usize(kept)).copied().flatten()
+            })
+        {
+            b.set_stereo_neighbor_order(idx, order);
+        }
     }
     b.build()
 }
@@ -195,6 +252,15 @@ pub(crate) fn splice_repeat(scaffold: &Molecule, repeat_atoms: &[usize], n: usiz
                 let _ = b.add_bond(rb_k, ra_k1, BondOrder::Single);
             }
         }
+        set_chain_stereo(
+            &mut b,
+            scaffold,
+            &sc,
+            &unit_pos,
+            &copy_atoms,
+            (u32::MAX, u32::MAX),
+            (last, 0),
+        );
         return b.build();
     }
 
@@ -213,6 +279,15 @@ pub(crate) fn splice_repeat(scaffold: &Molecule, repeat_atoms: &[usize], n: usiz
     bond_splice_chain(
         &mut b,
         &sc,
+        &copy_atoms,
+        (anchor_a, anchor_b),
+        (rpos_a, rpos_b),
+    );
+    set_chain_stereo(
+        &mut b,
+        scaffold,
+        &sc,
+        &unit_pos,
         &copy_atoms,
         (anchor_a, anchor_b),
         (rpos_a, rpos_b),

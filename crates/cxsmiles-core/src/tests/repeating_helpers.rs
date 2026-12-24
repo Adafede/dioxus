@@ -337,3 +337,18 @@ fn locate_repeat_candidates_prunes_disallowed_heteroatoms_on_large_scaffold() {
         assert_eq!(cand.len(), 3, "each CF2 candidate has 3 atoms");
     }
 }
+
+#[test]
+fn a_centre_bonded_to_the_next_copy_keeps_its_handedness() {
+    // The same molecule written so that the tag refers to two neighbour orders.
+    for (scaffold, unit) in [
+        ("ClCS[C@H](CCC)F", [1, 2, 3, 7]),
+        ("ClCS[C@@H](F)CCC", [1, 2, 3, 4]),
+    ] {
+        assert_eq!(
+            canonical_smiles(&splice_repeat(&mol(scaffold), &unit, 3)),
+            canonical_smiles(&mol("CCC[C@H](F)SC[C@H](F)SC[C@H](F)SCCl")),
+            "{scaffold}"
+        );
+    }
+}

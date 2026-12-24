@@ -5,7 +5,9 @@
 
 use std::fmt::Write as _;
 
-use chematic::core::{AtomIdx, BondOrder, Chirality, Element, Molecule, MoleculeBuilder};
+use chematic::core::{
+    AtomIdx, BondOrder, Chirality, Element, Molecule, MoleculeBuilder, STEREO_VACANT_SENTINEL,
+};
 use chematic::smarts::{
     AtomPrimitive, AtomQuery, BondPrimitive, BondQuery, QueryAtom, QueryBond, QueryMolecule,
     find_matches,
@@ -158,6 +160,28 @@ impl UnionFind {
     }
 }
 
+/// Renumbers the neighbour order an `@`/`@@` tag refers to with `map`, leaving
+/// the implicit-hydrogen and lone-pair markers as they are.
+///
+/// A rebuilt molecule needs this order next to the copied tag: without it the
+/// writer cannot tell which enantiomer the tag means. `None` when a neighbour
+/// has no counterpart.
+pub(crate) fn renumber_stereo_order(
+    order: &[u32],
+    map: impl Fn(u32) -> Option<AtomIdx>,
+) -> Option<Vec<u32>> {
+    order
+        .iter()
+        .map(|&n| {
+            if n >= STEREO_VACANT_SENTINEL {
+                Some(n)
+            } else {
+                map(n).map(|idx| idx.0)
+            }
+        })
+        .collect()
+}
+
 /// Build a molecule from the kept subset of `mol`'s atoms and internal bonds.
 ///
 /// Adjusts explicit bracket hydrogen counts and clears invalid stereochemistry on
@@ -207,6 +231,15 @@ pub(crate) fn subgraph(mol: &Molecule, keep: &[bool]) -> Molecule {
             map.get(atom_usize(be.atom2)).copied().flatten(),
         ) {
             let _ = b.add_bond(ma, mc, be.order);
+        }
+    }
+    for (i, &new) in map.iter().enumerate() {
+        if let Some(new) = new
+            && let Some(order) = mol.stereo_neighbor_order(atom_idx(i))
+            && let Some(order) =
+                renumber_stereo_order(order, |n| map.get(u32_to_usize(n)).copied().flatten())
+        {
+            b.set_stereo_neighbor_order(new, order);
         }
     }
     b.build()
