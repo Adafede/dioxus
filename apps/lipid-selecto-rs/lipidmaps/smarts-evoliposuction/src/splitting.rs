@@ -126,7 +126,7 @@ impl<'a> SplitEmitter<'a> {
                 });
                 continue;
             }
-            // Exclude every member of the uncapped positive pool (by InChIKey / SMILES) so capped-out or isomeric positives never leak into negatives.
+            // Exclude every member of the uncapped positive pool (by InChIKey block / SMILES) so capped-out or isomeric positives never leak into negatives.
             let pos_keys: HashSet<&str> = spec.positives.iter().map(|&(_, key)| key).collect();
             let neg_pool: Vec<&str> = spec
                 .neg_pool_source
@@ -292,6 +292,9 @@ fn push_unique<'a, K: Eq + Hash + Copy>(
     }
 }
 
+/// Unique molecules per class. Stereoisomers share their `InChIKey` connectivity
+/// block and count as one molecule: `SMARTS` without chirality cannot tell them
+/// apart, so one on each side of a split would be scored on a structure already seen.
 fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
     let mut all_smiles: Vec<MoleculeSample<'_>> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
@@ -309,7 +312,7 @@ fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
             .inchi_key
             .as_deref()
             .filter(|k| !k.is_empty())
-            .unwrap_or(smi);
+            .map_or(smi, |k| k.split_once('-').map_or(k, |(block, _)| block));
         let sample = (smi, dedup_key);
         if seen.insert(dedup_key) {
             all_smiles.push(sample);
