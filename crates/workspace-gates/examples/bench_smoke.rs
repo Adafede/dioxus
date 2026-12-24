@@ -214,8 +214,8 @@ fn bench_smellfish() -> Result<(), Box<dyn std::error::Error>> {
             batch,
             EnrichmentOutcome {
                 enrichment: Enrichment {
-                    lotus,
-                    pubchem: HashMap::new(),
+                    lotus: Some(lotus),
+                    pubchem: Some(HashMap::new()),
                 },
                 endpoints: Vec::new(),
                 warnings: Vec::new(),

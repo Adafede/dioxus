@@ -60,8 +60,12 @@ pub struct MoleculeRow {
     pub lotus_compounds: Vec<LotusCompound>,
     /// `true` when LOTUS matched only by 14-char connectivity across stereoisomers.
     pub lotus_stereo_mismatch: bool,
+    /// `true` when LOTUS did not answer or the molecule has no `InChIKey` to look up.
+    pub lotus_unchecked: bool,
     /// Matched `PubChem` CIDs.
     pub pubchem_cids: Vec<String>,
+    /// `true` when `PubChem` did not answer or the molecule has no `InChIKey` to look up.
+    pub pubchem_unchecked: bool,
     /// Ertl NP-likeness score and coverage (`None` if model unavailable or invalid SMILES).
     pub np_score: Option<NpScore>,
     /// Calibrated natural-product probability under a 1:1 prior
@@ -139,19 +143,19 @@ pub struct SourceSummary {
     pub cids: BTreeSet<String>,
     /// Wikidata QIDs that also carry taxon records.
     pub compounds_with_taxa: BTreeSet<String>,
-    /// Full `InChIKey` values returned by LOTUS/Wikidata for connectivity matches.
-    pub matched_inchikeys: BTreeSet<String>,
-    /// Full `InChIKey` values carrying at least one LOTUS/Wikidata source taxon.
-    pub taxa_matched_inchikeys: BTreeSet<String>,
+    /// Wikidata QIDs of each full `InChIKey` returned for the connectivity layer.
+    pub matched_inchikeys: BTreeMap<String, BTreeSet<String>>,
+    /// Source organism names of each full `InChIKey` that has any.
+    pub taxa_matched_inchikeys: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// Database lookup maps across LOTUS and `PubChem`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Enrichment {
-    /// `InChIKey14 -> SourceSummary` from LOTUS / Wikidata.
-    pub lotus: HashMap<String, SourceSummary>,
-    /// `InChIKey14 -> SourceSummary` from `PubChem`.
-    pub pubchem: HashMap<String, SourceSummary>,
+    /// `InChIKey14 -> SourceSummary` from LOTUS / Wikidata; `None` when it did not answer.
+    pub lotus: Option<HashMap<String, SourceSummary>>,
+    /// `InChIKey14 -> SourceSummary` from `PubChem`; `None` when it did not answer.
+    pub pubchem: Option<HashMap<String, SourceSummary>>,
 }
 
 /// Reachability telemetry for a single remote SPARQL endpoint.

@@ -35,7 +35,7 @@ pub async fn enrich_sources(
                 "online"
             };
             (
-                data,
+                Some(data),
                 EndpointStatus {
                     name: "PubChem".to_string(),
                     endpoint: QLEVER_PUBCHEM.to_string(),
@@ -47,7 +47,7 @@ pub async fn enrich_sources(
         Err(err) => {
             warnings.push(format!("PubChem search failed: {err}"));
             (
-                HashMap::new(),
+                None,
                 EndpointStatus {
                     name: "PubChem".to_string(),
                     endpoint: QLEVER_PUBCHEM.to_string(),
@@ -80,7 +80,7 @@ async fn fetch_lotus_wdqs_fallback(
     qlever_reason: &str,
     warnings: &mut Vec<String>,
     set_status: &mut impl FnMut(&str),
-) -> (HashMap<String, SourceSummary>, EndpointStatus) {
+) -> (Option<HashMap<String, SourceSummary>>, EndpointStatus) {
     set_status("Querying LOTUS (WDQS fallback)…");
     match fetch_lotus_hits(http, WDQS_WIKIDATA, LotusDialect::Wdqs, inchikeys).await {
         Ok(data) => {
@@ -89,12 +89,12 @@ async fn fetch_lotus_wdqs_fallback(
             } else {
                 "online (WDQS fallback)"
             };
-            (data, lotus_status(WDQS_WIKIDATA, true, detail))
+            (Some(data), lotus_status(WDQS_WIKIDATA, true, detail))
         }
         Err(wdqs_err) => {
             warnings.push(format!("LOTUS WDQS also failed: {wdqs_err}"));
             (
-                HashMap::new(),
+                None,
                 lotus_status(
                     QLEVER_WIKIDATA,
                     false,
@@ -110,7 +110,7 @@ async fn fetch_lotus_with_fallback(
     inchikeys: &[String],
     warnings: &mut Vec<String>,
     set_status: &mut impl FnMut(&str),
-) -> (HashMap<String, SourceSummary>, EndpointStatus) {
+) -> (Option<HashMap<String, SourceSummary>>, EndpointStatus) {
     set_status("Querying LOTUS (QLever)…");
     match fetch_lotus_hits(http, QLEVER_WIKIDATA, LotusDialect::Qlever, inchikeys).await {
         Ok(data) => {
@@ -119,7 +119,7 @@ async fn fetch_lotus_with_fallback(
             } else {
                 "online"
             };
-            (data, lotus_status(QLEVER_WIKIDATA, true, detail))
+            (Some(data), lotus_status(QLEVER_WIKIDATA, true, detail))
         }
         Err(qlever_err) => {
             warnings.push(format!(
@@ -160,7 +160,8 @@ async fn fetch_lotus_hits(
             if has_taxon {
                 entry.taxa.insert(source_taxon.to_string());
             }
-            if let Some(qid) = extract_wikidata_qid(related_uri) {
+            let qid = extract_wikidata_qid(related_uri);
+            if let Some(qid) = qid {
                 entry.compounds.insert(qid.to_string());
                 if has_taxon {
                     entry.compounds_with_taxa.insert(qid.to_string());
@@ -168,9 +169,17 @@ async fn fetch_lotus_hits(
             }
             let matched_ik = binding_str(&binding, "matched_inchikey");
             if !matched_ik.is_empty() {
-                entry.matched_inchikeys.insert(matched_ik.to_string());
+                entry
+                    .matched_inchikeys
+                    .entry(matched_ik.to_string())
+                    .or_default()
+                    .extend(qid.map(str::to_string));
                 if has_taxon {
-                    entry.taxa_matched_inchikeys.insert(matched_ik.to_string());
+                    entry
+                        .taxa_matched_inchikeys
+                        .entry(matched_ik.to_string())
+                        .or_default()
+                        .insert(source_taxon.to_string());
                 }
             }
         }

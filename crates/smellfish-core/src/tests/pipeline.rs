@@ -6,7 +6,7 @@ use crate::model::{
     VerdictCategory, parse_bridge_diagnostics_json, parse_rdkit_inspect_json,
 };
 use crate::pipeline::{RowInspection, finalize_pass2, prepare_pass1};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 fn fixture_inspections() -> Vec<RowInspection> {
     let valid_json = r#"{
@@ -77,7 +77,10 @@ fn fixture_enrichment() -> EnrichmentOutcome {
             compounds: BTreeSet::from(["Q60235".to_string(), "Q999999".to_string()]),
             cids: BTreeSet::new(),
             compounds_with_taxa: BTreeSet::from(["Q60235".to_string()]),
-            matched_inchikeys: BTreeSet::from(["RYYVLZVUVIJVGH-DIFFERENTSA-N".to_string()]),
+            matched_inchikeys: BTreeMap::from([(
+                "RYYVLZVUVIJVGH-DIFFERENTSA-N".to_string(),
+                BTreeSet::new(),
+            )]),
             ..SourceSummary::default()
         },
     );
@@ -88,7 +91,7 @@ fn fixture_enrichment() -> EnrichmentOutcome {
             compounds: BTreeSet::new(),
             cids: BTreeSet::new(),
             compounds_with_taxa: BTreeSet::new(),
-            matched_inchikeys: BTreeSet::new(),
+            matched_inchikeys: BTreeMap::new(),
             ..SourceSummary::default()
         },
     );
@@ -101,8 +104,8 @@ fn fixture_enrichment() -> EnrichmentOutcome {
     )]);
     EnrichmentOutcome {
         enrichment: Enrichment {
-            lotus: lotus_map,
-            pubchem: pubchem_map,
+            lotus: Some(lotus_map),
+            pubchem: Some(pubchem_map),
         },
         endpoints: vec![EndpointStatus::default()],
         warnings: Vec::new(),
@@ -247,11 +250,20 @@ fn taxa_matched_inchikeys_preserves_stereo_mismatch_when_other_isomer_has_taxa()
             taxa: BTreeSet::from(["Coffea arabica".to_string()]),
             compounds: BTreeSet::from(["Q1".to_string(), "Q2".to_string()]),
             compounds_with_taxa: BTreeSet::from(["Q2".to_string()]),
-            matched_inchikeys: BTreeSet::from([
-                "RYYVLZVUVIJVGH-UHFFFAOYSA-N".to_string(),
-                "RYYVLZVUVIJVGH-OTHERISOME-N".to_string(),
+            matched_inchikeys: BTreeMap::from([
+                (
+                    "RYYVLZVUVIJVGH-UHFFFAOYSA-N".to_string(),
+                    BTreeSet::from(["Q1".to_string()]),
+                ),
+                (
+                    "RYYVLZVUVIJVGH-OTHERISOME-N".to_string(),
+                    BTreeSet::from(["Q2".to_string()]),
+                ),
             ]),
-            taxa_matched_inchikeys: BTreeSet::from(["RYYVLZVUVIJVGH-OTHERISOME-N".to_string()]),
+            taxa_matched_inchikeys: BTreeMap::from([(
+                "RYYVLZVUVIJVGH-OTHERISOME-N".to_string(),
+                BTreeSet::from(["Coffea arabica".to_string()]),
+            )]),
             ..SourceSummary::default()
         },
     );
@@ -259,8 +271,8 @@ fn taxa_matched_inchikeys_preserves_stereo_mismatch_when_other_isomer_has_taxa()
         batch,
         EnrichmentOutcome {
             enrichment: Enrichment {
-                lotus,
-                pubchem: HashMap::new(),
+                lotus: Some(lotus),
+                pubchem: Some(HashMap::new()),
             },
             ..EnrichmentOutcome::default()
         },

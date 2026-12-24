@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-use crate::evidence::verdict::{EvidenceSignals, classify_np_evidence, row_verdict};
+use crate::evidence::verdict::{EvidenceSignals, LotusRecord, classify_np_evidence, row_verdict};
 use crate::model::{MoleculeRow, NpScore, SourceClass, Verdict, VerdictCategory};
 
 fn signals(probability: f64) -> EvidenceSignals {
@@ -61,7 +61,7 @@ fn verdict_rank_never_drops_as_probability_rises() {
 #[test]
 fn a_lotus_record_is_reported_as_a_known_np() {
     let known = EvidenceSignals {
-        has_lotus: true,
+        lotus: LotusRecord::Exact,
         ..signals(0.6)
     };
     let verdict = classify_np_evidence(&known);
@@ -73,7 +73,7 @@ fn a_lotus_record_is_reported_as_a_known_np() {
     );
 
     let without_model = EvidenceSignals {
-        has_lotus: true,
+        lotus: LotusRecord::Exact,
         ..EvidenceSignals::default()
     };
     assert_eq!(category(&without_model), VerdictCategory::Likely);
@@ -87,8 +87,7 @@ fn a_lotus_record_is_reported_as_a_known_np() {
 #[test]
 fn lotus_records_to_verify_are_cautions() {
     let other_stereoisomer = EvidenceSignals {
-        has_lotus: true,
-        lotus_stereo_mismatch: true,
+        lotus: LotusRecord::OtherStereoisomer,
         ..signals(0.99)
     };
     let verdict = classify_np_evidence(&other_stereoisomer);
@@ -100,7 +99,7 @@ fn lotus_records_to_verify_are_cautions() {
     );
 
     let synthetic_looking = EvidenceSignals {
-        has_lotus: true,
+        lotus: LotusRecord::Exact,
         ..signals(0.05)
     };
     let verdict = classify_np_evidence(&synthetic_looking);

@@ -83,8 +83,16 @@ pub(crate) fn run_checks(row: &MoleculeRow) -> Vec<ChemistCheck> {
         ),
         (true, false, true) => (CheckStatus::Pass, "LOTUS + PubChem"),
         (true, false, false) => (CheckStatus::Pass, "LOTUS taxa"),
+        (false, _, true) if row.lotus_unchecked => {
+            (CheckStatus::Warn, "In PubChem, LOTUS not checked")
+        }
         (false, _, true) => (CheckStatus::Warn, "PubChem only"),
-        (false, _, false) => (CheckStatus::Fail, "Not in LOTUS or PubChem"),
+        (false, _, false) => match (row.lotus_unchecked, row.pubchem_unchecked) {
+            (true, true) => (CheckStatus::Warn, "LOTUS and PubChem not checked"),
+            (true, false) => (CheckStatus::Warn, "Not in PubChem, LOTUS not checked"),
+            (false, true) => (CheckStatus::Warn, "Not in LOTUS, PubChem not checked"),
+            (false, false) => (CheckStatus::Fail, "Not in LOTUS or PubChem"),
+        },
     };
 
     vec![
