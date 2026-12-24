@@ -30,7 +30,7 @@ Two kinds of evidence were mixed in the tree:
 
 ## Consequences
 
-- On the held-out fold the model reaches AUC 0.972 and Brier skill 0.758. The Ertl score alone, refitted as a probability, reaches AUC 0.969 and Brier skill 0.749. Most of the gain over the old tree is calibration, not ranking: the extra descriptors add little.
+- On the held-out fold the model reaches AUC 0.971 and Brier skill 0.759. The Ertl score alone, refitted as a probability, reaches AUC 0.965 and Brier skill 0.726. Most of the gain over the old tree is calibration, not ranking: the extra descriptors add little.
 - Motif counts no longer change the verdict directly. They are model features, and the evidence notes and chemist's checklist still list them.
 - Negatives come from ChEMBL, which holds natural products not in LOTUS. Measured AUC is therefore a lower bound on separation from synthetic chemistry, and p near 0.5 for a ChEMBL compound is not evidence of an error.
 - Retraining changes verdicts. Any change to the features, data or bands must go through `bench np`, and the floors must hold.

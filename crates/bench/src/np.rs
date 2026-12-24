@@ -51,9 +51,11 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 /// Canonical SMILES of the stereo-free Bemis–Murcko scaffold of the parent
-/// fragment, or of the parent itself when it has no ring.
+/// fragment, or of the parent itself when it has no ring. Aromaticity is
+/// perceived first, so Kekulé and aromatic input give the same key.
 fn scaffold_key(mol: &Molecule) -> String {
-    let parent = chematic::chem::hydrogen::remove_hydrogens(&parent_fragment(mol));
+    let mut parent = chematic::chem::hydrogen::remove_hydrogens(&parent_fragment(mol));
+    chematic::perception::aromatize(&mut parent);
     let flat = chematic::chem::standardize::remove_stereo(&parent);
     let scaffold = chematic::chem::murcko_scaffold(&flat);
     let target = if scaffold.atom_count() == 0 {
