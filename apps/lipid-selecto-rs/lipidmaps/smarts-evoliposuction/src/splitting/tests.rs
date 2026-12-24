@@ -444,4 +444,30 @@ mod cases {
             "negative pool must exclude molecules sharing an INCHI_KEY with positives"
         );
     }
+
+    #[test]
+    fn split_dataset_treats_stereoisomers_as_one_molecule() {
+        let tsv = "SMILES\tINCHI_KEY\tCATEGORY\tMAIN_CLASS\tSUB_CLASS\n\
+                   C[C@H](N)O\tAAAAAAAAAAAAAA-BBBBBBBBSA-N\tCatA\tMainA\t\n\
+                   C[C@@H](N)O\tAAAAAAAAAAAAAA-CCCCCCCCSA-N\tCatA\tMainA\t\n\
+                   CC(N)O\tAAAAAAAAAAAAAA-UHFFFAOYSA-N\tCatB\tMainB\t\n\
+                   CCCC\tDDDDDDDDDDDDDD-UHFFFAOYSA-N\tCatB\tMainB\t\n";
+        let config = SplitConfig {
+            min_positive: 1,
+            neg_ratio: 10.0,
+            ..Default::default()
+        };
+        let res = split_dataset(&parse_lmsd_tsv(tsv).unwrap(), &config);
+        let main_a = res.classes.iter().find(|c| c.label == "MainA").unwrap();
+        assert_eq!(
+            main_a.positive,
+            ["C[C@H](N)O"],
+            "a second stereoisomer could land in another fold"
+        );
+        assert_eq!(
+            main_a.negative,
+            ["CCCC"],
+            "a stereoisomer of a positive is not a negative"
+        );
+    }
 }
