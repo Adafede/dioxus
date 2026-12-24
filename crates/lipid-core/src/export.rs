@@ -41,6 +41,13 @@ fn tags_for(
     classification: Option<LipidClassification>,
     classes: &[ChemicalClass],
 ) -> ClassTags {
+    if let Some(guess) = classification.filter(|c| !c.derived_from_smiles) {
+        return ClassTags {
+            category: format!("{} (formula only)", guess.family.category()),
+            main_class: "-".to_string(),
+            sub_class: "-",
+        };
+    }
     let mut matched = classes.iter().filter(|c| mask.contains(c.index)).peekable();
     if matched.peek().is_none() {
         let category = classification.map_or_else(
