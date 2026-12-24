@@ -14,6 +14,7 @@ fn methyl() -> FloatingDef {
         atoms: vec![mol("C").atom(AtomIdx(0)).clone()],
         bonds: Vec::new(),
         attachment: 0,
+        stereo: Vec::new(),
     }
 }
 
@@ -158,6 +159,7 @@ fn single_atom_frag(smiles: &str) -> FloatingDef {
         atoms: vec![mol(smiles).atom(AtomIdx(0)).clone()],
         bonds: Vec::new(),
         attachment: 0,
+        stereo: Vec::new(),
     }
 }
 

@@ -16,8 +16,8 @@ use crate::fragment::{
     reorder_attachment_first, reverse_match_table,
 };
 use crate::graph::{
-    atom_usize, best_match, components, multiset, subgraph, u32_to_usize, unmatched_components,
-    usize_to_u32, write_joined_usize,
+    atom_idx, atom_usize, best_match, components, multiset, renumber_stereo_order, subgraph,
+    u32_to_usize, unmatched_components, usize_to_u32, write_joined_usize,
 };
 use crate::roundtrip::{enumerate, evaluate_construct_canons};
 use crate::types::{AttachmentTarget, ConstructKind, CxResult, FloatingPart};
@@ -192,10 +192,26 @@ pub(crate) fn floating_def(
         .map_or(BondOrder::Single, |(_, bi)| rep.bond(bi).order);
     let (atoms, bonds, att) = extract_subgraph(rep, frag);
     let (atoms, bonds, attachment) = reorder_attachment_first(atoms, bonds, att);
+    let numbering: Vec<u32> = std::iter::once(attach)
+        .chain(frag.iter().copied().filter(|&a| a != attach))
+        .collect();
+    let local = |atom: u32| {
+        let at = numbering.iter().position(|&a| a == atom);
+        Some(atom_idx(at.unwrap_or(numbering.len())))
+    };
+    let stereo = numbering
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &a)| {
+            let order = rep.stereo_neighbor_order(AtomIdx(a))?;
+            Some((i, renumber_stereo_order(order, local)?))
+        })
+        .collect();
     let def = FloatingDef {
         atoms,
         bonds,
         attachment,
+        stereo,
     };
     if matches!(
         scaffold_order,

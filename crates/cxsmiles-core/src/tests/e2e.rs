@@ -348,3 +348,49 @@ fn parse_list_rejects_excessive_input_count_and_bytes() {
         "excessive line count must fail before O(N^2) clustering"
     );
 }
+
+#[test]
+fn stereocentres_keep_their_handedness() {
+    // `#` is the tag and `%` a triple bond; the second item is the part of the
+    // CX-SMILES that holds the centre, where the text can be checked directly.
+    for (series, part) in [
+        (
+            "C[C#H](N)C(=O)NCc1ccc(C%N)cc1\nC[C#H](N)C(=O)NCc1cccc(C%N)c1",
+            Some("C[C#H](N)C(=O)NCc1ccccc1"),
+        ),
+        (
+            "c1ccccc1-c1ccccc1[C#H](O)C\nc1ccccc1-c1cccc([C#H](O)C)c1\nc1ccccc1-c1ccc([C#H](O)C)cc1",
+            Some("[*][C#H](O)C"),
+        ),
+        // Centre in the unit.
+        (
+            "CCO[C#H](F)CCl\nCCO[C#H](F)O[C#H](F)CCl\nCCO[C#H](F)O[C#H](F)O[C#H](F)CCl",
+            None,
+        ),
+        // Centres next to the unit, which the second series can lack.
+        ("O[C#H](C)COCC\nO[C#H](C)COCOCC\nO[C#H](C)COCOCOCC", None),
+        (
+            "C[C#H](Br)[C#H](F)CCC\nC[C#H](Br)SCO[C#H](F)CCC\nC[C#H](Br)SCOSCO[C#H](F)CCC",
+            None,
+        ),
+    ] {
+        for hand in ["@", "@@"] {
+            let write = |text: &str| text.replace('#', hand).replace('%', "#");
+            let canonical = |text: &str| canonical_smiles(&mol(text));
+            let inputs = lines(&write(series));
+            let result = generate(&inputs).unwrap();
+            let mut expected: Vec<String> = inputs.iter().map(|s| canonical(s)).collect();
+            expected.sort_unstable();
+            assert_eq!(result.enumerated, expected, "{inputs:?}");
+            if let Some(part) = part.map(write) {
+                assert!(
+                    std::iter::once(&result.scaffold_smiles)
+                        .chain(result.floating.iter().map(|f| &f.fragment_smiles))
+                        .any(|text| canonical(text) == canonical(&part)),
+                    "{part} is not in {}",
+                    result.cx_smiles
+                );
+            }
+        }
+    }
+}

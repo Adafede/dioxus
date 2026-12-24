@@ -7,8 +7,8 @@ use chematic::core::{AtomIdx, BondOrder, Chirality, Molecule, MoleculeBuilder};
 use chematic::smiles::canonical_smiles;
 
 use crate::error::CxError;
-use crate::fragment::{FloatingDef, add_atoms_and_bonds};
-use crate::graph::atom_usize;
+use crate::fragment::{FloatingDef, add_atoms_and_bonds, set_fragment_stereo};
+use crate::graph::{atom_idx, atom_usize};
 use crate::splice::splice_repeat;
 use crate::types::{AttachmentTarget, ConstructKind, Coverage, RepeatUnit};
 
@@ -24,7 +24,7 @@ pub(crate) fn enumerate(
     let ranges: Vec<&[usize]> = targets.iter().map(|t| t.0.as_slice()).collect();
     let mut rem_h = Vec::with_capacity(scaffold.atom_count());
     let base_rem_h: Vec<u8> = (0..scaffold.atom_count())
-        .map(|i| scaffold.implicit_hydrogen_count(crate::graph::atom_idx(i)))
+        .map(|i| scaffold.implicit_hydrogen_count(atom_idx(i)))
         .collect();
     if ranges.is_empty() {
         return Ok(dedup_sort(
@@ -159,15 +159,23 @@ fn build_one(
             let _ = b.add_bond(ma, mc, be.order);
         }
     }
-    let mut part_attach: Vec<AtomIdx> = Vec::with_capacity(defs.len());
-    for def in defs {
-        let pmap = add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds);
-        part_attach.push(*pmap.get(def.attachment)?);
+    for (i, &idx) in sc.iter().enumerate() {
+        if let Some(order) = scaffold.stereo_neighbor_order(atom_idx(i))
+            && added_cost.get(i) == Some(&0)
+        {
+            b.set_stereo_neighbor_order(idx, order.to_vec());
+        }
     }
+    let mut parts: Vec<Vec<AtomIdx>> = defs
+        .iter()
+        .map(|def| add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds))
+        .collect();
     for (idx, pos) in resolved_edges {
-        let attach = *part_attach.get(idx)?;
+        let (def, part) = (defs.get(idx)?, parts.get_mut(idx)?);
         let p = *sc.get(pos)?;
-        let _ = b.add_bond(attach, p, BondOrder::Single);
+        let _ = b.add_bond(*part.get(def.attachment)?, p, BondOrder::Single);
+        part.push(p);
+        set_fragment_stereo(&mut b, def, part);
     }
     Some(b.build())
 }

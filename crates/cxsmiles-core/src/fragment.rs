@@ -10,7 +10,7 @@ use chematic::core::{Atom, AtomIdx, BondOrder, Molecule, MoleculeBuilder};
 use chematic::smiles::write;
 use rustc_hash::FxHashMap;
 
-use crate::graph::atom_usize;
+use crate::graph::{atom_usize, renumber_stereo_order, u32_to_usize};
 
 /// A floating fragment ready for serialisation and expansion.
 #[derive(Clone)]
@@ -20,14 +20,33 @@ pub(crate) struct FloatingDef {
     /// Index into `atoms`, joined to the scaffold by a single bond (the only
     /// bond a CX-SMILES `m:` attachment expresses).
     pub(crate) attachment: usize,
+    /// Neighbour order behind the chirality tag of each stereocentre: its
+    /// index into `atoms`, then its neighbours by the same numbering, where
+    /// `atoms.len()` is the scaffold atom the fragment is attached to.
+    pub(crate) stereo: Vec<(usize, Vec<u32>)>,
 }
 
-/// Write a fragment molecule with the attachment atom at index 0.
-pub(crate) fn write_fragment_first(def: &FloatingDef) -> String {
-    if def.atoms.is_empty() {
-        return String::new();
+/// Records the neighbour orders of `def`'s stereocentres. `idx` holds the atoms
+/// of `def` as added to `builder`, then the scaffold atom they are attached to.
+pub(crate) fn set_fragment_stereo(
+    builder: &mut MoleculeBuilder,
+    def: &FloatingDef,
+    idx: &[AtomIdx],
+) {
+    for (center, order) in &def.stereo {
+        if let Some(&center) = idx.get(*center)
+            && let Some(order) = renumber_stereo_order(order, |n| idx.get(u32_to_usize(n)).copied())
+        {
+            builder.set_stereo_neighbor_order(center, order);
+        }
     }
+}
+
+/// Floating fragment SMILES for display and base assembly: the `[*]` that
+/// stands for the scaffold, then the attachment atom and the rest.
+pub(crate) fn fragment_smiles(def: &FloatingDef) -> String {
     let mut b = MoleculeBuilder::new();
+    let star = b.add_atom(Atom::wildcard());
     let n = def.atoms.len();
     let mut remap = vec![0usize; n];
     let mut idx = Vec::with_capacity(n);
@@ -51,12 +70,13 @@ pub(crate) fn write_fragment_first(def: &FloatingDef) -> String {
             let _ = b.add_bond(x, y, order);
         }
     }
+    if let Some(&attachment) = idx.first() {
+        let _ = b.add_bond(star, attachment, BondOrder::Single);
+    }
+    let mut by_def: Vec<AtomIdx> = remap.iter().filter_map(|&i| idx.get(i).copied()).collect();
+    by_def.push(star);
+    set_fragment_stereo(&mut b, def, &by_def);
     write(&b.build())
-}
-
-/// Floating fragment SMILES for display and base assembly: `[*]<frag>`.
-pub(crate) fn fragment_smiles(def: &FloatingDef) -> String {
-    format!("[*]{}", write_fragment_first(def))
 }
 
 /// Assemble base SMILES plus star and attachment atom indices for `m:` blocks

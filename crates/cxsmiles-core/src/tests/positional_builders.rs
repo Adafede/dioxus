@@ -5,7 +5,6 @@ use super::mol;
 use crate::error::CxError;
 use crate::fragment::{
     FloatingDef, build_base_smiles, extract_subgraph, fragment_smiles, reorder_attachment_first,
-    write_fragment_first,
 };
 use crate::graph::molecule_to_query;
 use crate::positional::{build_positional_with_options, equiv_positions, floating_def};
@@ -70,10 +69,11 @@ fn a_fragment_is_written_with_a_star_and_the_attachment_first() {
         atoms,
         bonds,
         attachment: attach,
+        stereo: Vec::new(),
     };
-    let smi = write_fragment_first(&def);
+    let smi = fragment_smiles(&def);
     assert!(
-        smi.starts_with("CO"),
+        smi.starts_with("[*]CO"),
         "the attachment (carbon atom 1, attached to kept atom 0) is placed first: {smi}"
     );
 }
@@ -86,6 +86,7 @@ fn base_smiles_offsets_the_star_indices_by_the_scaffold_length() {
         atoms,
         bonds,
         attachment: attach,
+        stereo: Vec::new(),
     };
     let (_smiles, star_idx, attach_idx) = build_base_smiles("CO", &[def], 2);
     assert_eq!(star_idx, vec![2], "the star follows the scaffold");
@@ -100,6 +101,7 @@ fn two_defs_skip_past_each_fragments_star_and_atoms() {
         atoms,
         bonds,
         attachment: attach,
+        stereo: Vec::new(),
     };
     let two = one.clone();
     let (_smiles, star_idx, attach_idx) = build_base_smiles("C", &[one, two], 1);
@@ -131,11 +133,12 @@ fn reorder_and_write_fragment_handle_empty_and_out_of_range_attachment() {
         atoms: Vec::new(),
         bonds: Vec::new(),
         attachment: 0,
+        stereo: Vec::new(),
     };
     assert_eq!(
-        write_fragment_first(&empty_def),
-        "",
-        "empty fragment writes empty SMILES without panicking"
+        fragment_smiles(&empty_def),
+        "[*]",
+        "empty fragment writes a bare star without panicking"
     );
     let (a, b, att) = reorder_attachment_first(Vec::new(), Vec::new(), 2);
     assert_eq!(a.len(), 0);
@@ -148,10 +151,11 @@ fn reorder_and_write_fragment_handle_empty_and_out_of_range_attachment() {
         atoms: atoms.clone(),
         bonds: bonds.clone(),
         attachment: 99,
+        stereo: Vec::new(),
     };
     assert_eq!(
-        write_fragment_first(&oob_def),
-        "CO",
+        fragment_smiles(&oob_def),
+        "[*]CO",
         "out-of-range attachment still writes safely without panicking"
     );
     let (a2, b2, att2) = reorder_attachment_first(atoms, bonds, 99);
@@ -161,17 +165,18 @@ fn reorder_and_write_fragment_handle_empty_and_out_of_range_attachment() {
 }
 
 #[test]
-fn write_fragment_first_remaps_nonzero_in_range_attachment() {
+fn fragment_smiles_remaps_nonzero_in_range_attachment() {
     let m = mol("CCO");
     let (atoms, bonds, _) = extract_subgraph(&m, &[1, 2]);
     let def = FloatingDef {
         atoms,
         bonds,
         attachment: 1,
+        stereo: Vec::new(),
     };
     assert_eq!(
-        write_fragment_first(&def),
-        "OC",
+        fragment_smiles(&def),
+        "[*]OC",
         "attachment index 1 (oxygen) is placed first before carbon"
     );
 }
