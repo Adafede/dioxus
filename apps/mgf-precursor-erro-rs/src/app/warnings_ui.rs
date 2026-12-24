@@ -151,7 +151,7 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
                     p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.ms1_skipped} MSLEVEL=1 blocks were skipped (no fragment spectrum)." }
                 }
                 if data.unresolved > 0 {
-                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unresolved} spectra had neither an adduct nor a polarity (CHARGE sign or IONMODE), so their expected m/z is unknown." }
+                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unresolved} spectra had neither a charged adduct nor a polarity (CHARGE sign or IONMODE), so their expected m/z is unknown." }
                 }
                 if data.assumed_protons > 0 {
                     p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.assumed_protons} spectra had no adduct and were scored as [M+zH]z+ or [M−zH]z− from their polarity, counting any charge the SMILES already carries; another ion (sodium, ammonium, an in-source loss) shows up here as a large error." }

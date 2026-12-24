@@ -599,3 +599,22 @@ fn moleculemass_disagreeing_with_the_formula_is_reported() {
     );
     assert_eq!(stats.sorted_reference_mass_conflicts(), [("C8H10N4O2", 1)]);
 }
+
+#[test]
+fn adduct_without_a_resolvable_polarity_is_unresolved() {
+    // [M+FA] is [M+HCOO]- or [M+HCOOH+H]+, and [M] is M+ or M-.
+    let stats = ingest_lines(
+        "BEGIN IONS\nPEPMASS=444.9982\nEXACTMASS=400.0\nADDUCT=[M+FA]\nEND IONS\n\
+         BEGIN IONS\nPEPMASS=399.9995\nEXACTMASS=400.0\nADDUCT=[M]\nEND IONS\n\
+         BEGIN IONS\nPEPMASS=399.9995\nEXACTMASS=400.0\nADDUCT=[M+Xx]\nEND IONS"
+            .lines(),
+        |_| {},
+    );
+    assert_eq!(stats.spectra, 0, "no expected m/z can be computed");
+    assert_eq!(stats.unresolved_ionization, 2, "the ion charge is unknown");
+    assert_eq!(
+        stats.unrecognized_adducts.get("[M+Xx]"),
+        Some(&1),
+        "an unknown term is still reported as such"
+    );
+}
