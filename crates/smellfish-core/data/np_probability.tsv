@@ -1,16 +1,16 @@
 # Natural-product probability coefficients, written by `bench np`.
 # Fitted on scaffold folds 1-4 of LOTUS (CC BY 4.0) against ChEMBL 37 (CC BY-SA 3.0).
 # feature	mean	scale	weight
-intercept	0	1	-0.031544
-ertl_score	0.472102	1.689493	4.175872
-ertl_confidence	0.960812	0.054896	-0.029843
-fsp3	0.453510	0.258900	-0.425835
-rings	3.553158	1.714334	-0.647238
-aromatic_fraction	0.348138	0.257426	0.118499
-oxygen_fraction	0.150682	0.091932	0.253522
-nitrogen_fraction	0.070570	0.075571	-0.060508
-halogen_fraction	0.014717	0.037172	-0.078151
-sulfur_phosphorus_fraction	0.008400	0.023983	0.028000
-ln_heavy_atoms	3.338526	0.388254	0.086847
-natural_groups	2.245930	1.522571	-0.168320
-synthetic_groups	0.988281	1.181687	-0.230669
+intercept	0	1	-0.109085
+ertl_score	0.465599	1.701835	4.238256
+ertl_confidence	0.960176	0.055134	-0.055631
+fsp3	0.456161	0.259242	-0.443317
+rings	3.587429	1.705702	-0.609323
+aromatic_fraction	0.345937	0.258230	0.086057
+oxygen_fraction	0.149610	0.091539	0.249799
+nitrogen_fraction	0.071752	0.075642	-0.014767
+halogen_fraction	0.014957	0.037387	-0.072352
+sulfur_phosphorus_fraction	0.008546	0.024221	0.035841
+ln_heavy_atoms	3.345353	0.384709	0.104754
+natural_groups	2.241489	1.527327	-0.154698
+synthetic_groups	1.006744	1.184792	-0.169274

@@ -42,3 +42,22 @@ fn embedded_model_matches_the_benchmark_page() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn kekule_and_aromatic_input_share_a_fold() -> Result<(), String> {
+    let model = bench::workspace_root().join("apps/smellfish-rs/public/np_model.bin");
+    let bytes = std::fs::read(model).map_err(|e| e.to_string())?;
+    let ertl = smellfish_core::np_score::NpModel::from_bytes(&bytes).map_err(|e| e.to_string())?;
+    for (kekule, aromatic) in [
+        ("C1=CC=CC=C1", "c1ccccc1"),
+        ("C1=CC=C2C(=C1)C=CN2", "c1ccc2c(c1)cc[nH]2"),
+        ("C1=CC=C(C=C1)C2=CC=CC=N2", "c1ccc(cc1)-c1ccccn1"),
+        ("C1=CC=C2C=CC=CC2=C1", "c1ccc2ccccc2c1"),
+    ] {
+        let (rows, _) = bench::np::featurise(&ertl, &format!("a\t1\t{kekule}\nb\t0\t{aromatic}\n"));
+        let folds: Vec<u64> = rows.iter().map(|r| r.fold).collect();
+        assert_eq!(folds.len(), 2, "{kekule} and {aromatic} both parse");
+        assert_eq!(folds.first(), folds.get(1), "{kekule} and {aromatic}");
+    }
+    Ok(())
+}

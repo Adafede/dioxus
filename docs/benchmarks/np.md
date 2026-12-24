@@ -8,35 +8,35 @@ Source: LOTUS Wikidata SMILES 2026-10-19 (zenodo 23478723, CC BY 4.0) and ChEMBL
 
 | Fold | Molecules | Natural products |
 | --- | --- | --- |
-| 0 | 5141 | 2474 |
-| 1 | 4614 | 2329 |
-| 2 | 4775 | 2403 |
-| 3 | 4771 | 2411 |
-| 4 | 4699 | 2383 |
+| 0 | 5465 | 2797 |
+| 1 | 4599 | 2316 |
+| 2 | 4463 | 2091 |
+| 3 | 4741 | 2379 |
+| 4 | 4732 | 2417 |
 
 ## Held-out fold
 
 | Model | AUC | Brier | Brier skill |
 | --- | --- | --- | --- |
-| Logistic regression, 12 features | 0.972 | 0.060 | 0.758 |
-| Ertl score alone (logistic) | 0.969 | 0.063 | 0.749 |
+| Logistic regression, 12 features | 0.971 | 0.060 | 0.759 |
+| Ertl score alone (logistic) | 0.965 | 0.069 | 0.726 |
 
-The raw Ertl score ranks the fold with AUC 0.969. Cross-validated AUC (each fold scored by a model fitted on the other four): 0.972, 0.972, 0.973, 0.976, 0.978.
+The raw Ertl score ranks the fold with AUC 0.965. Cross-validated AUC (each fold scored by a model fitted on the other four): 0.971, 0.972, 0.975, 0.974, 0.978.
 
 ### Reliability
 
 | Predicted | Molecules | Mean predicted | Observed natural |
 | --- | --- | --- | --- |
-| 0.0–0.1 | 1971 | 0.020 | 0.008 |
-| 0.1–0.2 | 245 | 0.146 | 0.102 |
-| 0.2–0.3 | 139 | 0.250 | 0.259 |
-| 0.3–0.4 | 125 | 0.356 | 0.312 |
-| 0.4–0.5 | 114 | 0.446 | 0.509 |
-| 0.5–0.6 | 136 | 0.549 | 0.507 |
-| 0.6–0.7 | 140 | 0.654 | 0.671 |
-| 0.7–0.8 | 175 | 0.747 | 0.800 |
-| 0.8–0.9 | 285 | 0.859 | 0.902 |
-| 0.9–1.0 | 1811 | 0.975 | 0.961 |
+| 0.0–0.1 | 1993 | 0.021 | 0.011 |
+| 0.1–0.2 | 237 | 0.145 | 0.093 |
+| 0.2–0.3 | 141 | 0.249 | 0.270 |
+| 0.3–0.4 | 143 | 0.352 | 0.385 |
+| 0.4–0.5 | 131 | 0.448 | 0.573 |
+| 0.5–0.6 | 161 | 0.553 | 0.602 |
+| 0.6–0.7 | 171 | 0.655 | 0.754 |
+| 0.7–0.8 | 203 | 0.751 | 0.857 |
+| 0.8–0.9 | 356 | 0.857 | 0.919 |
+| 0.9–1.0 | 1929 | 0.973 | 0.964 |
 
 ## Coefficients
 
@@ -44,19 +44,19 @@ Weights apply to standardised features.
 
 | Feature | Mean | SD | Weight |
 | --- | --- | --- | --- |
-| intercept | | | -0.032 |
-| `ertl_score` | 0.472 | 1.689 | +4.176 |
-| `ertl_confidence` | 0.961 | 0.055 | -0.030 |
-| `fsp3` | 0.454 | 0.259 | -0.426 |
-| `rings` | 3.553 | 1.714 | -0.647 |
-| `aromatic_fraction` | 0.348 | 0.257 | +0.118 |
-| `oxygen_fraction` | 0.151 | 0.092 | +0.254 |
-| `nitrogen_fraction` | 0.071 | 0.076 | -0.061 |
-| `halogen_fraction` | 0.015 | 0.037 | -0.078 |
-| `sulfur_phosphorus_fraction` | 0.008 | 0.024 | +0.028 |
-| `ln_heavy_atoms` | 3.339 | 0.388 | +0.087 |
-| `natural_groups` | 2.246 | 1.523 | -0.168 |
-| `synthetic_groups` | 0.988 | 1.182 | -0.231 |
+| intercept | | | -0.109 |
+| `ertl_score` | 0.466 | 1.702 | +4.238 |
+| `ertl_confidence` | 0.960 | 0.055 | -0.056 |
+| `fsp3` | 0.456 | 0.259 | -0.443 |
+| `rings` | 3.587 | 1.706 | -0.609 |
+| `aromatic_fraction` | 0.346 | 0.258 | +0.086 |
+| `oxygen_fraction` | 0.150 | 0.092 | +0.250 |
+| `nitrogen_fraction` | 0.072 | 0.076 | -0.015 |
+| `halogen_fraction` | 0.015 | 0.037 | -0.072 |
+| `sulfur_phosphorus_fraction` | 0.009 | 0.024 | +0.036 |
+| `ln_heavy_atoms` | 3.345 | 0.385 | +0.105 |
+| `natural_groups` | 2.241 | 1.527 | -0.155 |
+| `synthetic_groups` | 1.007 | 1.185 | -0.169 |
 
 ## Limits
 
