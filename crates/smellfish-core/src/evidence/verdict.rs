@@ -15,11 +15,11 @@ use crate::model::{MoleculeRow, Verdict, VerdictCategory};
 use super::ERTL_MIN_CONFIDENCE;
 
 /// Lowest probability reported as NP-like.
-pub(crate) const P_LIKELY: f64 = 0.8;
+const P_LIKELY: f64 = 0.8;
 /// Lowest probability reported as leaning NP-like.
-pub(crate) const P_NEUTRAL: f64 = 0.5;
+const P_NEUTRAL: f64 = 0.5;
 /// Lowest probability reported as leaning synthetic-like; below is synthetic-like.
-pub(crate) const P_CAUTION: f64 = 0.2;
+const P_CAUTION: f64 = 0.2;
 
 /// Minimum heavy-atom count for a LOTUS scaffold to count as evidence.
 ///
@@ -27,7 +27,7 @@ pub(crate) const P_CAUTION: f64 = 0.2;
 /// (isopropyl `CC(C)C`, isopropanol `OC(C)C`, cyclohexane `C1CCCCC1`,
 /// tetrahydrofuran `O1CCCC1`) that occur as substructures in most synthetic
 /// molecules; matching them says nothing about natural-product origin.
-pub(crate) const MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS: usize = 7;
+const MIN_LOTUS_SCAFFOLD_HEAVY_ATOMS: usize = 7;
 
 /// Returns `true` when a LOTUS scaffold SMILES is specific enough to be used as
 /// natural-product evidence: it must contain at least one ring and at least

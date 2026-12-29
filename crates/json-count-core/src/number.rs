@@ -6,7 +6,7 @@
 use crate::error::JsonCountError;
 
 /// Maximum length of a single bare scalar token (`64 KiB`).
-pub(crate) const MAX_SCALAR_BYTES: usize = 65_536;
+const MAX_SCALAR_BYTES: usize = 65_536;
 
 pub(crate) fn push_scalar_byte(token_buf: &mut Vec<u8>, byte: u8) -> Result<(), JsonCountError> {
     if token_buf.len() >= MAX_SCALAR_BYTES {
@@ -39,7 +39,7 @@ fn consume_digits(bytes: &[u8]) -> Option<&[u8]> {
 
 /// Validates whether `bytes` conforms to the RFC 8259 JSON number grammar.
 #[must_use]
-pub(crate) fn is_valid_json_number(bytes: &[u8]) -> bool {
+fn is_valid_json_number(bytes: &[u8]) -> bool {
     let rest = bytes.strip_prefix(b"-").unwrap_or(bytes);
     let Some(rest) = rest.strip_prefix(b"0").or_else(|| consume_digits(rest)) else {
         return false;

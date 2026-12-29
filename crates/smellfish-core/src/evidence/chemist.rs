@@ -186,7 +186,7 @@ pub(crate) struct EvidenceCounts {
 
 /// Returns `true` when `hit` is a non-synthetic Ertl NP-core motif hit.
 #[must_use]
-pub(crate) fn is_np_core_hit(hit: &RdkitMotifHit) -> bool {
+pub(super) fn is_np_core_hit(hit: &RdkitMotifHit) -> bool {
     hit.source_class != SourceClass::Synthetic && is_known_np_motif(&hit.label)
 }
 

@@ -35,7 +35,7 @@ fn blob_url_from_str(content: &str, mime: &str) -> Result<String, UploadError> {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn download_with_mime(
+fn download_with_mime(
     content: &str,
     filename: &str,
     mime: &str,
@@ -245,7 +245,7 @@ pub(crate) fn sanitize_filename(input: &str) -> String {
     clippy::missing_const_for_fn,
     reason = "matches non-const wasm32 DOM implementation"
 )]
-pub(crate) fn download_with_mime(
+fn download_with_mime(
     _content: &str,
     _filename: &str,
     _mime: &str,

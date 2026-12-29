@@ -88,9 +88,7 @@ pub type Blob = ();
         reason = "wasm32 returns Err(UploadError::FileExtraction) on downcast failure"
     )
 )]
-pub(crate) fn extract_blob_from_file_data(
-    files: &[FileData],
-) -> Result<Option<ExtractedFile>, UploadError> {
+fn extract_blob_from_file_data(files: &[FileData]) -> Result<Option<ExtractedFile>, UploadError> {
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::JsCast;
