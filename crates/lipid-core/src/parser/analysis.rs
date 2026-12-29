@@ -148,7 +148,7 @@ pub(crate) fn find_gallery_item(
 
 /// Project one classified [`SpectrumBlock`] into a [`GalleryItem`] without re-parsing SMILES.
 #[must_use]
-pub(crate) fn gallery_item(block: &SpectrumBlock, classes: &[ChemicalClass]) -> GalleryItem {
+fn gallery_item(block: &SpectrumBlock, classes: &[ChemicalClass]) -> GalleryItem {
     let class_matches = block.class_matches();
     let broad = block.classification.map(|c| c.family);
     let first_class = primary_class(classes, class_matches, broad);
@@ -184,7 +184,7 @@ pub(crate) fn gallery_item(block: &SpectrumBlock, classes: &[ChemicalClass]) -> 
 
 /// Build up to `limit` gallery items from lipid-positive blocks.
 #[must_use]
-pub(crate) fn build_gallery(
+fn build_gallery(
     blocks: &[SpectrumBlock],
     limit: usize,
     classes: &[ChemicalClass],

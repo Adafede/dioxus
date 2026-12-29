@@ -27,7 +27,7 @@ pub(crate) struct ClassTags {
 impl ClassTags {
     /// Render `(key, value)` pairs for MGF comment headers.
     #[must_use]
-    pub(crate) fn as_pairs(&self) -> [(&'static str, &str); 3] {
+    fn as_pairs(&self) -> [(&'static str, &str); 3] {
         [
             ("CATEGORY", &self.category),
             ("MAIN_CLASS", &self.main_class),
