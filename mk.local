@@ -56,3 +56,10 @@ MUTANTS_PACKAGES=(json-count-core cxsmiles-core stream-io mgf chem-depict lipid-
 # heavy chemistry/large-buffer tests or WASM/I/O dependencies that exceed
 # Miri's nightly budget.
 MIRI_PACKAGES=(stream-io mgf chem-depict)
+# Every workspace member except `bench`, whose `[lib]` and `[[bin]]` targets
+# share the crate name `bench` and collide in `cargo-modula 0.1.0`.
+MODULA_PACKAGES=(
+  chem-depict cxsmiles-core cxsmiles-yoga index json-count-core json-count-rs
+  lipid-core lipid-selecto-rs mgf mgf-analysis-core mgf-precursor-erro-rs ms
+  smellfish-core smellfish-rs stats-core stream-io ui upload workspace-gates
+)
