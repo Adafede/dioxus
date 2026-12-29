@@ -10,7 +10,7 @@ use crate::error::StreamError;
 use crate::progress::{PROGRESS_BYTE_INTERVAL, PROGRESS_TIME_INTERVAL_MS, ProgressThrottler};
 
 /// Default cap on a single buffered line (`64 MiB`).
-pub(crate) const DEFAULT_MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
+const DEFAULT_MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
 
 /// A line-oriented, chunked reader yielding lines without trailing `\n` or `\r\n`.
 ///

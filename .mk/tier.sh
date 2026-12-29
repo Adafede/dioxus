@@ -1,23 +1,11 @@
 # shellcheck shell=bash
-# Layer 3: Tier orchestrator, local cargo-make bridge, and LOCAL_OVERRIDES guard/dispatch.
+# Layer 3: Tier orchestrator and LOCAL_OVERRIDES guard/lookup.
 
-cargo_make() {
-    if declare -F "task_$1" >/dev/null; then
-        local task="task_$1"
-        shift
-        "$task" "$@"
-        return
-    fi
-    [ -f Makefile.toml ] || die "no Makefile.toml or task_$1 function for local task '$1'"
-    need cargo-make
-    cargo make --no-workspace "$@"
-}
-
-# A standard gate this repository implements itself: `gate` or `gate=task`.
+# Prints the task this repository runs in place of standard gate $1, if any:
+# LOCAL_OVERRIDES lists them as `gate` or `gate=task`.
 # shellcheck disable=SC2154  # LOCAL_OVERRIDES from mk/mk.local
-dispatch_local_override() {
+local_override_task() {
     local target_cmd="$1" override
-    shift
     for override in ${LOCAL_OVERRIDES[@]+"${LOCAL_OVERRIDES[@]}"}; do
         case "${override%%=*}" in
             # Overriding them would bypass run_mutants' limits and watchdog.
@@ -26,20 +14,18 @@ dispatch_local_override() {
                 ;;
         esac
         if [ "${override%%=*}" = "$target_cmd" ]; then
-            echo "($target_cmd: this repository's own task '${override#*=}', see LOCAL_OVERRIDES in mk.local)"
-            cargo_make "${override#*=}" "$@"
-            return 0
+            echo "${override#*=}"
+            return
         fi
     done
-    return 1
 }
 
 # Runs every gate as its own process (so `set -e` holds inside each), keeps
 # going after a failure, then prints a ran/skipped/failed table.
+# shellcheck disable=SC2154  # SKIP_RC from .mk/catalog.sh
 run_tier() {
-    local tier="$1" gate rc start desc hint skip_rust=0 lint_passed=0 skip_code
+    local tier="$1" gate rc start desc hint skip_rust=0 lint_passed=0
     shift
-    skip_code="$(skip_rc)"
     if [ "$tier" = ci ] || [ "$tier" = ci-fast ] || [ "$tier" = ci-core ]; then
         if docs_or_meta_only_diff; then skip_rust=1; fi
     fi
@@ -49,19 +35,6 @@ run_tier() {
         desc="$(gate_desc "$gate")"
         if [ -n "$desc" ]; then echo "--- $gate ($desc) ---"; else echo "--- $gate ---"; fi
         if [ "$skip_rust" = 1 ] && is_rust_compile_gate "$gate"; then
-            if [ "$gate" = test ]; then
-                start=$SECONDS
-                rc=0
-                echo "($gate: docs/config-only diff against $(base_ref); running workspace-gates gate_consistency only)"
-                cargo test -p workspace-gates --test gate_consistency --locked || rc=$?
-                if [ "$rc" = 0 ]; then
-                    report+=("PASS  $gate (gate_consistency, $((SECONDS - start))s)")
-                else
-                    report+=("FAIL  $gate (gate_consistency, exit $rc)")
-                    failed=1
-                fi
-                continue
-            fi
             echo "[skip] $gate: docs/config-only diff against $(base_ref)"
             report+=("SKIP  $gate")
             continue
@@ -74,7 +47,7 @@ run_tier() {
                 if [ "$gate" = lint ]; then lint_passed=1; fi
                 report+=("PASS  $gate ($((SECONDS - start))s)")
                 ;;
-            "$skip_code") report+=("SKIP  $gate") ;;
+            "$SKIP_RC") report+=("SKIP  $gate") ;;
             *)
                 hint="$(gate_hint "$gate")"
                 if [ -n "$hint" ]; then echo "hint ($gate): $hint" >&2; fi

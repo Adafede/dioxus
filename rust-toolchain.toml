@@ -3,9 +3,9 @@
 [toolchain]
 # Pinned compiler release; `Cargo.toml` sets `rust-version = "1.100.0"`,
 # verified by `./mk msrv`.
-channel = "1.100.1"
+channel = "1.101.0"
 profile = "minimal"
 # `llvm-tools-preview` supplies the `llvm-profdata`/`llvm-cov` pair that
 # `cargo llvm-cov nextest` shells out to for the coverage report.
-components = ["clippy", "rustfmt", "llvm-tools-preview"]
+components = ["clippy", "llvm-tools-preview", "rust-analyzer", "rust-src", "rustfmt"]
 targets = ["wasm32-unknown-unknown"]

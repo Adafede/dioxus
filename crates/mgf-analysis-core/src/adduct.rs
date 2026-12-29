@@ -82,7 +82,7 @@ pub(crate) fn expected_precursor_mz_with_spec(
 ) -> f64 {
     let z = parse::parse_charge_value(charge, adduct).unwrap_or(1.0);
     let pol = effective_polarity(adduct, charge, ion_mode);
-    let (mult, shift) = adduct_spec.unwrap_or_else(|| match pol {
+    let (mult, shift) = adduct_spec.unwrap_or(match pol {
         Some(Polarity::Positive) => (1.0, parse::HYDROGEN_MASS * z),
         Some(Polarity::Negative) => (1.0, -parse::HYDROGEN_MASS * z),
         None => (1.0, 0.0),

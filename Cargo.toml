@@ -44,7 +44,9 @@ license = "AGPL-3.0-only"
 
 # ── Shared dependency versions ────────────────────────────────────────────────
 [workspace.dependencies]
-chematic = { version = "1.2", default-features = false }
+# Pinned to 1.3.9 (restoring green CI after PR #97): chematic >= 1.3.10 regresses
+# KEY_ISOMERIC on oracle/panel.tsv from 886/914 (969‰) to 885/914 (968‰).
+chematic = { version = "=1.3.9", default-features = false }
 dioxus = { version = "0.7", features = ["web"] }
 futures-executor = "0.3"
 gloo-timers = { version = "0.4", features = ["futures"] }

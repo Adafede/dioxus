@@ -14,11 +14,11 @@ pub(super) use self::terms::{is_mol_prefix, signed_terms, split_leading_u32};
 pub(crate) const ELECTRON_MASS: f64 = 0.000_548_579_909_044_1;
 pub(crate) const HYDROGEN_MASS: f64 = 1.007_825_032_2;
 pub(super) const MASS_N: f64 = 14.003_074_004;
-pub(crate) const AMMONIUM_MASS: f64 = MASS_N + 4.0 * HYDROGEN_MASS;
-pub(crate) const SODIUM_MASS: f64 = 22.989_769_28;
-pub(crate) const POTASSIUM_MASS: f64 = 38.963_706_49;
+pub(super) const AMMONIUM_MASS: f64 = MASS_N + 4.0 * HYDROGEN_MASS;
+pub(super) const SODIUM_MASS: f64 = 22.989_769_28;
+pub(super) const POTASSIUM_MASS: f64 = 38.963_706_49;
 
-pub(crate) fn compact_ascii_upper(text: &str) -> String {
+pub(super) fn compact_ascii_upper(text: &str) -> String {
     text.chars()
         .filter(|c| !c.is_whitespace())
         .map(|c| c.to_ascii_uppercase())
@@ -26,7 +26,7 @@ pub(crate) fn compact_ascii_upper(text: &str) -> String {
 }
 
 #[must_use]
-pub(crate) fn parse_unbracketed_polarity(adduct: &str) -> Option<Polarity> {
+pub(super) fn parse_unbracketed_polarity(adduct: &str) -> Option<Polarity> {
     let compact = compact_ascii_upper(adduct);
     if compact.is_empty() || compact.contains('[') || compact.contains(']') {
         return None;

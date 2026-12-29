@@ -14,7 +14,8 @@ from typing import Any
 LIB_TARGET_KINDS = frozenset({"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"})
 
 ROOT_TRIGGER_FILES = frozenset({
-    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/mutants.toml",
+    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.toml",
+    ".cargo/config", ".cargo/config.toml", ".cargo/mutants.toml", ".modula.toml",
     "mk", "mk.versions", "mk.local",
 })
 
@@ -38,21 +39,22 @@ def manifest_paths(meta: dict[str, Any]) -> list[str]:
     return sorted(pkg["manifest_path"] for pkg in workspace_member_packages(meta))
 
 
+def _is_lib(pkg: dict[str, Any]) -> bool:
+    return any(LIB_TARGET_KINDS.intersection(target.get("kind", [])) for target in pkg.get("targets", []))
+
+
 def has_lib_target(meta: dict[str, Any]) -> bool:
     """Return True if any workspace member defines a library or proc-macro target."""
-    return any(
-        LIB_TARGET_KINDS.intersection(target.get("kind", []))
-        for pkg in workspace_member_packages(meta)
-        for target in pkg.get("targets", [])
-    )
+    return any(_is_lib(pkg) for pkg in workspace_member_packages(meta))
 
 
-def first_msrv(meta: dict[str, Any]) -> str:
-    """Return the first declared rust_version among workspace members, or empty string."""
+def msrv_groups(meta: dict[str, Any]) -> list[str]:
+    """Return one `<rust-version> <crate>...` line per rust-version workspace members declare."""
+    groups: dict[str, list[str]] = {}
     for pkg in workspace_member_packages(meta):
         if pkg.get("rust_version"):
-            return str(pkg["rust_version"])
-    return ""
+            groups.setdefault(pkg["rust_version"], []).append(pkg["name"])
+    return [" ".join([version, *sorted(names)]) for version, names in sorted(groups.items())]
 
 
 def first_license(meta: dict[str, Any]) -> str:
@@ -63,27 +65,30 @@ def first_license(meta: dict[str, Any]) -> str:
     return licenses[0] if licenses else ""
 
 
-def has_stable_version(meta: dict[str, Any]) -> bool:
-    """Return True if any workspace member version is 1.0.0 or higher."""
-    return any(
-        not str(pkg.get("version", "")).startswith("0.")
+def stable_libs(meta: dict[str, Any]) -> list[str]:
+    """Return sorted names of workspace library crates at version 1.0.0 or higher."""
+    return sorted(
+        pkg["name"]
         for pkg in workspace_member_packages(meta)
+        if _is_lib(pkg) and not pkg["version"].startswith("0.")
     )
 
 
 def has_publishable_package(meta: dict[str, Any]) -> bool:
-    """Return True if any workspace member does not set publish = false (publish is None)."""
-    return any(pkg.get("publish") is None for pkg in workspace_member_packages(meta))
+    """Return True if any workspace member allows publishing (publish != [])."""
+    return any(pkg.get("publish") != [] for pkg in workspace_member_packages(meta))
+
+
+def _pkg_dir(pkg: dict[str, Any]) -> str:
+    return os.path.dirname(os.path.realpath(pkg["manifest_path"]))
 
 
 def _package_dirs(pkgs: list[dict[str, Any]]) -> list[tuple[int, str, str, str]]:
     """Return (dir_len, real_dir, id, name) tuples sorted deepest-first."""
     entries = [
-        (len(os.path.dirname(os.path.realpath(pkg["manifest_path"]))),
-         os.path.dirname(os.path.realpath(pkg["manifest_path"])),
-         pkg["id"],
-         pkg["name"])
+        (len(pdir), pdir, pkg["id"], pkg["name"])
         for pkg in pkgs
+        for pdir in (_pkg_dir(pkg),)
     ]
     entries.sort(reverse=True)
     return entries
@@ -121,7 +126,7 @@ def _reverse_dep_graph(pkgs: list[dict[str, Any]]) -> dict[str, set[str]]:
     dir_to_ids: dict[str, list[str]] = {}
     name_to_ids: dict[str, list[str]] = {}
     for pkg in pkgs:
-        pdir = os.path.dirname(os.path.realpath(pkg["manifest_path"]))
+        pdir = _pkg_dir(pkg)
         dir_to_ids.setdefault(pdir, []).append(pkg["id"])
         name_to_ids.setdefault(pkg["name"], []).append(pkg["id"])
 
@@ -146,14 +151,12 @@ def _is_root_trigger(rel_root: str) -> bool:
     return rel_root in ROOT_TRIGGER_FILES or rel_root.startswith(".mk/")
 
 
-def _is_package_trigger(rel: str, inside: str) -> bool:
+def _is_package_trigger(inside: str) -> bool:
+    """Any file may be a compile or test input, except hidden directories and standalone Markdown."""
     top = inside.split(os.sep)[0]
-    return (
-        rel.endswith(".rs")
-        or os.path.basename(rel) == "Cargo.toml"
-        or top in PACKAGE_TRIGGER_DIRS
-        or inside == "README.md"
-    )
+    if top in PACKAGE_TRIGGER_DIRS or inside == "README.md":
+        return True
+    return not top.startswith(".") and not inside.endswith(".md")
 
 
 def affected_packages(meta: dict[str, Any], git_root: str, root_dir: str, files: Iterable[str]) -> list[str]:
@@ -178,7 +181,7 @@ def affected_packages(meta: dict[str, Any], git_root: str, root_dir: str, files:
         matched = _match_package_dir(abs_file, dirs)
         if matched is not None:
             pdir, pid, _ = matched
-            if _is_package_trigger(rel, os.path.relpath(abs_file, pdir)):
+            if _is_package_trigger(os.path.relpath(abs_file, pdir)):
                 seeds.add(pid)
 
     rev_deps = _reverse_dep_graph(pkgs)
@@ -237,9 +240,9 @@ _META_HANDLERS: dict[str, Callable[[dict[str, Any]], int]] = {
     "packages": lambda m: _print_lines(package_names(m)),
     "manifests": lambda m: _print_lines(manifest_paths(m)),
     "has-lib": lambda m: 0 if has_lib_target(m) else 1,
-    "msrv": lambda m: _print_optional(first_msrv(m)),
+    "msrv": lambda m: _print_lines(msrv_groups(m)),
     "license": lambda m: _print_optional(first_license(m)),
-    "has-stable-version": lambda m: 0 if has_stable_version(m) else 1,
+    "stable-libs": lambda m: _print_lines(stable_libs(m)),
     "has-publishable": lambda m: 0 if has_publishable_package(m) else 1,
 }
 
@@ -253,12 +256,16 @@ def main(argv: list[str]) -> int:
     locked = "--locked" in argv[1:]
     rest = [arg for arg in argv[1:] if arg != "--locked"]
 
-    if cmd == "plan-json" and len(rest) >= 3:
-        print(format_plan_json(rest[0], int(rest[1]), int(rest[2]), rest[3:]))
-        return 0
-    if cmd == "shards" and len(rest) == 3:
-        print(compute_shards(int(rest[0]), int(rest[1]), int(rest[2])))
-        return 0
+    try:
+        if cmd == "plan-json" and len(rest) >= 3:
+            print(format_plan_json(rest[0], int(rest[1]), int(rest[2]), rest[3:]))
+            return 0
+        if cmd == "shards" and len(rest) == 3:
+            print(compute_shards(int(rest[0]), int(rest[1]), int(rest[2])))
+            return 0
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
     meta = _load_cargo_metadata(locked)
     if cmd in _META_HANDLERS and not rest:
