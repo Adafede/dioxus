@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+    paths:
+      - '**/*.rs'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
   schedule:
     - cron: "23 4 * * 1"
 

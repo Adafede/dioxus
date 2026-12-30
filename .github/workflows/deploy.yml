@@ -59,6 +59,8 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 1 }
 
       - uses: $/.github/actions/setup-dx
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # binstall rate limits
         with:
           shared-key: pages
 

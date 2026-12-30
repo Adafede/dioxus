@@ -48,6 +48,7 @@ jobs:
 
   mutants-plan:
     name: Plan diff mutants
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -64,7 +65,8 @@ jobs:
       - name: Setup
         uses: $/.github/actions/setup
         with:
-          tier: ci
+          tier: mutants-plan
+          rust-cache: "false"
           save-cache: "false"
 
       - name: Compute diff mutant shards
@@ -84,7 +86,7 @@ jobs:
   mutants-diff:
     name: ./mk mutants-diff (${{ matrix.shard }})
     needs: [ci-core, mutants-plan]
-    if: ${{ needs.mutants-plan.outputs.mutants != '0' && needs.mutants-plan.outputs.shards != '0' }}
+    if: ${{ github.event_name == 'pull_request' && needs.mutants-plan.outputs.mutants != '0' && needs.mutants-plan.outputs.shards != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -101,7 +103,7 @@ jobs:
       - name: Setup
         uses: $/.github/actions/setup
         with:
-          tier: ci
+          tier: mutants
           save-cache: "false"
 
       - name: Run diff mutation shard
@@ -151,6 +153,7 @@ jobs:
       - uses: $/.github/actions/setup-dx
         with:
           shared-key: evoliposuction
+          workspaces: apps/lipid-selecto-rs/lipidmaps/smarts-evoliposuction
           install-dx: "false"
 
       - run: ./mk local:test-evoliposuction
