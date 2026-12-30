@@ -28,6 +28,7 @@ minimum_test_timeout = 20
 
 # The same runner as the rest of the suite.
 test_tool = "nextest"
+additional_cargo_test_args = ["--profile", "mutants"]
 
 # Do not copy gitignored build output into each mutant's tree.
 gitignore = true
