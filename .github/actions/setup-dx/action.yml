@@ -5,6 +5,9 @@ inputs:
   shared-key:
     description: Swatinem/rust-cache shared key
     required: true
+  workspaces:
+    description: Swatinem/rust-cache workspace directory
+    default: "."
   install-dx:
     description: Whether to install dioxus-cli alongside cargo-make
     default: "true"
@@ -19,9 +22,27 @@ runs:
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         shared-key: ${{ inputs.shared-key }}
+        workspaces: ${{ inputs.workspaces }}
+
+    - name: Cache cargo-make and dioxus-cli
+      id: dx-tools-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cargo/dx-tools
+        key: ${{ runner.os }}-dx-tools-${{ inputs.install-dx }}-0.38.0-0.7.10
+
+    - name: Restore cached dx tools into Cargo bin
+      if: steps.dx-tools-cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.cargo/bin"
+        install -m 0755 "$HOME/.cargo/dx-tools/bin/cargo-make" "$HOME/.cargo/bin/cargo-make"
+        if [ -f "$HOME/.cargo/dx-tools/bin/dx" ]; then
+          install -m 0755 "$HOME/.cargo/dx-tools/bin/dx" "$HOME/.cargo/bin/dx"
+        fi
 
     - name: Install cargo-make and dioxus-cli
-      if: inputs.install-dx == 'true'
+      if: inputs.install-dx == 'true' && steps.dx-tools-cache.outputs.cache-hit != 'true'
       uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
       with:
         tool: |
@@ -29,7 +50,19 @@ runs:
           dioxus-cli@0.7.10
 
     - name: Install cargo-make
-      if: inputs.install-dx != 'true'
+      if: inputs.install-dx != 'true' && steps.dx-tools-cache.outputs.cache-hit != 'true'
       uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
       with:
         tool: cargo-make@0.38.0
+
+    - name: Save dx tools into cache directory
+      if: steps.dx-tools-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        INSTALL_DX: ${{ inputs.install-dx }}
+      run: |
+        mkdir -p "$HOME/.cargo/dx-tools/bin"
+        install -m 0755 "$(command -v cargo-make)" "$HOME/.cargo/dx-tools/bin/cargo-make"
+        if [ "$INSTALL_DX" = "true" ]; then
+          install -m 0755 "$(command -v dx)" "$HOME/.cargo/dx-tools/bin/dx"
+        fi

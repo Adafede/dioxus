@@ -32,3 +32,7 @@ fail-fast = false
 status-level = "fail"
 final-status-level = "fail"
 slow-timeout = { period = "300s" }
+
+[profile.mutants]
+retries = 0
+fail-fast = { max-fail = 1, terminate = "immediate" }
