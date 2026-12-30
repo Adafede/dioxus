@@ -22,7 +22,6 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
-  GITHUB_TOKEN: ${{ github.token }} # binstall rate limits
 
 jobs:
   build-apps:
@@ -60,6 +59,8 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 1 }
 
       - uses: $/.github/actions/setup-dx
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # binstall rate limits
         with:
           shared-key: pages
 
