@@ -143,7 +143,7 @@ pub fn UploadZone(props: UploadZoneProps) -> Element {
 }
 
 fn build_zone_style(colors: ColorScheme, drag_active: bool, busy: bool) -> String {
-    let mut builder = StyleBuilder::with_capacity(320)
+    StyleBuilder::with_capacity(320)
         .display("flex")
         .flex_direction("column")
         .align_items("center")
@@ -172,11 +172,10 @@ fn build_zone_style(colors: ColorScheme, drag_active: bool, busy: bool) -> Strin
         } else {
             colors.surface
         })
-        .color(colors.text2);
-    if busy {
-        builder = builder.opacity("0.7");
-    }
-    builder.build()
+        .color(colors.text2)
+        // Always set: a property missing from the next style string keeps its old value.
+        .opacity(if busy { "0.7" } else { "1" })
+        .build()
 }
 
 fn build_hidden_input_style(busy: bool) -> String {
@@ -246,6 +245,10 @@ mod tests {
             "idle upload zone mismatch: {idle}"
         );
         assert!(!idle.contains("Selected:"));
+        assert!(
+            idle.contains("opacity: 1"),
+            "idle zone must reset the busy opacity: {idle}"
+        );
 
         let active = render_debug(render_active_error_upload_zone);
         assert!(
