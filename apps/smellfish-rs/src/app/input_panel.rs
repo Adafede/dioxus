@@ -56,7 +56,7 @@ pub(super) fn InputPanel(
     };
 
     rsx! {
-        section { class: "panel input-panel",
+        section { class: "input-panel",
             div { class: "input-split",
                 label {
                     class: if dragging { "input-card dropzone dragging" } else { "input-card dropzone" },
@@ -131,7 +131,11 @@ pub(super) fn InputPanel(
                 p { class: "small muted", "Loaded: {signals.file_name}" }
             }
             if !signals.warnings.read().is_empty() {
-                div { class: "alert", "{signals.warnings.read().join(\" • \")}" }
+                ul { class: "alert",
+                    for (idx, warning) in signals.warnings.read().iter().enumerate() {
+                        li { key: "{idx}", "{warning}" }
+                    }
+                }
             }
         }
     }

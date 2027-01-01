@@ -5,7 +5,7 @@
 
 use crate::document_head::SmellfishDocumentHead;
 use dioxus::prelude::*;
-use ui::{SimpleAnalyticsBadge, skip_link};
+use ui::{Header, SimpleAnalyticsBadge, skip_link};
 
 pub(crate) mod browser;
 mod footer;
@@ -16,7 +16,7 @@ mod results;
 
 use self::footer::Footer;
 use self::input_panel::InputPanel;
-use self::results::{Hero, MotifPanel, ResultsView};
+use self::results::{MotifPanel, ResultsView};
 
 const DEMO_SMILES: &str = "\
 COC1=CC(=CC2=C1OCO2)C3C4COC(C4CO3)C5=CC(=C(C(=C5)OC)OC)OC
@@ -57,19 +57,20 @@ pub fn app() -> Element {
     rsx! {
         SmellfishDocumentHead {}
         skip_link {}
-        div { class: "shell",
-            Hero {}
-            main { id: "main-content",
-                InputPanel { signals, pasted_smiles, demo_cleared }
-                if !signals.motifs.read().is_empty() {
-                    MotifPanel { motifs: signals.motifs }
-                }
-                if !signals.rows.read().is_empty() {
-                    ResultsView { rows: signals.rows, status: signals.status }
-                }
-            }
-            Footer {}
+        Header {
+            title: "Smellfish-rs",
+            subtitle: "A natural-product originality screen for SMILES lists.",
         }
+        main { id: "main-content", class: "page",
+            InputPanel { signals, pasted_smiles, demo_cleared }
+            if !signals.motifs.read().is_empty() {
+                MotifPanel { motifs: signals.motifs }
+            }
+            if !signals.rows.read().is_empty() {
+                ResultsView { rows: signals.rows, status: signals.status }
+            }
+        }
+        Footer {}
         SimpleAnalyticsBadge {
             domain: "adafede.github.io".to_string(),
             path: "/dioxus/smellfish-rs/".to_string(),

@@ -16,7 +16,7 @@ pub(super) fn Footer() -> Element {
                     span { class: "footer-label", "Citation" }
                     ul { class: "footer-links", role: "list",
                         li {
-                            a { class: "footer-link red", href: "https://doi.org/10.7554/eLife.70780", target: "_blank", rel: "noopener noreferrer", "LOTUS Article" }
+                            a { class: "footer-link", href: "https://doi.org/10.7554/eLife.70780", target: "_blank", rel: "noopener noreferrer", "LOTUS article" }
                         }
                     }
                 }
@@ -25,15 +25,15 @@ pub(super) fn Footer() -> Element {
                 div { class: "footer-row",
                     span { class: "footer-label", "Data" }
                     ul { class: "footer-links", role: "list",
-                        li { a { class: "footer-link green", href: "https://www.wikidata.org/wiki/Q104225190", target: "_blank", rel: "noopener noreferrer", "LOTUS Initiative" } }
-                        li { a { class: "footer-link green", href: "https://www.wikidata.org/", target: "_blank", rel: "noopener noreferrer", "Wikidata" } }
-                        li { a { class: "footer-link green", href: "https://pubchem.ncbi.nlm.nih.gov/", target: "_blank", rel: "noopener noreferrer", "PubChem" } }
+                        li { a { class: "footer-link", href: "https://www.wikidata.org/wiki/Q104225190", target: "_blank", rel: "noopener noreferrer", "LOTUS Initiative" } }
+                        li { a { class: "footer-link", href: "https://www.wikidata.org/", target: "_blank", rel: "noopener noreferrer", "Wikidata" } }
+                        li { a { class: "footer-link", href: "https://pubchem.ncbi.nlm.nih.gov/", target: "_blank", rel: "noopener noreferrer", "PubChem" } }
                     }
                 }
                 div { class: "footer-row",
                     span { class: "footer-label", "Code" }
                     ul { class: "footer-links", role: "list",
-                        li { a { class: "footer-link blue", href: "https://github.com/Adafede/dioxus/tree/main/apps/smellfish-rs", target: "_blank", rel: "noopener noreferrer", "smellfish-rs" } }
+                        li { a { class: "footer-link", href: "https://github.com/Adafede/dioxus/tree/main/apps/smellfish-rs", target: "_blank", rel: "noopener noreferrer", "smellfish-rs" } }
                     }
                 }
             }
@@ -43,7 +43,7 @@ pub(super) fn Footer() -> Element {
                     ul { class: "footer-links", role: "list",
                         for paper in LITERATURE {
                             li { key: "{paper.doi}",
-                                a { class: "footer-link purple", href: "https://doi.org/{paper.doi}", target: "_blank", rel: "noopener noreferrer", title: "{paper.note}", "{paper.title}" }
+                                a { class: "footer-link", href: "https://doi.org/{paper.doi}", target: "_blank", rel: "noopener noreferrer", title: "{paper.note}", "{paper.title}" }
                             }
                         }
                     }
@@ -53,14 +53,14 @@ pub(super) fn Footer() -> Element {
                 div { class: "footer-row",
                     span { class: "footer-label", "Programs" }
                     ul { class: "footer-links", role: "list",
-                        li { a { class: "footer-link blue", href: "https://qlever.dev/wikidata", target: "_blank", rel: "noopener noreferrer", "QLever" } }
-                        li { a { class: "footer-link blue", href: "https://www.rdkitjs.com", target: "_blank", rel: "noopener noreferrer", "RDKit.js" } }
+                        li { a { class: "footer-link", href: "https://qlever.dev/wikidata", target: "_blank", rel: "noopener noreferrer", "QLever" } }
+                        li { a { class: "footer-link", href: "https://www.rdkitjs.com", target: "_blank", rel: "noopener noreferrer", "RDKit.js" } }
                     }
                 }
                 div { class: "footer-row",
                     span { class: "footer-label", "License" }
                     ul { class: "footer-links", role: "list",
-                        li { a { class: "footer-link blue", href: "https://www.gnu.org/licenses/agpl-3.0.html", target: "_blank", rel: "noopener noreferrer", "AGPL-3.0" } }
+                        li { a { class: "footer-link", href: "https://www.gnu.org/licenses/agpl-3.0.html", target: "_blank", rel: "noopener noreferrer", "AGPL-3.0" } }
                     }
                 }
             }

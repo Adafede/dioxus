@@ -91,7 +91,7 @@ pub(crate) fn SmellfishDocumentHead() -> Element {
 
     rsx! {
         DocumentHead {
-            title: "smellfish-rs".to_string(),
+            title: "Smellfish-rs".to_string(),
             webmcp: Some(WEBMCP_CONFIG),
             lang: "en".to_string(),
             description: Some(description.to_string()),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the smellfish-rs project
 
-//! Top-level result summary components (`Hero`, `MotifPanel`, `ResultsView`).
+//! Top-level result summary components (`MotifPanel`, `ResultsView`).
 
 #![expect(
     clippy::empty_enums,
@@ -33,17 +33,6 @@ pub(super) const MOTIF_GROUPS: [(&str, &str, MotifPredicate); 3] = [
     ),
 ];
 
-/// Hero banner.
-#[component]
-pub(super) fn Hero() -> Element {
-    rsx! {
-        section { class: "hero",
-            h1 { "Smellfish-rs" }
-            p { "A natural-product originality screen for SMILES lists." }
-        }
-    }
-}
-
 /// Motif chip summary panel rendered when structural motifs are present.
 #[component]
 pub(super) fn MotifPanel(motifs: Signal<Vec<MotifSummary>>) -> Element {
@@ -55,7 +44,7 @@ pub(super) fn MotifPanel(motifs: Signal<Vec<MotifSummary>>) -> Element {
                 for (heading, title, matches_group) in MOTIF_GROUPS {
                     if motifs_ref.iter().any(|m| matches_group(m.source_class)) {
                         div { key: "{heading}", class: "motif-group",
-                            h3 { class: "small", "{heading}" }
+                            h3 { "{heading}" }
                             div { class: "chip-list",
                                 for motif in motifs_ref.iter().filter(|m| matches_group(m.source_class)).take(12) {
                                     span {
@@ -79,10 +68,8 @@ pub(super) fn MotifPanel(motifs: Signal<Vec<MotifSummary>>) -> Element {
 pub(super) fn ResultsView(rows: Signal<Vec<MoleculeRow>>, mut status: Signal<String>) -> Element {
     let rows_ref = rows.read();
     rsx! {
-        section { class: "panel",
-            div { class: "small",
-                strong { "{rows_ref.len()}" }
-                " results \u{00b7} "
+        section { class: "results-head",
+            h2 { "{rows_ref.len()} results" }
                 a {
                     href: "#",
                     onclick: move |evt| {
@@ -94,7 +81,6 @@ pub(super) fn ResultsView(rows: Signal<Vec<MoleculeRow>>, mut status: Signal<Str
                     },
                     "Download CSV"
                 }
-            }
         }
         section { class: "cards",
             for row in rows_ref.iter() {
