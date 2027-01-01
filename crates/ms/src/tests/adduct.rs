@@ -50,3 +50,26 @@ fn rejects_malformed_adducts_and_missing_atoms() {
     }
     assert_eq!(ion("[M-H2O+H]+", "CH4"), ("none".to_string(), 1));
 }
+
+#[test]
+fn ion_mz_accounts_for_charge_and_electron_mass() {
+    let caffeine: Formula = "C8H10N4O2"
+        .parse()
+        .unwrap_or_else(|err| unreachable!("{err}"));
+    for (adduct, expected) in [
+        ("[M+H]+", 195.08765),
+        ("[M-H]-", 193.07310),
+        ("[M+Na]+", 217.06960),
+        ("[M+2H]2+", 98.04746),
+        ("[2M+H]+", 389.16803),
+    ] {
+        let parsed: Adduct = adduct
+            .parse()
+            .unwrap_or_else(|err| unreachable!("{adduct}: {err}"));
+        let mz = parsed.ion_mz(&caffeine);
+        assert!(
+            mz.is_some_and(|mz| (mz - expected).abs() < 2e-5),
+            "{adduct}: {mz:?}"
+        );
+    }
+}

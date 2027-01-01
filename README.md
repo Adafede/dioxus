@@ -8,7 +8,7 @@ review](https://github.com/Adafede/dioxus/actions/workflows/dependency-review.ym
 
 Cargo workspace for six client-side Dioxus WebAssembly applications in chemistry
 and mass spectrometry, backed by shared domain and UI crates under `crates/` and
-pinned to Rust `1.100.1` via `rust-toolchain.toml` (MSRV `1.100.0`).
+pinned to Rust `1.101.0` via `rust-toolchain.toml` (MSRV `1.100.0`).
 
 The goal is to let a researcher check annotated metabolomics data in the
 browser, without uploading it: are the precursor masses right, which lipid

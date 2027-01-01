@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
-use crate::metrics::{ErrorMeasurement, SummaryTracker};
+use crate::metrics::{ErrorMeasurement, MAX_PLOT_POINTS, SummaryTracker};
 use crate::{AdductFamily, ErrorBucket, PrecursorStats};
 
 #[test]
@@ -439,5 +439,68 @@ fn numeric_helpers_running_means_and_band_boundaries_hold() {
         20.0,
         1e-12,
         "abs error ppm mean across 10 and 30",
+    );
+}
+
+fn measurement(smiles: &str, abs_error_da: f64, abs_ppm: f64) -> ErrorMeasurement<'_> {
+    ErrorMeasurement {
+        abs_error_da,
+        abs_ppm,
+        adduct_family: AdductFamily::Protonated,
+        ppm_error: abs_ppm,
+        signed_error_da: abs_error_da,
+        pepmass_header: 200.0,
+        ms2_precursor_peak: None,
+        smiles: Some(smiles),
+        calculated_mass: None,
+        expected_mass: None,
+        adduct: None,
+        formula: None,
+    }
+}
+
+#[test]
+fn high_error_smiles_rank_by_worst_error_then_count_then_name() {
+    let mut stats = PrecursorStats::default();
+    for (smiles, da) in [
+        ("O", 0.01),
+        ("N", 0.02),
+        ("CC", 0.02),
+        ("C", 0.02),
+        ("N", 0.01),
+        ("S", 0.05),
+    ] {
+        stats.record_error(measurement(smiles, da, 50.0));
+    }
+    // At the 20 ppm threshold, not above it.
+    stats.record_error(measurement("P", 0.09, 20.0));
+    let ranked: Vec<_> = stats
+        .sorted_high_error_smiles()
+        .into_iter()
+        .map(|(smiles, detail)| (smiles, detail.count))
+        .collect();
+    assert_eq!(ranked, [("S", 1), ("N", 2), ("C", 1), ("CC", 1), ("O", 1)]);
+}
+
+#[test]
+fn plot_points_stay_capped_and_still_sample_later_spectra() {
+    let mut stats = PrecursorStats::default();
+    for _ in 0..MAX_PLOT_POINTS {
+        stats.record_error(measurement("C", 0.001, 1.0));
+    }
+    for _ in 0..MAX_PLOT_POINTS {
+        stats.record_error(measurement("C", 0.002, 2.0));
+    }
+    assert_eq!(stats.spectra, 2 * MAX_PLOT_POINTS);
+    assert_eq!(stats.plot_points.len(), MAX_PLOT_POINTS);
+    let later = stats
+        .plot_points
+        .iter()
+        .filter(|point| point.signed_error_ppm > 1.5)
+        .count();
+    // A uniform sample holds about half of each.
+    assert!(
+        (MAX_PLOT_POINTS * 2 / 5..MAX_PLOT_POINTS * 3 / 5).contains(&later),
+        "{later}"
     );
 }
