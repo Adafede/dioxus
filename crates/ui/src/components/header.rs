@@ -8,7 +8,7 @@
     reason = "Dioxus Props derive macro generates an empty helper enum"
 )]
 
-use crate::theme::{Radius, Spacing, StyleBuilder, Theme, Typography};
+use crate::theme::{Spacing, StyleBuilder, Theme, Typography};
 use dioxus::prelude::*;
 
 /// Properties for the [`Header`] component.
@@ -21,6 +21,9 @@ pub struct HeaderProps {
     /// Light/dark color theme.
     #[props(default)]
     pub theme: Theme,
+    /// Maximum width of the header column, matching the page's `<main>`.
+    #[props(default = "1120px")]
+    pub max_width: &'static str,
 }
 
 /// Page header component with title and optional subtitle.
@@ -47,33 +50,22 @@ pub struct HeaderProps {
 pub fn Header(props: HeaderProps) -> Element {
     let colors = props.theme.colors();
 
-    let header_style = StyleBuilder::with_capacity(140)
-        .background_color(colors.bg)
-        .property_fmt(
-            "padding",
-            format_args!(
-                "{} {} {} {}",
-                Spacing::XL,
-                Spacing::LG,
-                Spacing::XL,
-                Spacing::LG
-            ),
-        )
-        .property_fmt("border", format_args!("1px solid {}", colors.border))
-        .border_radius(Radius::LG)
-        .text_align("center")
+    let header_style = StyleBuilder::page_column(props.max_width)
+        .property("padding-block", "40px 0")
         .build();
 
     let title_style = StyleBuilder::with_capacity(160)
         .font_size(Typography::H1)
         .font_family(Typography::SANS)
-        .font_weight("700")
+        .font_weight("600")
         .color(colors.text)
-        .margin("0 0 10px 0")
-        .line_height(Typography::LINE_HEIGHT)
+        .property_fmt("margin", format_args!("0 0 {}", Spacing::SM))
+        .line_height("1.2")
         .build();
 
-    let subtitle_style = StyleBuilder::body_text_style(colors.text2).build();
+    let subtitle_style = StyleBuilder::body_text_style(colors.text2)
+        .property("max-width", "44rem")
+        .build();
 
     rsx! {
         header { style: header_style,

@@ -18,8 +18,8 @@ use cxsmiles_core::{CxOptions, CxResult, generate_with_options};
 use dioxus::prelude::*;
 use ui::{
     Button, ButtonVariant, ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, Footer, Header,
-    NoticeBar, NoticeTone, SegmentedControl, SimpleAnalyticsBadge, StyleBuilder, Typography,
-    WebMcpConfig, skip_link,
+    NoticeBar, NoticeTone, SegmentedControl, SimpleAnalyticsBadge, StyleBuilder, WebMcpConfig,
+    skip_link,
 };
 
 use self::controls::{InputCard, example_items};
@@ -138,7 +138,7 @@ pub fn app() -> Element {
             title: "CX-SMILES Yoga".to_string(),
             webmcp: Some(WEBMCP_CONFIG),
             lang: "en".to_string(),
-            theme_colors: Some((light.bg, ColorScheme::DARK.bg)),
+            theme_colors: Some((light.bg, light.bg)),
         }
 
         skip_link {}
@@ -148,8 +148,8 @@ pub fn app() -> Element {
             subtitle: Some("Generate CX-SMILES from a list of related structures".to_string()),
         }
 
-        main { id: "main-content", style: StyleBuilder::new().property("max-width", "1000px").margin("0 auto").padding("1.5rem 1rem 3rem").build(),
-            p { style: StyleBuilder::new().color(light.text2).font_size(Typography::BODY).property("max-width", "60rem").build(),
+        main { id: "main-content", style: StyleBuilder::page_column("1120px").property("padding-block", "20px 48px").build(),
+            p { style: StyleBuilder::new().margin("0").color(light.text2).property("max-width", "44rem").build(),
                 "Paste a list of related SMILES (one per line). The tool finds the shared scaffold, "
                 "classifies each variable region as a positional isomer (m:) or a variable-length "
                 "repeat (Sg:n:), and emits a single CX-SMILES. It then re-expands the result and "
@@ -157,7 +157,7 @@ pub fn app() -> Element {
                 "confident the output."
             }
 
-            div { style: StyleBuilder::new().margin("1rem 0").build(),
+            div { style: StyleBuilder::new().margin("20px 0").build(),
                 SegmentedControl {
                     aria_label: "Pick an example".to_string(),
                     selected_value: selected.read().clone(),
@@ -168,7 +168,7 @@ pub fn app() -> Element {
 
             InputCard { input, selected, aromatic }
 
-            div { style: StyleBuilder::new().property("margin-bottom", "1rem").build(),
+            div { style: StyleBuilder::new().property("margin-bottom", "20px").build(),
                 Button {
                     label: "Generate",
                     variant: ButtonVariant::Primary,

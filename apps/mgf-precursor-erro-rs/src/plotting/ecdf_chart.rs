@@ -10,8 +10,8 @@ use plotters::prelude::*;
 use super::diag_charts::downsample_uniform;
 use super::svg_helpers::embed_svg_legend;
 use super::{
-    MESH_AXIS_RGB, MESH_BOLD_RGB, MESH_LIGHT_RGB, format_threshold_value, tolerance_step_color,
-    tolerance_step_rgb,
+    ACCENT_RGB, MESH_AXIS_RGB, MESH_BOLD_RGB, MESH_LIGHT_RGB, PLOT_LEGEND_MARGIN, PLOT_SIZE,
+    format_threshold_value, tolerance_step_color, tolerance_step_rgb,
 };
 use crate::errors::PlotError;
 
@@ -100,7 +100,6 @@ fn ecdf_x_bounds(values: &[f64], thresholds: &[f64], unit: ErrorUnit) -> (f64, f
 }
 
 pub(crate) fn render_ecdf_svg(
-    title: &str,
     values: &[f64],
     thresholds: &[f64],
     unit: ErrorUnit,
@@ -124,20 +123,19 @@ pub(crate) fn render_ecdf_svg(
 
     let mut svg = String::new();
     {
-        let root = SVGBackend::with_string(&mut svg, (900, 520)).into_drawing_area();
+        let root = SVGBackend::with_string(&mut svg, PLOT_SIZE).into_drawing_area();
         root.fill(&WHITE)?;
         let mut chart = ChartBuilder::on(&root)
-            .margin_top(28)
+            .margin_top(12)
             .margin_right(32)
-            .margin_bottom(36)
+            .margin_bottom(PLOT_LEGEND_MARGIN)
             .margin_left(48)
-            .caption(title, ("sans-serif", 18).into_font())
             .set_label_area_size(LabelAreaPosition::Left, 72)
             .set_label_area_size(LabelAreaPosition::Bottom, 64)
             .build_cartesian_2d((x_min..x_max).log_scale(), 0.0..1.0)?;
 
         let mut mesh = chart.configure_mesh();
-        apply_mesh_theme(&mut mesh, &x_desc, "cumulative fraction");
+        apply_mesh_theme(&mut mesh, &x_desc, "Cumulative fraction");
         mesh.draw()?;
 
         chart.draw_series(LineSeries::new(
@@ -149,7 +147,7 @@ pub(crate) fn render_ecdf_svg(
         if !curve.is_empty() {
             chart.draw_series(LineSeries::new(
                 curve,
-                ShapeStyle::from(&RGBColor(37, 99, 235)).stroke_width(2),
+                ShapeStyle::from(&ACCENT_RGB).stroke_width(2),
             ))?;
         }
         for (i, &threshold) in thresholds.iter().enumerate() {
@@ -163,7 +161,13 @@ pub(crate) fn render_ecdf_svg(
         }
         root.present()?;
     }
-    Ok(embed_svg_legend(svg, &legend, "Thresholds", 900.0, 520.0))
+    Ok(embed_svg_legend(
+        svg,
+        &legend,
+        "Thresholds",
+        f64::from(PLOT_SIZE.0),
+        f64::from(PLOT_SIZE.1),
+    ))
 }
 
 #[cfg(test)]
@@ -172,7 +176,7 @@ mod tests {
 
     #[test]
     fn render_ecdf_svg_empty_values_returns_ok() {
-        let result = render_ecdf_svg("test", &[], &[], ErrorUnit::Ppm);
+        let result = render_ecdf_svg(&[], &[], ErrorUnit::Ppm);
         assert!(
             result.is_ok(),
             "empty ECDF input should be handled gracefully, got {result:?}"
@@ -188,7 +192,7 @@ mod tests {
             Vec::<(f64, f64)>::new(),
             "empty or all-non-finite values must not emit a fake diagonal"
         );
-        let result = render_ecdf_svg("test", &values, &[1.0, 5.0, 10.0], ErrorUnit::Ppm);
+        let result = render_ecdf_svg(&values, &[1.0, 5.0, 10.0], ErrorUnit::Ppm);
         assert!(
             result.is_ok(),
             "NaN/inf values should be filtered, not panic, got {result:?}"
@@ -205,7 +209,7 @@ mod tests {
 
     #[test]
     fn render_ecdf_svg_single_value_returns_ok() {
-        let result = render_ecdf_svg("test", &[5.0], &[1.0, 5.0, 10.0], ErrorUnit::Ppm);
+        let result = render_ecdf_svg(&[5.0], &[1.0, 5.0, 10.0], ErrorUnit::Ppm);
         assert!(result.is_ok(), "single ECDF value should not panic");
     }
 

@@ -10,6 +10,8 @@
 
 use crate::a11y::SKIP_LINK_FOCUS_CSS;
 use crate::components::simple_analytics_badge::ANALYTICS_PIXEL_CSS;
+use crate::fonts::font_face_css;
+use crate::theme::{ColorScheme, Typography};
 use crate::webmcp::{WebMcpConfig, bioschemas_json_ld, capabilities_script, json_string};
 use dioxus::document::{Document, document};
 use dioxus::prelude::*;
@@ -19,6 +21,32 @@ pub const SVG_CONTAIN_CLASS: &str = "ui-svg-contain";
 
 /// CSS class for fluid-height cards that cap an inline `<svg>` to the container width and a bounded height.
 pub const SVG_FLUID_CLASS: &str = "ui-svg-fluid";
+
+/// Page reset and control states. `:where()` keeps specificity at zero so
+/// component and app styles win. Ligatures are off because they would merge
+/// characters of a SMILES string.
+const BASE_CSS: &str = "\
+*, *::before, *::after { box-sizing: border-box; }
+:where(body) { margin: 0; font-variant-ligatures: none; }
+:where(h1, h2, h3, h4, strong) { font-weight: 600; }
+:where(h1, h2, h3, h4) { line-height: 1.3; }
+:where(button, input, select, textarea) { font: inherit; color: inherit; }
+:where(code, textarea) { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+:where(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid #0b5cab; outline-offset: 2px; }
+button:not(:disabled):hover { filter: brightness(0.95); }";
+
+/// Font stack and text color inherited by everything an app leaves unstyled.
+fn body_css() -> String {
+    let light = ColorScheme::LIGHT;
+    format!(
+        ":where(body) {{ background: {}; color: {}; font-family: {}; font-size: {}; line-height: {}; }}",
+        light.bg,
+        light.text,
+        Typography::SANS,
+        Typography::BODY,
+        Typography::LINE_HEIGHT
+    )
+}
 
 const SVG_FIT_CSS: &str = ".ui-svg-contain { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }\n.ui-svg-contain > svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; }\n.ui-svg-fluid { width: 100%; min-width: 0; overflow: hidden; }\n.ui-svg-fluid > svg { display: block; margin-inline: auto; max-width: 100%; max-height: 260px; height: auto; }";
 
@@ -208,7 +236,9 @@ fn inject_theme_meta(doc: &dyn Document, theme_colors: Option<(&'static str, &'s
         "style",
         &[],
         Some(format!(
-            "{SKIP_LINK_FOCUS_CSS}\n{ANALYTICS_PIXEL_CSS}\n{SVG_FIT_CSS}"
+            "{}\n{BASE_CSS}\n{}\n{SKIP_LINK_FOCUS_CSS}\n{ANALYTICS_PIXEL_CSS}\n{SVG_FIT_CSS}",
+            font_face_css(),
+            body_css()
         )),
     );
 }
@@ -405,6 +435,15 @@ mod tests {
                     })
             }),
             "injected <style> must include SVG fitting rules"
+        );
+    }
+
+    #[test]
+    fn unstyled_text_inherits_the_sans_stack() {
+        assert!(
+            body_css().contains(Typography::SANS),
+            "body rule must set the sans stack: {}",
+            body_css()
         );
     }
 

@@ -86,7 +86,7 @@ pub(crate) async fn read_file_text(file: &web_sys::Blob) -> Result<String, Strin
     let promise = file.text();
     let value = JsFuture::from(promise)
         .await
-        .map_err(|err| format!("failed to read file: {err:?}"))?;
+        .map_err(|err| format!("failed to read file: {}", js_error_text(&err)))?;
     value
         .as_string()
         .ok_or_else(|| "file did not resolve to text".to_string())
@@ -111,6 +111,14 @@ pub(crate) async fn inspect_smiles(
     parse_rdkit_inspect_json(&text).map_err(|err| err.to_string())
 }
 
+/// `message` of a thrown `Error`, or the thrown string itself.
+fn js_error_text(err: &JsValue) -> String {
+    err.dyn_ref::<js_sys::Error>()
+        .map(|e| String::from(e.message()))
+        .or_else(|| err.as_string())
+        .unwrap_or_else(|| "unknown error".to_string())
+}
+
 async fn bridge_call(method: &str, args: &[&str]) -> Result<JsValue, String> {
     let window = web_sys::window().ok_or_else(|| "window is unavailable".to_string())?;
     let window_value = JsValue::from(window);
@@ -125,7 +133,7 @@ async fn bridge_call(method: &str, args: &[&str]) -> Result<JsValue, String> {
     if let Ok(promise) = ready.dyn_into::<Promise>() {
         JsFuture::from(promise)
             .await
-            .map_err(|err| format!("rdkit.js failed to initialize: {err:?}"))?;
+            .map_err(|err| format!("rdkit.js failed to initialize: {}", js_error_text(&err)))?;
     }
 
     let function = Reflect::get(&bridge, &JsValue::from_str(method))
@@ -138,12 +146,12 @@ async fn bridge_call(method: &str, args: &[&str]) -> Result<JsValue, String> {
         [one] => function.call1(&bridge, &JsValue::from_str(one)),
         [one, two, ..] => function.call2(&bridge, &JsValue::from_str(one), &JsValue::from_str(two)),
     }
-    .map_err(|err| format!("rdkit.js {method} call failed: {err:?}"))?;
+    .map_err(|err| format!("rdkit.js {method} call failed: {}", js_error_text(&err)))?;
 
     match result.dyn_into::<Promise>() {
         Ok(promise) => JsFuture::from(promise)
             .await
-            .map_err(|err| format!("rdkit.js {method} failed: {err:?}")),
+            .map_err(|err| format!("rdkit.js {method} failed: {}", js_error_text(&err))),
         Err(val) => Ok(val),
     }
 }

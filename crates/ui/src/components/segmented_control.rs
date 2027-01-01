@@ -8,7 +8,7 @@
     reason = "Dioxus Props derive macro generates empty helper enums"
 )]
 
-use crate::theme::{Interaction, Shadow, StyleBuilder, Theme, Typography};
+use crate::theme::{Interaction, Radius, Spacing, StyleBuilder, Theme, Typography};
 use dioxus::prelude::*;
 
 /// Item rendered inside a [`SegmentedControl`].
@@ -52,7 +52,7 @@ pub fn SegmentedControl(props: SegmentedControlProps) -> Element {
         .display("inline-flex")
         .flex_wrap(if props.wrap { "wrap" } else { "nowrap" })
         .align_items("center")
-        .gap("6px")
+        .gap(Spacing::SM)
         .build();
 
     rsx! {
@@ -93,27 +93,26 @@ struct SegmentedButtonProps {
 #[component]
 fn SegmentedButton(props: SegmentedButtonProps) -> Element {
     let colors = props.theme.colors();
-    let (bg, fg, border_color, shadow) = if props.active {
-        (colors.accent, colors.surface, colors.accent, Shadow::XS)
+    let (bg, fg, border_color) = if props.active {
+        (colors.accent, colors.surface, colors.accent)
     } else {
-        (colors.surface2, colors.text, colors.border, "none")
+        (colors.surface, colors.text, colors.border)
     };
 
     let button_style = StyleBuilder::with_capacity(320)
         .display("inline-flex")
         .align_items("center")
         .justify_content("center")
-        .padding("6px 16px")
-        .min_height("38px")
+        .padding("8px 12px")
+        .min_height("36px")
         .font_size(Typography::UI)
         .font_family(Typography::SANS)
-        .font_weight("600")
+        .font_weight("500")
         .line_height("1")
-        .border_radius("999px")
+        .border_radius(Radius::SM)
         .background_color(bg)
         .color(fg)
         .property_fmt("border", format_args!("1px solid {border_color}"))
-        .box_shadow(shadow)
         .cursor("pointer")
         .transition(Interaction::TRANSITION_DEFAULT)
         .flex(if props.stretch { "1 1 0%" } else { "0 0 auto" })

@@ -47,8 +47,8 @@ pub(super) fn embed_svg_legend<L: AsRef<str>, C: AsRef<str>>(
     }
 
     let row_h = 13.5;
-    let inset: f64 = 18.0;
-    let title_w = 44.0;
+    let inset: f64 = 8.0;
+    let title_w = 64.0;
     let max_chars = items
         .iter()
         .map(|(lbl, _)| lbl.as_ref().len())
@@ -68,7 +68,7 @@ pub(super) fn embed_svg_legend<L: AsRef<str>, C: AsRef<str>>(
         .min(width - panel_width - inset);
     let top_y = (height - panel_height - inset).max(inset);
     let hdr_x = left_x + 10.0;
-    let hdr_y = top_y + 12.0;
+    let hdr_y = top_y + 17.0;
     let items_x = hdr_x + title_w + 10.0;
     let bg_y = top_y - 2.0;
     let title_xml = xml_escape(title);
@@ -76,7 +76,7 @@ pub(super) fn embed_svg_legend<L: AsRef<str>, C: AsRef<str>>(
     inject_before_closing_svg(svg, |out| {
         let _ = write!(
             out,
-            "\n<g><rect x=\"{left_x}\" y=\"{bg_y}\" width=\"{panel_width}\" height=\"{panel_height}\" rx=\"8\" ry=\"8\" fill=\"#f8fafc\" fill-opacity=\"0.97\" stroke=\"#cbd5e1\" stroke-width=\"0.8\" /><text x=\"{hdr_x}\" y=\"{hdr_y}\" font-family=\"Inter, sans-serif\" font-size=\"10.5\" font-weight=\"600\" fill=\"#0f172a\">{title_xml}</text>"
+            "\n<g><rect x=\"{left_x}\" y=\"{bg_y}\" width=\"{panel_width}\" height=\"{panel_height}\" fill=\"#ffffff\" /><text x=\"{hdr_x}\" y=\"{hdr_y}\" font-family=\"Inter, sans-serif\" font-size=\"10.5\" font-weight=\"500\" fill=\"#111827\">{title_xml}</text>"
         );
         for (idx, (lbl, col)) in items.iter().enumerate() {
             let lbl_xml = xml_escape(lbl.as_ref());
@@ -85,7 +85,7 @@ pub(super) fn embed_svg_legend<L: AsRef<str>, C: AsRef<str>>(
             let cell_y = usize_to_f64(idx / per_row).mul_add(row_h, top_y + 15.0);
             let _ = write!(
                 out,
-                "<g><circle cx=\"{}\" cy=\"{}\" r=\"3.2\" fill=\"{col_xml}\" /><text x=\"{}\" y=\"{}\" font-family=\"Inter, sans-serif\" font-size=\"10\" fill=\"#334155\">{lbl_xml}</text></g>",
+                "<g><circle cx=\"{}\" cy=\"{}\" r=\"3.2\" fill=\"{col_xml}\" /><text x=\"{}\" y=\"{}\" font-family=\"Inter, sans-serif\" font-size=\"10\" fill=\"#233548\">{lbl_xml}</text></g>",
                 cell_x + 8.0,
                 cell_y - 2.0,
                 cell_x + 18.0,
@@ -172,9 +172,60 @@ pub(crate) fn make_svg_responsive(mut svg: String) -> String {
     svg
 }
 
+/// Height of the strip [`with_export_title`] adds above the plot.
+#[cfg(any(target_arch = "wasm32", test))]
+const EXPORT_TITLE_HEIGHT: u32 = 36;
+
+/// Adds `title` above a plot for a standalone file. On the page the card
+/// heading names the plot instead.
+#[cfg(any(target_arch = "wasm32", test))]
+#[must_use]
+pub(crate) fn with_export_title(svg: &str, title: &str) -> String {
+    let Some((_, start, end)) = find_attr_span(svg, "viewBox") else {
+        return svg.to_owned();
+    };
+    let dims: Vec<u32> = svg
+        .get(start..end - 1)
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    let [0, 0, width, height] = dims.as_slice() else {
+        return svg.to_owned();
+    };
+    let view_box = format!(
+        "0 -{EXPORT_TITLE_HEIGHT} {width} {}",
+        height + EXPORT_TITLE_HEIGHT
+    );
+    let title_xml = xml_escape(title);
+    inject_before_closing_svg(rewrite_attr(svg, "viewBox", Some(&view_box)), |out| {
+        let _ = write!(
+            out,
+            "<rect x=\"0\" y=\"-{EXPORT_TITLE_HEIGHT}\" width=\"{width}\" height=\"{EXPORT_TITLE_HEIGHT}\" fill=\"#ffffff\" /><text x=\"{}\" y=\"-12\" text-anchor=\"middle\" font-family=\"Inter, sans-serif\" font-size=\"18\" fill=\"#111827\">{title_xml}</text>",
+            width / 2
+        );
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{embed_svg_legend, make_svg_responsive};
+    use super::{embed_svg_legend, make_svg_responsive, with_export_title};
+
+    #[test]
+    fn export_title_extends_the_view_box_upwards_and_escapes_text() {
+        let page = make_svg_responsive(r#"<svg width="900" height="560"></svg>"#.to_string());
+        let out = with_export_title(&page, "Error < 5 ppm");
+        assert!(out.contains(r#"viewBox="0 -36 900 596""#), "got: {out}");
+        assert!(out.contains("Error &lt; 5 ppm</text>"), "got: {out}");
+        assert!(out.ends_with("</svg>"), "got: {out}");
+
+        let bare = "<svg></svg>";
+        assert_eq!(
+            with_export_title(bare, "T"),
+            bare,
+            "a plot without a viewBox is returned unchanged"
+        );
+    }
 
     #[test]
     fn make_svg_responsive_preserves_1200px_dimensions_in_viewbox() {

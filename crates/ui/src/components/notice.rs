@@ -8,7 +8,7 @@
     reason = "Dioxus Props derive macro generates an empty helper enum"
 )]
 
-use crate::theme::{Radius, Shadow, Spacing, StyleBuilder, Theme, Typography};
+use crate::theme::{Radius, Spacing, StyleBuilder, Theme, Typography};
 use dioxus::prelude::*;
 
 /// Visual tone for a notice bar.
@@ -29,7 +29,7 @@ pub enum NoticeTone {
 /// Properties for the [`NoticeBar`] component.
 #[derive(Clone, Props, Debug, PartialEq)]
 pub struct NoticeBarProps {
-    /// Main label badge displayed in the notice bar.
+    /// Main label displayed in the notice bar.
     pub label: String,
     /// Visual tone/style of the notice bar.
     #[props(default = NoticeTone::Neutral)]
@@ -44,10 +44,10 @@ pub struct NoticeBarProps {
     #[props(default)]
     pub theme: Theme,
     /// CSS margin for the outer container.
-    #[props(default = "10px 22px 0")]
+    #[props(default = "12px 0 0")]
     pub margin: &'static str,
     /// CSS padding for the inner content area.
-    #[props(default = "9px 12px")]
+    #[props(default = "8px 12px")]
     pub padding: &'static str,
     /// Optional trailing content.
     #[props(default)]
@@ -78,13 +78,11 @@ pub fn NoticeBar(props: NoticeBarProps) -> Element {
                 colors.border
             ),
         )
-        .property_fmt("border-left", format_args!("4px solid {tone_color}"))
-        .border_radius(Radius::MD)
+        .border_radius(Radius::SM)
         .property_fmt(
             "background-color",
             format_args!("color-mix(in srgb, {tone_color} 4%, {})", colors.bg),
         )
-        .box_shadow(Shadow::XS)
         .font_size(Typography::UI)
         .build();
 
@@ -95,20 +93,9 @@ pub fn NoticeBar(props: NoticeBarProps) -> Element {
     let role = props.role.unwrap_or(default_role);
     let aria_live = props.aria_live.unwrap_or(default_aria_live);
 
-    let label_style = StyleBuilder::with_capacity(240)
-        .display("inline-flex")
-        .align_items("center")
-        .padding("2px 8px")
-        .border_radius("999px")
-        .property_fmt(
-            "background-color",
-            format_args!("color-mix(in srgb, {tone_color} 12%, {})", colors.bg),
-        )
+    let label_style = StyleBuilder::with_capacity(64)
         .color(tone_color)
-        .font_size(Typography::LABEL)
-        .font_weight("700")
-        .property("letter-spacing", "0.08em")
-        .property("text-transform", "uppercase")
+        .font_weight("500")
         .property("flex-shrink", "0")
         .build();
 

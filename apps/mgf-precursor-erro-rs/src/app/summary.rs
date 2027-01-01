@@ -5,7 +5,7 @@
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{ErrorUnit, FIT_FOLDS, PrecursorRecalibration, PrecursorStats};
-use ui::StyleBuilder;
+use ui::{ColorScheme, Spacing, StyleBuilder, Typography};
 
 use super::UploadSignals;
 use super::format_ui::{compliance_grid, fmt_bucket_cumul, fmt_num, heading_style, surface_box};
@@ -13,72 +13,12 @@ use super::plot_ui::{AbsoluteMassBiasPlot, EcdfPlot};
 use super::recalibration_ui::RecalibrationPanel;
 use super::warnings_ui::WarningsPanel;
 
-fn pill_style(primary: bool) -> String {
-    let (bg, fg, border) = if primary {
-        ("#eff6ff", "#1d4ed8", "1px solid #bfdbfe")
-    } else {
-        ("#f8fafc", "#334155", "1px solid #e2e8f0")
-    };
-    StyleBuilder::new()
-        .display("inline-flex")
-        .align_items("center")
-        .gap("0.3rem")
-        .padding("0.35rem 0.6rem")
-        .border_radius("999px")
-        .property("background", bg)
-        .color(fg)
-        .border(border)
-        .font_size("0.78rem")
-        .font_weight("700")
-        .build()
-}
-
-struct DistCardStyles {
-    grid: String,
-    card: String,
-    pills: String,
-    primary: String,
-    muted: String,
-}
-
-fn dist_card_styles() -> DistCardStyles {
-    DistCardStyles {
-        grid: StyleBuilder::new()
-            .display("grid")
-            .property(
-                "grid-template-columns",
-                "repeat(auto-fit, minmax(220px, 1fr))",
-            )
-            .gap("1rem")
-            .property("margin-top", "1rem")
-            .build(),
-        card: StyleBuilder::new()
-            .property(
-                "background",
-                "linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)",
-            )
-            .padding("0.9rem")
-            .border_radius("14px")
-            .border("1px solid #e2e8f0")
-            .box_shadow("0 10px 24px rgba(15, 23, 42, 0.06)")
-            .build(),
-        pills: StyleBuilder::new()
-            .display("flex")
-            .flex_wrap("wrap")
-            .gap("0.45rem")
-            .property("margin-top", "0.6rem")
-            .build(),
-        primary: pill_style(true),
-        muted: pill_style(false),
-    }
-}
-
 fn distribution_cards(m: &PrecursorStats) -> Element {
     let valid = |v: f64| if m.spectra > 0 { v } else { f64::NAN };
     let cards = [
         (
-            "Observed precursor 𝑚/𝑧 distribution",
-            "Range, mean, and median of the observed precursor 𝑚/𝑧 values",
+            "Observed precursor m/z distribution",
+            "Range, mean, and median of the observed precursor m/z values",
             valid(m.observed_precursor_median),
             valid(m.observed_precursor_mean),
             "range",
@@ -110,20 +50,39 @@ fn distribution_cards(m: &PrecursorStats) -> Element {
             valid(m.signed_error_ppm.robust_sigma),
         ),
     ];
-    let styles = dist_card_styles();
+    let light = ColorScheme::LIGHT;
+    let grid = StyleBuilder::new()
+        .display("grid")
+        .property(
+            "grid-template-columns",
+            "repeat(auto-fit, minmax(220px, 1fr))",
+        )
+        .gap(Spacing::LG)
+        .build();
+    let figure = StyleBuilder::new()
+        .font_family(Typography::MONO)
+        .font_size("1.75rem")
+        .font_weight("500")
+        .line_height("1.2")
+        .color(light.text)
+        .margin("12px 0 4px")
+        .build();
+    let secondary = StyleBuilder::new()
+        .property("font-variant-numeric", "tabular-nums")
+        .font_size(Typography::LABEL)
+        .color(light.text2)
+        .margin("0 0 12px")
+        .build();
 
     rsx! {
         div {
-            style: styles.grid,
+            style: grid,
             for (title, sub, med, mean, third_lbl, third_val) in cards {
-                div { style: styles.card.clone(),
-                    h4 { style: heading_style("0 0 0.35rem", "0.95rem", "#0f172a"), "{title}" }
-                    p { style: heading_style("0", "0.8rem", "#64748b"), "{sub}" }
-                    div { style: styles.pills.clone(),
-                        span { style: styles.primary.clone(), "median {fmt_num(med)}" }
-                        span { style: styles.muted.clone(), "mean {fmt_num(mean)}" }
-                        span { style: styles.muted.clone(), "{third_lbl} {fmt_num(third_val)}" }
-                    }
+                div { style: surface_box().build(),
+                    h3 { style: heading_style("0", Typography::UI, light.text2), "{title}" }
+                    p { style: figure.clone(), "{fmt_num(med)}" }
+                    p { style: secondary.clone(), "median \u{00b7} mean {fmt_num(mean)} \u{00b7} {third_lbl} {fmt_num(third_val)}" }
+                    p { style: heading_style("0", Typography::LABEL, light.text3), "{sub}" }
                 }
             }
         }
@@ -133,16 +92,16 @@ fn distribution_cards(m: &PrecursorStats) -> Element {
 fn precursor_fit_note(fit: Option<&PrecursorRecalibration>) -> Element {
     let Some(fit) = fit else {
         return rsx! {
-            p { style: heading_style("0.75rem 0 0", "0.85rem", "#64748b"),
+            p { style: heading_style("0", Typography::UI, ColorScheme::LIGHT.text3),
                 "Precursor recalibration estimate: needs at least {FIT_FOLDS * 5} spectra with reference masses spread over more than one m/z."
             }
         };
     };
     let slope_per_100 = fit.fit.slope * 100.0;
     rsx! {
-        div { style: StyleBuilder::new().property("margin-top", "0.75rem").build(),
-            h4 { style: heading_style("0 0 0.35rem", "0.95rem", "#0f172a"), "Precursor recalibration estimate ({fit.folds}-fold cross-validated)" }
-            p { style: heading_style("0", "0.85rem", "#475569"),
+        div {
+            h3 { style: heading_style("0 0 4px", "1rem", ColorScheme::LIGHT.text), "Precursor recalibration estimate ({fit.folds}-fold cross-validated)" }
+            p { style: heading_style("0", Typography::UI, ColorScheme::LIGHT.text2),
                 "Fitted error: {fit.fit.intercept:.2} ppm {slope_per_100:+.3} ppm per 100 m/z, over {fit.spectra} sampled spectra. "
                 "Median |error| {fit.before_median_abs_ppm:.2} ppm before; {fit.held_out_median_abs_ppm:.2} ppm on spectra held out of the fit. "
                 "Errors are measured against masses computed from each structure and adduct, so the held-out figure estimates the error after correcting new spectra from the same run."
@@ -173,11 +132,18 @@ pub(super) fn ResultsPanel(signals: UploadSignals) -> Element {
 
     rsx! {
         div {
-            style: surface_box("1rem", "1rem", "16px").build(),
-            h2 { style: StyleBuilder::new().margin("0 0 0.4rem").font_size("1rem").build(), "Summary" }
-            p {
-                style: StyleBuilder::new().margin("0.35rem 0").color("#475569").build(),
-                "Processed {total_spectra} spectra; compared {spectra} with usable reference masses."
+            style: StyleBuilder::new()
+                .display("grid")
+                .property("grid-template-columns", "minmax(0, 1fr)")
+                .gap(Spacing::LG)
+                .property("margin-top", "40px")
+                .build(),
+            div {
+                h2 { style: heading_style("0 0 4px", Typography::H2, ColorScheme::LIGHT.text), "Summary" }
+                p {
+                    style: heading_style("0", Typography::BODY, ColorScheme::LIGHT.text2),
+                    "Processed {total_spectra} spectra; compared {spectra} with usable reference masses."
+                }
             }
 
             WarningsPanel { metrics }
@@ -187,7 +153,6 @@ pub(super) fn ResultsPanel(signals: UploadSignals) -> Element {
 
             RecalibrationPanel { signals, raw_retention_capped }
 
-            div {
                 EcdfPlot {
                     title: "Observed MS1 precursor-error cumulative distribution (mDa)",
                     subtitle: "Cumulative fraction of observed MS1 errors below each tolerance cutoff (log10 scale)",
@@ -203,20 +168,19 @@ pub(super) fn ResultsPanel(signals: UploadSignals) -> Element {
                     status: signals.status,
                 }
                 AbsoluteMassBiasPlot {
-                    title: "Observed MS1 signed error vs. precursor 𝑚/𝑧 (mDa)",
+                    title: "Observed MS1 signed error vs. precursor m/z (mDa)",
                     subtitle: "Signed MS1 precursor error centered on zero (symmetric y-axis)",
                     metrics,
                     unit: ErrorUnit::Mda,
                     status: signals.status,
                 }
                 AbsoluteMassBiasPlot {
-                    title: "Observed MS1 signed relative error vs. precursor 𝑚/𝑧 (ppm)",
+                    title: "Observed MS1 signed relative error vs. precursor m/z (ppm)",
                     subtitle: "Signed MS1 precursor relative error centered on zero (symmetric y-axis)",
                     metrics,
                     unit: ErrorUnit::Ppm,
                     status: signals.status,
                 }
-            }
         }
     }
 }

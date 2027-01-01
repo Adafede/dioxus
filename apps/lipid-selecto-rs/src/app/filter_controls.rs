@@ -4,7 +4,7 @@
 //! Mass/precursor bound inputs and adduct selector row for the summary panel.
 
 use dioxus::prelude::*;
-use ui::StyleBuilder;
+use ui::{ColorScheme, Radius, Spacing, StyleBuilder, Typography};
 
 use super::types::SummaryFilters;
 
@@ -28,6 +28,20 @@ pub(super) fn is_editable_bound_text(raw: &str) -> bool {
     trimmed.is_empty() || trimmed == "." || parse_optional_bound(trimmed).is_ok()
 }
 
+fn control_style(width: &str) -> String {
+    let light = ColorScheme::LIGHT;
+    StyleBuilder::new()
+        .width(width)
+        .height("36px")
+        .property("padding-inline", Spacing::SM)
+        .property_fmt("border", format_args!("1px solid {}", light.border))
+        .border_radius(Radius::SM)
+        .background_color(light.surface)
+        .font_family(Typography::MONO)
+        .font_size(Typography::UI)
+        .build()
+}
+
 fn bound_input(
     mut target: Signal<String>,
     placeholder: &'static str,
@@ -47,7 +61,7 @@ fn bound_input(
                     target.set(raw);
                 }
             },
-            style: StyleBuilder::new().width(width).padding("0.3rem 0.5rem").border("1px solid #cbd5e1").border_radius("6px").font_size("0.8rem").build(),
+            style: control_style(width),
         }
     }
 }
@@ -62,11 +76,11 @@ fn range_filter_group(
     width: &'static str,
 ) -> Element {
     rsx! {
-        div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.25rem").build(),
+        div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("4px").build(),
             span { style: "{label_style}", "{heading}" }
-            div { style: StyleBuilder::new().display("flex").gap("0.3rem").align_items("center").build(),
+            div { style: StyleBuilder::new().display("flex").gap(Spacing::SM).align_items("center").build(),
                 { bound_input(min_sig, "min", min_label, width) }
-                span { aria_hidden: "true", style: StyleBuilder::new().color("#94a3b8").font_size("0.9rem").build(), "–" }
+                span { aria_hidden: "true", style: StyleBuilder::new().color(ColorScheme::LIGHT.text3).build(), "–" }
                 { bound_input(max_sig, "max", max_label, width) }
             }
         }
@@ -76,21 +90,20 @@ fn range_filter_group(
 pub(super) fn filter_controls_row(filters: SummaryFilters, adduct_options: &[String]) -> Element {
     let mut adduct_filter = filters.adduct_filter;
     let label_style = StyleBuilder::new()
-        .font_size("0.7rem")
-        .color("#475569")
-        .font_weight("600")
+        .font_size(Typography::UI)
+        .color(ColorScheme::LIGHT.text2)
         .build();
     rsx! {
-        div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").gap("0.75rem").align_items("flex-end").property("margin", "0.75rem 0").build(),
-            { range_filter_group("Exact mass (Da)", "Minimum exact mass (Da)", "Maximum exact mass (Da)", &label_style, filters.mz_min_text, filters.mz_max_text, "75px") }
-            { range_filter_group("Precursor m/z", "Minimum precursor m/z", "Maximum precursor m/z", &label_style, filters.precursor_min_text, filters.precursor_max_text, "80px") }
-            div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.25rem").build(),
+        div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").gap(Spacing::LG).align_items("flex-end").property("margin", "20px 0").build(),
+            { range_filter_group("Exact mass (Da)", "Minimum exact mass (Da)", "Maximum exact mass (Da)", &label_style, filters.mz_min_text, filters.mz_max_text, "96px") }
+            { range_filter_group("Precursor m/z", "Minimum precursor m/z", "Maximum precursor m/z", &label_style, filters.precursor_min_text, filters.precursor_max_text, "96px") }
+            div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("4px").build(),
                 span { style: "{label_style}", "Adduct" }
                 select {
                     aria_label: "Filter by adduct",
                     value: "{adduct_filter.read()}",
                     onchange: move |evt| adduct_filter.set(evt.value()),
-                    style: StyleBuilder::new().width("110px").padding("0.3rem 0.5rem").border("1px solid #cbd5e1").border_radius("6px").font_size("0.8rem").build(),
+                    style: control_style("140px"),
                     option { value: "", "All" }
                     for opt in adduct_options {
                         option { key: "{opt}", value: "{opt}", "{opt}" }

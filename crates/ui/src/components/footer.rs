@@ -8,7 +8,7 @@
     reason = "Dioxus Props derive macro generates an empty helper enum"
 )]
 
-use crate::theme::{Radius, Spacing, StyleBuilder, Theme};
+use crate::theme::{Spacing, StyleBuilder, Theme};
 use dioxus::prelude::*;
 
 /// Properties for the [`Footer`] component.
@@ -17,6 +17,9 @@ pub struct FooterProps {
     /// Light/dark color theme.
     #[props(default)]
     pub theme: Theme,
+    /// Maximum width of the footer column, matching the page's `<main>`.
+    #[props(default = "1120px")]
+    pub max_width: &'static str,
 }
 
 /// Page footer component with navigation and source attribution.
@@ -42,12 +45,8 @@ pub struct FooterProps {
 pub fn Footer(props: FooterProps) -> Element {
     let colors = props.theme.colors();
 
-    let footer_style = StyleBuilder::with_capacity(140)
-        .background_color(colors.bg)
-        .property_fmt("border", format_args!("1px solid {}", colors.border))
-        .border_radius(Radius::LG)
-        .property_fmt("padding", format_args!("{} {}", Spacing::LG, Spacing::LG))
-        .text_align("center")
+    let footer_style = StyleBuilder::page_column(props.max_width)
+        .property("padding-block", Spacing::LG)
         .build();
 
     let text_style = StyleBuilder::body_text_style(colors.text3).build();
@@ -68,7 +67,7 @@ pub fn Footer(props: FooterProps) -> Element {
                     style: &link_style,
                     "Dioxus"
                 }
-                " • "
+                " \u{00b7} "
                 a {
                     href: "https://github.com/adafede/dioxus",
                     target: "_blank",
@@ -99,13 +98,13 @@ mod tests {
     fn footer_renders_themed_styles() {
         let light = render_debug(render_light_footer);
         assert!(
-            light.contains(ColorScheme::LIGHT.bg) && light.contains(ColorScheme::LIGHT.accent),
+            light.contains(ColorScheme::LIGHT.text3) && light.contains(ColorScheme::LIGHT.accent),
             "light footer style mismatch: {light}"
         );
 
         let dark = render_debug(render_dark_footer);
         assert!(
-            dark.contains(ColorScheme::DARK.bg) && dark.contains(ColorScheme::DARK.text3),
+            dark.contains(ColorScheme::DARK.accent) && dark.contains(ColorScheme::DARK.text3),
             "dark footer style mismatch: {dark}"
         );
     }

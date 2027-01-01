@@ -24,8 +24,8 @@ use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 use lipid_core::{Analysis, ClassMatchSet, LipidFormat, lmsd_classes};
 use ui::{
-    ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, SimpleAnalyticsBadge, StyleBuilder,
-    Typography, UploadZone, WebMcpConfig, skip_link,
+    Button, ButtonVariant, ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, Header,
+    SimpleAnalyticsBadge, Spacing, StyleBuilder, UploadZone, WebMcpConfig, skip_link,
 };
 
 use self::classes_card::LipidClassesCard;
@@ -161,25 +161,22 @@ pub fn app() -> Element {
             title: "Lipid Selecto-rs".to_string(),
             webmcp: Some(WEBMCP_CONFIG),
             lang: "en".to_string(),
-            theme_colors: Some((light.bg, ColorScheme::DARK.bg)),
+            theme_colors: Some((light.bg, light.bg)),
         }
-        div {
-            style: StyleBuilder::new().min_height("100vh").padding("2rem 1rem 3rem").property("background", "linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)").color(light.text).property("font-family", "ui-system, system-ui, sans-serif").build(),
-            skip_link {}
-            main { id: "main-content", style: StyleBuilder::new().property("max-width", "1100px").margin("0 auto").build(),
-                h1 { style: StyleBuilder::new().margin("0 0 0.35rem").font_size("1.8rem").property("letter-spacing", "-0.02em").build(), "Lipid Selecto-rs" }
-                p { style: StyleBuilder::new().margin("0 0 1.25rem").color(light.text2).font_size(Typography::BODY).property("max-width", "60rem").build(),
-                    "Classify uploaded MGF or SMILES files by LIPID MAPS lookup, then curated class rules, and export results in the input format."
-                }
-                LipidClassesCard {}
-                { upload_panel(&ctx, on_file_change, on_drop) }
-                SummaryPanel { analysis, filters, input_format: active_format, status }
-                GalleryPanel { analysis, filters }
-            }
-            SimpleAnalyticsBadge {
-                domain: "adafede.github.io".to_string(),
-                path: "/dioxus/lipid-selecto-rs/".to_string(),
-            }
+        skip_link {}
+        Header {
+            title: "Lipid Selecto-rs".to_string(),
+            subtitle: Some("Classify uploaded MGF or SMILES files by LIPID MAPS lookup, then curated class rules, and export results in the input format".to_string()),
+        }
+        main { id: "main-content", style: StyleBuilder::page_column("1120px").property("padding-block", "20px 48px").build(),
+            { upload_panel(&ctx, on_file_change, on_drop) }
+            LipidClassesCard { analysis }
+            SummaryPanel { analysis, filters, input_format: active_format, status }
+            GalleryPanel { analysis, filters }
+        }
+        SimpleAnalyticsBadge {
+            domain: "adafede.github.io".to_string(),
+            path: "/dioxus/lipid-selecto-rs/".to_string(),
         }
     }
 }
@@ -192,23 +189,22 @@ fn upload_panel(
     let ctx_copy = *ctx;
     let is_busy = *ctx.busy.read();
     rsx! {
-        div { style: StyleBuilder::new().property("background", "rgba(255,255,255,0.9)").border("1px solid rgba(148,163,184,0.22)").border_radius("20px").box_shadow("0 12px 40px rgba(15, 23, 42, 0.08)").padding("1.25rem").build(),
-            UploadZone {
-                file_name: ctx.file_name,
-                status: ctx.status,
-                busy: ctx.busy,
-                drag_active: ctx.drag_active,
-                on_file_change,
-                on_drop,
-                accept: ".mgf,.smi,.smiles,.txt,text/plain",
-                label: "Drop an MGF or SMILES file here or click to browse",
-                hint: ".mgf or .smi files (SMILES annotation recommended for classification)",
-                icon: "📁",
-            }
-            button {
-                r#type: "button",
+        UploadZone {
+            file_name: ctx.file_name,
+            status: ctx.status,
+            busy: ctx.busy,
+            drag_active: ctx.drag_active,
+            on_file_change,
+            on_drop,
+            accept: ".mgf,.smi,.smiles,.txt,text/plain",
+            label: "Drop an MGF or SMILES file here or click to browse",
+            hint: ".mgf or .smi files (SMILES annotation recommended for classification)",
+        }
+        div { style: StyleBuilder::new().property("margin-top", Spacing::MD).build(),
+            Button {
+                label: "Load example SMILES",
+                variant: ButtonVariant::Secondary,
                 disabled: is_busy,
-                style: StyleBuilder::new().property("margin-top", "0.75rem").border("1px solid #cbd5e1").border_radius("8px").property("background", "#f8fafc").color("#334155").font_size("0.85rem").font_weight("600").padding("0.5rem 0.9rem").cursor(if is_busy { "not-allowed" } else { "pointer" }).property("opacity", if is_busy { "0.6" } else { "1" }).width("100%").build(),
                 onclick: move |_| {
                     #[cfg(target_arch = "wasm32")]
                     browser::load_example_dataset(&ctx_copy);
@@ -218,7 +214,6 @@ fn upload_panel(
                         status.set(upload::BROWSER_ONLY_MESSAGE.to_string());
                     }
                 },
-                "Load Example SMILES"
             }
         }
     }

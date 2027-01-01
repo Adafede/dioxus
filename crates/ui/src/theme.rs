@@ -29,8 +29,8 @@ impl Theme {
     #[must_use]
     pub(crate) const fn card_shadow(self) -> &'static str {
         match self {
-            Self::Light => Shadow::SM,
-            Self::Dark => Shadow::SM_DARK,
+            Self::Light => Shadow::XS,
+            Self::Dark => Shadow::XS_DARK,
         }
     }
 }
@@ -70,7 +70,7 @@ impl ColorScheme {
         bg: "#f7fafc",
         surface: "#ffffff",
         surface2: "#f1f5f9",
-        border: "#c3cfdd",
+        border: "#d8e0e9",
         text: "#111827",
         text2: "#233548",
         text3: "#516274",
@@ -103,14 +103,14 @@ impl ColorScheme {
 pub struct Spacing;
 
 impl Spacing {
-    /// Small spacing (`10px`).
-    pub const SM: &'static str = "10px";
-    /// Medium spacing (`14px`).
-    pub const MD: &'static str = "14px";
+    /// Small spacing (`8px`).
+    pub const SM: &'static str = "8px";
+    /// Medium spacing (`12px`).
+    pub const MD: &'static str = "12px";
     /// Large spacing (`20px`).
     pub const LG: &'static str = "20px";
-    /// Extra-large spacing (`28px`).
-    pub const XL: &'static str = "28px";
+    /// Extra-large spacing (`32px`).
+    pub const XL: &'static str = "32px";
 }
 
 /// Border radius scale for consistent rounding.
@@ -118,26 +118,20 @@ impl Spacing {
 pub struct Radius;
 
 impl Radius {
-    /// Small border radius (`4px`).
-    pub const SM: &'static str = "4px";
-    /// Medium border radius (`10px`).
-    pub const MD: &'static str = "10px";
-    /// Large border radius (`16px`).
-    pub const LG: &'static str = "16px";
+    /// Control border radius (`8px`).
+    pub const SM: &'static str = "8px";
+    /// Card border radius (`12px`).
+    pub const MD: &'static str = "12px";
 }
 
-/// Shadow system for depth and layering.
+/// Shadow tokens for raised surfaces.
 #[derive(Clone, Copy, Debug)]
 pub struct Shadow;
 
 impl Shadow {
     /// Subtle hairline shadow.
     pub const XS: &'static str = "0 1px 2px rgba(15, 23, 42, 0.06)";
-    /// Standard light-mode card shadow.
-    pub const SM: &'static str = "0 4px 14px rgba(15, 23, 42, 0.06)";
-    /// Elevated panel shadow.
-    pub const MD: &'static str = "0 10px 30px rgba(15, 23, 42, 0.09)";
-    pub(crate) const SM_DARK: &'static str = "0 4px 14px rgba(0, 0, 0, 0.35)";
+    pub(crate) const XS_DARK: &'static str = "0 1px 2px rgba(0, 0, 0, 0.35)";
 }
 
 /// Typography scale with responsive fluid sizing.
@@ -159,6 +153,9 @@ impl Typography {
     pub const LINE_HEIGHT: &'static str = "1.5";
     /// Sans-serif font stack.
     pub const SANS: &'static str = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', roboto, 'Helvetica Neue', arial, sans-serif";
+    /// Monospace font stack for chemical notation and measured values.
+    pub const MONO: &'static str =
+        "'JetBrains Mono', ui-monospace, sfmono-regular, consolas, monospace";
 }
 
 /// Motion settings shared by components.
@@ -166,7 +163,8 @@ impl Typography {
 pub(crate) struct Interaction;
 
 impl Interaction {
-    pub(crate) const TRANSITION_DEFAULT: &'static str = "200ms ease-in-out";
+    pub(crate) const TRANSITION_DEFAULT: &'static str =
+        "filter 150ms cubic-bezier(0.22, 1, 0.36, 1)";
 }
 
 /// Style string builder for inline CSS attributes.
@@ -230,6 +228,15 @@ impl StyleBuilder {
             .color(color)
             .margin("0")
             .line_height(Typography::LINE_HEIGHT)
+    }
+
+    /// Centered page column capped at `max_width`, shared by headers, footers, and `<main>`.
+    pub fn page_column(max_width: &str) -> Self {
+        Self::with_capacity(160)
+            .width("100%")
+            .property("max-width", max_width)
+            .margin("0 auto")
+            .property("padding-inline", Spacing::LG)
     }
 
     /// Pre-configured wrapping centered flex row container.

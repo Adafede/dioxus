@@ -6,12 +6,13 @@
 use dioxus::prelude::*;
 use lipid_core::msms::HeadGroupCheck;
 use lipid_core::{Analysis, GalleryItem, build_filtered_gallery};
-use ui::{ColorScheme, SVG_CONTAIN_CLASS, StyleBuilder};
+use ui::{ColorScheme, Radius, SVG_CONTAIN_CLASS, Spacing, StyleBuilder, Typography};
 
-use super::types::{MAX_GALLERY_ITEMS, SummaryFilters, section_subheading};
+use super::types::{
+    MAX_GALLERY_ITEMS, SummaryFilters, class_name, color_dot_style, section_subheading,
+};
 
 fn gallery_class_badge(item: &GalleryItem) -> Element {
-    let bg_color = item.primary_class_color;
     let badge_label = item
         .primary_class_name
         .as_deref()
@@ -38,13 +39,13 @@ fn gallery_class_badge(item: &GalleryItem) -> Element {
     );
     badge_label.map_or_else(
         || rsx! {},
-        |class_name| {
+        |label| {
             rsx! {
                 div {
                     title: "{badge_title}",
-                    style: StyleBuilder::new().display("inline-flex").align_items("center").gap("0.25rem").padding("0.1rem 0.45rem").property("margin-bottom", "0.2rem").border_radius("999px").property_fmt("background", format_args!("{bg_color}22")).property_fmt("border", format_args!("1px solid {bg_color}55")).color(ColorScheme::LIGHT.text).font_size("0.68rem").font_weight("600").build(),
-                    span { style: StyleBuilder::new().width("6px").height("6px").border_radius("50%").property("background", bg_color).build(), }
-                    "{class_name}"
+                    style: StyleBuilder::new().property("margin-bottom", "4px").color(ColorScheme::LIGHT.text2).font_size(Typography::UI).build(),
+                    span { aria_hidden: "true", style: color_dot_style(item.primary_class_color) }
+                    { class_name(label) }
                 }
             }
         },
@@ -62,8 +63,8 @@ fn lmsd_line(item: &GalleryItem) -> Element {
         ""
     };
     rsx! {
-        div { style: StyleBuilder::new().property("margin-bottom", "0.15rem").color(ColorScheme::LIGHT.text3).font_size("0.72rem").build(),
-            a { href: "{url}", target: "_blank", rel: "noopener noreferrer", "{hit.lm_id}" }
+        div { style: StyleBuilder::new().property("margin-bottom", "4px").color(ColorScheme::LIGHT.text3).font_size(Typography::LABEL).build(),
+            a { style: StyleBuilder::new().font_family(Typography::MONO).color(ColorScheme::LIGHT.accent).build(), href: "{url}", target: "_blank", rel: "noopener noreferrer", "{hit.lm_id}" }
             " · {hit.kind.label()}{note}"
         }
     }
@@ -72,11 +73,16 @@ fn lmsd_line(item: &GalleryItem) -> Element {
 fn msms_line(item: &GalleryItem) -> Element {
     let (text, color) = match item.msms {
         HeadGroupCheck::NoRule => return rsx! {},
-        HeadGroupCheck::Supported(label) => (format!("MS/MS: {label} present"), "#15803d"),
-        HeadGroupCheck::NotObserved(label) => (format!("MS/MS: {label} not seen"), "#b45309"),
+        HeadGroupCheck::Supported(label) => {
+            (format!("MS/MS: {label} present"), ColorScheme::LIGHT.green)
+        }
+        HeadGroupCheck::NotObserved(label) => (
+            format!("MS/MS: {label} not seen"),
+            ColorScheme::LIGHT.yellow,
+        ),
     };
     rsx! {
-        div { style: StyleBuilder::new().property("margin-bottom", "0.15rem").color(color).font_size("0.72rem").build(), "{text}" }
+        div { style: StyleBuilder::new().property("margin-bottom", "4px").color(color).font_size(Typography::LABEL).build(), "{text}" }
     }
 }
 
@@ -85,59 +91,49 @@ fn gallery_card(item: &GalleryItem) -> Element {
         .precursor_mz
         .map_or_else(|| "—".to_string(), |mz| format!("{mz:.3}"));
     let adduct_text = item.adduct.as_deref().unwrap_or("-");
-    let bg_color = item.primary_class_color;
+    let light = ColorScheme::LIGHT;
     let card_style = StyleBuilder::new()
-        .property_fmt(
-            "background",
-            format_args!("linear-gradient(180deg, {bg_color}15 0%, {bg_color}08 100%)"),
-        )
-        .padding("0.6rem 0.7rem")
-        .border_radius("14px")
-        .property_fmt("border", format_args!("1px solid {bg_color}40"))
-        .box_shadow("0 6px 16px rgba(15, 23, 42, 0.05)")
+        .background_color(light.surface)
+        .padding(Spacing::MD)
+        .border_radius(Radius::MD)
+        .property_fmt("border", format_args!("1px solid {}", light.border))
         .property("min-width", "0")
         .property("overflow", "hidden")
         .build();
     let svg_box_style = StyleBuilder::new()
-        .flex("0 0 auto")
-        .width("160px")
-        .height("120px")
-        .padding("4px")
-        .property("box-sizing", "border-box")
-        .background_color(ColorScheme::LIGHT.surface)
-        .property_fmt("border", format_args!("1px solid {bg_color}30"))
-        .border_radius("10px")
+        .height("140px")
+        .property("margin-bottom", Spacing::MD)
         .property("overflow", "hidden")
+        .build();
+    let value_style = StyleBuilder::new()
+        .font_family(Typography::MONO)
+        .color(light.text)
         .build();
 
     rsx! {
         div { key: "{item.block_index}", style: card_style,
-            div { style: StyleBuilder::new().display("flex").gap("0.55rem").align_items("flex-start").build(),
                 div { style: svg_box_style,
                     div {
                         class: SVG_CONTAIN_CLASS,
                         dangerous_inner_html: item.svg.as_str(),
                     }
                 }
-                div { style: StyleBuilder::new().flex("1 1 auto").property("min-width", "0").build(),
                     if let Some(title) = &item.title {
-                        div { style: StyleBuilder::new().property("margin-bottom", "0.2rem").color(ColorScheme::LIGHT.text).font_size("0.82rem").font_weight("600").build(), "{title}" }
+                        div { style: StyleBuilder::new().property("margin-bottom", "4px").font_weight("500").build(), "{title}" }
                     }
                     { gallery_class_badge(item) }
                     { lmsd_line(item) }
                     { msms_line(item) }
                     if let Some(smiles) = &item.smiles {
-                        div { style: StyleBuilder::new().property("margin-bottom", "0.15rem").color(ColorScheme::LIGHT.text3).font_size("0.72rem").property("font-family", "ui-monospace, monospace").property("max-width", "100%").property("overflow", "hidden").property("text-overflow", "ellipsis").property("white-space", "nowrap").build(), "{smiles}" }
+                        div { style: StyleBuilder::new().property("margin-bottom", "4px").color(light.text3).font_size(Typography::LABEL).font_family(Typography::MONO).property("overflow", "hidden").property("text-overflow", "ellipsis").property("white-space", "nowrap").build(), "{smiles}" }
                     }
-                    div { style: StyleBuilder::new().color(ColorScheme::LIGHT.text3).font_size("0.75rem").build(),
+                    div { style: StyleBuilder::new().color(light.text3).font_size(Typography::LABEL).build(),
                         "exact mass "
-                        strong { style: StyleBuilder::new().color(ColorScheme::LIGHT.text).build(), "{item.exact_mass:.3} Da" }
+                        span { style: value_style.clone(), "{item.exact_mass:.3} Da" }
                         " · precursor "
-                        strong { style: StyleBuilder::new().color(ColorScheme::LIGHT.text).build(), "{precursor_text}" }
+                        span { style: value_style.clone(), "{precursor_text}" }
                         " · adduct "
-                        strong { style: StyleBuilder::new().color(ColorScheme::LIGHT.text).build(), "{adduct_text}" }
-                    }
-                }
+                        span { style: value_style, "{adduct_text}" }
             }
         }
     }
@@ -168,7 +164,7 @@ pub(super) fn GalleryPanel(analysis: Signal<Option<Analysis>>, filters: SummaryF
     let count = filtered_items.len();
 
     rsx! {
-        div { style: StyleBuilder::new().property("margin-top", "1.25rem").build(),
+        div { style: StyleBuilder::new().property("margin-top", "40px").build(),
             h2 { style: section_subheading(),
                 "Structures matching filters ({count} shown)"
             }
@@ -177,7 +173,7 @@ pub(super) fn GalleryPanel(analysis: Signal<Option<Analysis>>, filters: SummaryF
                     "Select one or more chemical families or adjust filters to see matching structures."
                 }
             } else {
-                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fill, minmax(min(320px, 100%), 1fr))").gap("0.75rem").build(),
+                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fill, minmax(min(320px, 100%), 1fr))").gap(Spacing::MD).build(),
                     for item in filtered_items.iter() {
                         { gallery_card(item) }
                     }

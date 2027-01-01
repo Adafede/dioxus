@@ -21,7 +21,7 @@ fn color_scheme_light_has_values() {
     );
     assert_ne!(ColorScheme::LIGHT.text, ColorScheme::DARK.text);
     assert!(!Spacing::XL.is_empty(), "spacing scale should be non-empty");
-    assert!(!Shadow::MD.is_empty(), "shadow tokens should be non-empty");
+    assert!(!Shadow::XS.is_empty(), "shadow tokens should be non-empty");
     assert!(
         !Typography::SANS.is_empty(),
         "font stack should be non-empty"
@@ -40,7 +40,7 @@ fn style_builder_creates_valid_css() {
         .border_radius(Radius::MD)
         .build();
 
-    assert_eq!(style, "color: #fff; padding: 20px; border-radius: 10px");
+    assert_eq!(style, "color: #fff; padding: 20px; border-radius: 12px");
 }
 
 #[test]
