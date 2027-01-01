@@ -6,6 +6,7 @@
 use mgf_analysis_core::{floor_to_usize, usize_to_f64};
 use plotters::prelude::*;
 
+use super::ecdf_chart::apply_mesh_theme;
 use super::{AFTER_RGB, MS2_BEFORE_RGB, filled_rgba};
 use crate::PlotError;
 
@@ -95,11 +96,9 @@ pub fn render_fragment_error_vs_mz(points: &[(f64, f64, f64)]) -> Result<String,
             .x_label_area_size(40)
             .y_label_area_size(50)
             .build_cartesian_2d((x_lo - x_pad)..(x_hi + x_pad), y_lo..y_hi)?;
-        chart
-            .configure_mesh()
-            .x_desc("Fragment m/z")
-            .y_desc("Error (ppm)")
-            .draw()?;
+        let mut mesh = chart.configure_mesh();
+        apply_mesh_theme(&mut mesh, "Fragment m/z", "Error (ppm)");
+        mesh.draw()?;
 
         let pre = filled_rgba(MS2_BEFORE_RGB, 0.4);
         chart
@@ -208,11 +207,9 @@ pub fn render_fragment_error_histogram(
             .x_label_area_size(40)
             .y_label_area_size(50)
             .build_cartesian_2d(hist.lo..hist.hi, 0usize..hist.y_max)?;
-        chart
-            .configure_mesh()
-            .x_desc("Error (ppm)")
-            .y_desc("Count")
-            .draw()?;
+        let mut mesh = chart.configure_mesh();
+        apply_mesh_theme(&mut mesh, "Error (ppm)", "Count");
+        mesh.draw()?;
 
         let before_style = filled_rgba(MS2_BEFORE_RGB, 0.5);
         chart

@@ -13,8 +13,8 @@ use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 use mgf_analysis_core::{FileFits, PrecursorStats};
 use ui::{
-    DocumentHead, EdamAnnotations, EdamTerm, SimpleAnalyticsBadge, StyleBuilder, UploadZone,
-    WebMcpConfig, skip_link,
+    Button, ButtonVariant, ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, Header,
+    SimpleAnalyticsBadge, Spacing, StyleBuilder, Typography, UploadZone, WebMcpConfig, skip_link,
 };
 
 mod browser;
@@ -132,45 +132,37 @@ pub fn app() -> Element {
             title: "MGF Precursor Error".to_owned(),
             webmcp: Some(WEBMCP_CONFIG),
             lang: "en".to_owned(),
-            theme_colors: Some(("#f6f8fb", "#10141b")),
+            theme_colors: Some((ColorScheme::LIGHT.bg, ColorScheme::LIGHT.bg)),
         }
 
-        div {
-            style: StyleBuilder::new().color("#0f172a").min_height("100vh").padding("2rem 1rem 3rem").property("background", "linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)").build(),
-            skip_link {}
+        skip_link {}
 
-            main { id: "main-content",
-                style: StyleBuilder::new().margin("0 auto").property("max-width", "960px").build(),
-                h1 { style: StyleBuilder::new().font_size("1.7rem").margin("0 0 0.35rem").property("letter-spacing", "-0.02em").build(), "MGF Precursor Error" }
-                p {
-                    style: StyleBuilder::new().font_size("0.95rem").color("#475569").margin("0 0 1.25rem").build(),
-                    "Upload an MGF file and explore precursor mass errors in Da and ppm."
-                }
+        Header {
+            title: "MGF Precursor Error".to_owned(),
+            subtitle: Some("Upload an MGF file and explore precursor mass errors in Da and ppm".to_owned()),
+        }
 
-                div {
-                    style: StyleBuilder::new().padding("1.25rem").border_radius("20px").border("1px solid rgba(148,163,184,0.22)").box_shadow("0 12px 40px rgba(15, 23, 42, 0.08)").property("background", "rgba(255,255,255,0.9)").property("backdrop-filter", "blur(12px)").build(),
-                    UploadZone {
-                        file_name: signals.file_name,
-                        status: signals.status,
-                        busy: signals.busy,
-                        drag_active: signals.drag_active,
-                        on_file_change,
-                        on_drop,
-                        accept: ".mgf,.msp",
-                        label: "Drop an MGF or MSP file here or click to browse",
-                        hint: "Accepts .mgf and NIST .msp files. Use drag and drop or browse.",
-                        icon: "📁",
-                    }
-                    p {
-                        style: StyleBuilder::new().font_size("0.85rem").color("#475569").margin("0.5rem 0 0").build(),
-                        "Plots cap at 5 mDa / 10 ppm for the signed-error views"
-                    }
-
-                    example_load_button { signals }
-
-                    ResultsPanel { signals }
-                }
+        main { id: "main-content",
+            style: StyleBuilder::page_column("1120px").property("padding-block", "20px 48px").build(),
+            UploadZone {
+                file_name: signals.file_name,
+                status: signals.status,
+                busy: signals.busy,
+                drag_active: signals.drag_active,
+                on_file_change,
+                on_drop,
+                accept: ".mgf,.msp",
+                label: "Drop an MGF or MSP file here or click to browse",
+                hint: "Accepts .mgf and NIST .msp files",
             }
+            p {
+                style: StyleBuilder::new().font_size(Typography::UI).color(ColorScheme::LIGHT.text3).margin("4px 0 0").build(),
+                "Plots cap at 5 mDa / 10 ppm for the signed-error views"
+            }
+
+            example_load_button { signals }
+
+            ResultsPanel { signals }
         }
         SimpleAnalyticsBadge {
             domain: "adafede.github.io".to_owned(),
@@ -188,19 +180,20 @@ fn example_load_button(signals: UploadSignals) -> Element {
         return rsx! {};
     }
     rsx! {
-        button {
-            r#type: "button",
-            style: StyleBuilder::new().cursor("pointer").padding("0.45rem 0.8rem").font_weight("700").font_size("0.84rem").color("#1d4ed8").border_radius("999px").border("1px solid #2563eb").property("background", "#eff6ff").property("margin-top", "0.8rem").build(),
-            onclick: move |_| {
-                #[cfg(target_arch = "wasm32")]
-                browser::load_example_mgf(signals);
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    let mut status = signals.status;
-                    status.set(upload::BROWSER_ONLY_MESSAGE.to_owned());
-                }
-            },
-            "Load example MGF"
+        div { style: StyleBuilder::new().property("margin-top", Spacing::MD).build(),
+            Button {
+                label: "Load example MGF",
+                variant: ButtonVariant::Secondary,
+                onclick: move |_| {
+                    #[cfg(target_arch = "wasm32")]
+                    browser::load_example_mgf(signals);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let mut status = signals.status;
+                        status.set(upload::BROWSER_ONLY_MESSAGE.to_owned());
+                    }
+                },
+            }
         }
     }
 }

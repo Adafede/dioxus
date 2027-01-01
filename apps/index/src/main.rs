@@ -17,13 +17,13 @@
 
 use dioxus::prelude::*;
 use ui::{
-    ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, Footer, Header, Radius,
-    SimpleAnalyticsBadge, Spacing, StyleBuilder, Typography, WebMcpConfig, skip_link,
+    ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, Footer, Header, SimpleAnalyticsBadge,
+    Spacing, StyleBuilder, Typography, WebMcpConfig, skip_link,
 };
 
-mod app_card;
+mod app_row;
 
-use app_card::{AppCard, AppInfo};
+use app_row::{AppInfo, AppRow};
 
 /// `WebMCP` capability and `BioSchemas` EDAM metadata.
 const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
@@ -75,46 +75,37 @@ fn app() -> Element {
         .color(ColorScheme::LIGHT.text)
         .build();
 
-    let main_style = StyleBuilder::new()
+    let main_style = StyleBuilder::page_column("1120px")
         .flex("1")
-        .property_fmt("padding", format_args!("{} {}", Spacing::XL, Spacing::LG))
+        .property("padding-block", Spacing::XL)
         .build();
 
-    let grid_style = StyleBuilder::new()
-        .display("grid")
-        .property(
-            "grid-template-columns",
-            "repeat(auto-fit, minmax(300px, 1fr))",
-        )
-        .gap(Spacing::LG)
-        .property_fmt("margin", format_args!("{} 0", Spacing::XL))
-        .build();
-
-    let disclaimer_style = StyleBuilder::new()
-        .background_color(ColorScheme::LIGHT.surface)
+    let list_style = StyleBuilder::new()
         .property_fmt(
-            "border",
+            "border-top",
             format_args!("1px solid {}", ColorScheme::LIGHT.border),
         )
-        .border_radius(Radius::MD)
-        .padding(Spacing::LG)
-        .property_fmt("margin", format_args!("{} 0 0 0", Spacing::XL))
+        .build();
+
+    let about_style = StyleBuilder::new()
+        .property("max-width", "44rem")
+        .property("margin-top", "48px")
         .build();
 
     let section_heading_style = StyleBuilder::new()
         .font_size(Typography::H2)
         .font_weight("600")
         .color(ColorScheme::LIGHT.text)
-        .margin("0 0 10px 0")
+        .property_fmt("margin", format_args!("0 0 {}", Spacing::MD))
+        .line_height("1.3")
         .build();
 
-    let disclaimer_text_style = StyleBuilder::new()
-        .color(ColorScheme::LIGHT.text)
-        .margin("0 0 10px 0")
-        .line_height(Typography::LINE_HEIGHT)
+    let about_text_style = StyleBuilder::new()
+        .color(ColorScheme::LIGHT.text2)
+        .property_fmt("margin", format_args!("0 0 {}", Spacing::MD))
         .build();
 
-    let disclaimer_link_style = StyleBuilder::new()
+    let about_link_style = StyleBuilder::new()
         .color(ColorScheme::LIGHT.accent)
         .text_decoration("underline")
         .build();
@@ -135,35 +126,35 @@ fn app() -> Element {
 
             Header {
                 title: "Dioxus Experiments".to_string(),
-                subtitle: Some("Open-source Rust/WebAssembly scientific applications built with Dioxus.".to_string()),
+                subtitle: Some("Open-source Rust/WebAssembly scientific applications built with Dioxus".to_string()),
             }
 
             main { id: "main-content", style: main_style,
                 section { aria_labelledby: "apps-heading",
                     h2 { id: "apps-heading", style: &section_heading_style, "Applications" }
-                    div { style: grid_style,
+                    div { style: list_style,
                         {APPS.iter().map(|&app| {
                             rsx! {
-                                AppCard { key: "{app.id}", app }
+                                AppRow { key: "{app.id}", app }
                             }
                         })}
                     }
                 }
 
-                aside { aria_labelledby: "disclaimer-heading", style: disclaimer_style,
-                    h2 { id: "disclaimer-heading", style: &section_heading_style,
-                        "About These Prototypes"
+                aside { aria_labelledby: "about-heading", style: about_style,
+                    h2 { id: "about-heading", style: &section_heading_style,
+                        "About these prototypes"
                     }
-                    p { style: &disclaimer_text_style,
+                    p { style: &about_text_style,
                         "These are "
                         strong { "experimental applications" }
                         " built with "
-                        a { style: &disclaimer_link_style, href: "https://dioxuslabs.com", target: "_blank", rel: "noopener noreferrer", "Dioxus" }
+                        a { style: &about_link_style, href: "https://dioxuslabs.com", target: "_blank", rel: "noopener noreferrer", "Dioxus" }
                         " to explore a few things I am interested in. They're hosted here at my own discretion."
                     }
-                    p { style: &disclaimer_text_style,
+                    p { style: &about_text_style,
                         "If you're interested in hosting or collaborating on any of these projects, please "
-                        a { style: &disclaimer_link_style, href: "https://github.com/adafede", target: "_blank", rel: "noopener noreferrer", "reach out on GitHub" }
+                        a { style: &about_link_style, href: "https://github.com/adafede", target: "_blank", rel: "noopener noreferrer", "reach out on GitHub" }
                         ". I'm always open to feedback and partnership opportunities."
                     }
                 }
@@ -184,30 +175,35 @@ const APPS: &[AppInfo] = &[
         id: "cxsmiles-yoga",
         title: "CX-SMILES Yoga",
         path: "./cxsmiles-yoga/",
+        io: "SMILES list to CX-SMILES",
         description: "Generate a single CX-SMILES from a list of related structures by collapsing positional isomers (m: blocks) and variable-length repeats (Sg:n:) via maximum common substructure, with round-trip verification.",
     },
     AppInfo {
         id: "json-count-rs",
         title: "JSON Count-rs",
         path: "./json-count-rs/",
+        io: ".json to counts per key",
         description: "General utility, outside the metabolomics tools: stream gigabyte-scale JSON files in the browser and count non-empty fields across objects, arrays, strings, numbers, booleans, and nulls with zero server upload.",
     },
     AppInfo {
         id: "mgf-precursor-erro-rs",
         title: "MGF Precursor Erro-rs",
         path: "./mgf-precursor-erro-rs/",
+        io: ".mgf, .msp to mDa and ppm error",
         description: "Analyze mass spectrometry data. Visualize precursor mass errors from MGF files in absolute (Dalton) and relative (ppm) units with interactive plots.",
     },
     AppInfo {
         id: "lipid-selecto-rs",
         title: "Lipid Selecto-rs",
         path: "./lipid-selecto-rs/",
+        io: ".mgf, .smi to LIPID MAPS class",
         description: "Classify MGF spectra and SMILES lists by LIPID MAPS class (database lookup first, curated rules otherwise), check head-group MS/MS fragments, inspect structure cards, and export matching records.",
     },
     AppInfo {
         id: "smellfish-rs",
         title: "Smellfish-rs",
         path: "./smellfish-rs/",
+        io: "SMILES, .csv to NP-likeness",
         description: "Drop SMILES lists or CSVs, render molecules with RDKit.js, compute Ertl NP-likeness scores (RDKit npscorer model) and motif balance, and query LOTUS and PubChem via SPARQL.",
     },
 ];
@@ -227,6 +223,7 @@ mod tests {
             assert_ne!(entry.id, "");
             assert_ne!(entry.title, "");
             assert!(entry.path.starts_with("./") && entry.path.ends_with('/'));
+            assert_ne!(entry.io, "");
             assert_ne!(entry.description, "");
         }
     }
@@ -239,6 +236,7 @@ mod tests {
             assert!(
                 rendered.contains(entry.path)
                     && rendered.contains(entry.title)
+                    && rendered.contains(entry.io)
                     && rendered.contains(entry.description),
                 "landing page missing catalog details for {} ({rendered})",
                 entry.id
@@ -251,16 +249,17 @@ mod tests {
     }
 
     #[test]
-    fn app_card_renders_article_link_title_and_description() {
+    fn app_row_renders_article_link_title_and_description() {
         let mut dom = VirtualDom::new(|| {
             let app = AppInfo {
                 id: "demo",
                 title: "Demo Tool",
                 path: "./demo/",
+                io: ".csv to table",
                 description: "Inspect demo data",
             };
             rsx! {
-                AppCard { app }
+                AppRow { app }
             }
         });
         let rendered = format!("{:?}", dom.rebuild_to_vec());
@@ -268,8 +267,8 @@ mod tests {
             rendered.contains("Demo Tool")
                 && rendered.contains("./demo/")
                 && rendered.contains("Inspect demo data")
-                && rendered.contains("text-decoration: underline"),
-            "AppCard output missing fields: {rendered}"
+                && rendered.contains(".csv to table"),
+            "AppRow output missing fields: {rendered}"
         );
     }
 }

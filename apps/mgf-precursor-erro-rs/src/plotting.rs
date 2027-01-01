@@ -15,10 +15,14 @@ pub(crate) mod svg_helpers;
 pub use diag_charts::{render_fragment_error_histogram, render_fragment_error_vs_mz};
 
 pub(crate) const MESH_AXIS_RGB: RGBColor = RGBColor(148, 163, 184);
-pub(crate) const MESH_LIGHT_RGB: RGBColor = RGBColor(226, 232, 240);
-pub(crate) const MESH_BOLD_RGB: RGBColor = RGBColor(100, 116, 139);
+pub(crate) const MESH_LIGHT_RGB: RGBColor = RGBColor(241, 245, 249);
+pub(crate) const MESH_BOLD_RGB: RGBColor = RGBColor(216, 224, 233);
 pub(crate) const MS2_BEFORE_RGB: RGBColor = RGBColor(255, 140, 0);
 pub(crate) const AFTER_RGB: RGBColor = RGBColor(34, 136, 51);
+pub(crate) const ACCENT_RGB: RGBColor = RGBColor(11, 92, 171);
+/// Canvas of the titled plots; the bottom margin holds the embedded legend.
+pub(crate) const PLOT_SIZE: (u32, u32) = (900, 560);
+pub(crate) const PLOT_LEGEND_MARGIN: u32 = 80;
 
 const fn tol_color(rank: usize) -> (&'static str, (u8, u8, u8)) {
     match rank % 8 {

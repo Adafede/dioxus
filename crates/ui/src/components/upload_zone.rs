@@ -40,8 +40,6 @@ pub struct UploadZoneProps {
     pub label: &'static str,
     /// Secondary hint text.
     pub hint: &'static str,
-    /// Leading glyph / badge.
-    pub icon: &'static str,
     /// Explicit error flag (`Some(true)` forces error styling; `Some(false)` forces normal styling; `None` falls back to status text heuristics).
     #[props(default)]
     pub is_error: Option<bool>,
@@ -106,12 +104,11 @@ pub fn UploadZone(props: UploadZoneProps) -> Element {
                     }
                 },
                 span {
-                    style: StyleBuilder::with_capacity(48).font_size(Typography::BODY).font_weight("600").build(),
-                    span { aria_hidden: "true", "{props.icon}" }
-                    " {props.label}"
+                    style: StyleBuilder::with_capacity(48).font_size(Typography::BODY).font_weight("500").color(colors.text).build(),
+                    "{props.label}"
                 }
                 span {
-                    style: StyleBuilder::with_capacity(80).font_size(Typography::LABEL).font_weight("500").color(colors.text3).build(),
+                    style: StyleBuilder::with_capacity(80).font_size(Typography::LABEL).color(colors.text3).build(),
                     "{props.hint}"
                 }
                 input {
@@ -135,7 +132,7 @@ pub fn UploadZone(props: UploadZoneProps) -> Element {
                 role: "status",
                 aria_live: "polite",
                 aria_atomic: "true",
-                style: StyleBuilder::with_capacity(96).property_fmt("margin", format_args!("{} 0 0", Spacing::MD)).font_weight("600").color(tone_color).build(),
+                style: StyleBuilder::with_capacity(96).property_fmt("margin", format_args!("{} 0 0", Spacing::MD)).font_weight("500").color(tone_color).build(),
                 "{status_text}"
             }
         }
@@ -148,19 +145,19 @@ fn build_zone_style(colors: ColorScheme, drag_active: bool, busy: bool) -> Strin
         .flex_direction("column")
         .align_items("center")
         .justify_content("center")
-        .gap(Spacing::MD)
-        .min_height("140px")
+        .text_align("center")
+        .gap(Spacing::SM)
+        .min_height("120px")
         .width("100%")
-        .property("box-sizing", "border-box")
         .property("position", "relative")
         .property_fmt(
             "border",
             format_args!(
-                "2px dashed {}",
+                "1px dashed {}",
                 if drag_active {
                     colors.blue
                 } else {
-                    colors.border
+                    colors.text3
                 }
             ),
         )
@@ -210,7 +207,6 @@ mod tests {
                 accept: ".mgf",
                 label: "Drop MGF file",
                 hint: "Client-side only",
-                icon: "[MGF]",
             }
         }
     }
@@ -231,7 +227,6 @@ mod tests {
                 accept: ".json",
                 label: "Drop JSON",
                 hint: "Max 500 MB",
-                icon: "[JSON]",
                 id_prefix: "custom-upload",
             }
         }
@@ -241,7 +236,7 @@ mod tests {
     fn upload_zone_renders_idle_and_drag_error_states() {
         let idle = render_debug(render_idle_upload_zone);
         assert!(
-            idle.contains("[MGF]") && idle.contains("Drop MGF file") && idle.contains(".mgf"),
+            idle.contains("Drop MGF file") && idle.contains(".mgf"),
             "idle upload zone mismatch: {idle}"
         );
         assert!(!idle.contains("Selected:"));
@@ -278,7 +273,6 @@ mod tests {
                 accept: ".mgf",
                 label: "Drop MGF",
                 hint: "Hint",
-                icon: "[MGF]",
                 is_error: Some(false),
             }
         }
@@ -300,7 +294,6 @@ mod tests {
                 accept: ".mgf",
                 label: "Drop MGF",
                 hint: "Hint",
-                icon: "[MGF]",
                 is_error: Some(true),
             }
         }

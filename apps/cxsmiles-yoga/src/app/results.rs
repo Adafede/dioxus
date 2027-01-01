@@ -11,7 +11,7 @@ use chem_depict::{render_smiles_svg, render_smiles_svg_highlighted};
 use cxsmiles_core::{ConstructKind, CxResult};
 use dioxus::prelude::*;
 use ui::{
-    Card, ColorScheme, NoticeBar, NoticeTone, Radius, SVG_CONTAIN_CLASS, SVG_FLUID_CLASS,
+    Card, ColorScheme, NoticeBar, NoticeTone, Radius, SVG_CONTAIN_CLASS, SVG_FLUID_CLASS, Spacing,
     StyleBuilder, Typography,
 };
 
@@ -34,8 +34,8 @@ fn card_surface(flex: bool) -> String {
     let b = StyleBuilder::new()
         .background_color(light.surface)
         .property_fmt("border", format_args!("1px solid {}", light.border))
-        .border_radius(Radius::MD)
-        .padding("0.5rem")
+        .border_radius(Radius::SM)
+        .padding(Spacing::MD)
         .min_height("120px")
         .property("min-width", "0")
         .property("box-sizing", "border-box")
@@ -43,7 +43,7 @@ fn card_surface(flex: bool) -> String {
     if flex {
         b.display("flex")
             .flex_direction("column")
-            .gap("0.5rem")
+            .gap(Spacing::SM)
             .build()
     } else {
         b.build()
@@ -53,10 +53,10 @@ fn card_surface(flex: bool) -> String {
 fn field_label(with_margin: bool) -> String {
     let b = StyleBuilder::new()
         .font_size(Typography::LABEL)
-        .font_weight("600")
+        .font_weight("500")
         .color(ColorScheme::LIGHT.text2);
     if with_margin {
-        b.property("margin-bottom", "0.25rem").build()
+        b.property("margin-bottom", "4px").build()
     } else {
         b.build()
     }
@@ -68,16 +68,12 @@ fn floating_badges(res: &CxResult) -> Element {
     }
     let light = ColorScheme::LIGHT;
     let badge_style = StyleBuilder::new()
-        .font_family("ui-monospace, monospace")
+        .font_family(Typography::MONO)
         .font_size(Typography::LABEL)
-        .padding("2px 0.5rem")
-        .border_radius("999px")
-        .background_color(light.bg)
-        .property_fmt("border", format_args!("1px solid {}", light.border))
         .color(light.text2)
         .build();
     rsx! {
-        div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").gap("0.4rem").property("margin-top", "0.4rem").build(),
+        div { style: StyleBuilder::new().display("flex").flex_wrap("wrap").property("gap", "4px 16px").property("margin-top", "8px").build(),
             for part in &res.floating {
                 {
                     let idx = part.equiv.iter().map(ToString::to_string).collect::<Vec<_>>().join(".");
@@ -150,7 +146,7 @@ fn candidates_section(
         .property("min-width", "0")
         .background_color(light.surface)
         .property_fmt("border", format_args!("1px solid {}", light.border))
-        .border_radius(Radius::MD)
+        .border_radius(Radius::SM)
         .property("overflow", "hidden")
         .build();
     rsx! {
@@ -159,7 +155,7 @@ fn candidates_section(
                 div { style: field_label(false), "Enumerated candidates ({total_enumerated})" }
                 CopyCell { text: all_enumerated, aria_label: "Copy all enumerated SMILES" }
             }
-            div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fill, minmax(110px, 1fr))").gap("0.4rem").width("100%").property("max-height", "420px").property("overflow-y", "auto").build(),
+            div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fill, minmax(110px, 1fr))").gap("8px").width("100%").property("max-height", "420px").property("overflow-y", "auto").build(),
                 for (idx, (smi, svg)) in candidates.iter().enumerate() {
                     div {
                         key: "{idx}-{smi}",
@@ -177,7 +173,7 @@ fn candidates_section(
                 button {
                     r#type: "button",
                     onclick: move |_| visible_count.with_mut(|n| *n = n.saturating_add(CANDIDATE_PAGE_SIZE)),
-                    style: StyleBuilder::new().background_color(light.bg).color(light.text2).property_fmt("border", format_args!("1px solid {}", light.border)).border_radius(Radius::MD).padding("0.3rem 0.6rem").font_size(Typography::UI).cursor("pointer").build(),
+                    style: StyleBuilder::new().background_color(light.bg).color(light.text2).property_fmt("border", format_args!("1px solid {}", light.border)).border_radius(Radius::SM).padding("8px 12px").font_size(Typography::UI).cursor("pointer").build(),
                     "Load {next_batch} more ({shown}/{total_enumerated})"
                 }
             }
@@ -265,11 +261,11 @@ pub(super) fn ResultsPanel(
     let (tone, recall_text) = recall_notice(res);
     let construct_text = construct_label(res.construct);
     let cx_box_style = StyleBuilder::new()
-        .padding("0.6rem 0.7rem")
+        .padding(Spacing::MD)
         .background_color(light.bg)
-        .border_radius(Radius::MD)
+        .border_radius(Radius::SM)
         .property_fmt("border", format_args!("1px solid {}", light.border))
-        .font_family("ui-monospace, monospace")
+        .font_family(Typography::MONO)
         .font_size(Typography::UI)
         .property("word-break", "break-all")
         .color(light.text)
@@ -278,17 +274,18 @@ pub(super) fn ResultsPanel(
     rsx! {
         Card {
             title: "Generated CX-SMILES".to_string(),
-            div { style: StyleBuilder::new().display("flex").flex_direction("column").gap("0.75rem").build(),
+            div { style: StyleBuilder::new().display("flex").flex_direction("column").gap(Spacing::MD).build(),
                 div { style: cx_box_style, "{res.cx_smiles}" }
-                div { style: StyleBuilder::new().display("flex").align_items("center").gap("0.5rem").flex_wrap("wrap").build(),
+                div { style: StyleBuilder::new().display("flex").align_items("center").gap(Spacing::SM).flex_wrap("wrap").build(),
                     CopyCell { text: cx_arc, aria_label: "Copy generated CX-SMILES" }
                     span { style: StyleBuilder::new().font_size(Typography::UI).color(light.text3).build(), "{construct_text}" }
                 }
                 NoticeBar {
                     label: recall_text,
                     tone,
+                    margin: "0",
                 }
-                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fit, minmax(min(280px, 100%), 1fr))").gap("0.75rem").build(),
+                div { style: StyleBuilder::new().display("grid").property("grid-template-columns", "repeat(auto-fit, minmax(min(280px, 100%), 1fr))").gap(Spacing::MD).build(),
                     div { style: card_surface(false),
                         div { style: field_label(true), "Shared scaffold" }
                         div {

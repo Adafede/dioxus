@@ -4,7 +4,7 @@
 //! Input controls and example picker items for `cxsmiles-yoga`.
 
 use dioxus::prelude::*;
-use ui::{ColorScheme, Radius, SegmentedControlItem, Shadow, Spacing, StyleBuilder, Typography};
+use ui::{ColorScheme, Radius, SegmentedControlItem, Spacing, StyleBuilder, Typography};
 
 use crate::examples::{EXAMPLE_SETS, ExampleSet};
 
@@ -49,8 +49,7 @@ pub(super) fn InputCard(
     let card_style = StyleBuilder::new()
         .background_color(light.surface)
         .property_fmt("border", format_args!("1px solid {}", light.border))
-        .border_radius(Radius::LG)
-        .box_shadow(Shadow::MD)
+        .border_radius(Radius::MD)
         .padding(Spacing::LG)
         .property("margin-bottom", Spacing::LG)
         .build();
@@ -58,33 +57,35 @@ pub(super) fn InputCard(
         .display("flex")
         .justify_content("space-between")
         .align_items("baseline")
-        .property("margin-bottom", "0.5rem")
+        .property("margin-bottom", Spacing::SM)
         .build();
     let area_style = StyleBuilder::new()
         .width("100%")
         .property("min-height", "140px")
-        .font_family("ui-monospace, monospace")
+        .font_family(Typography::MONO)
         .font_size(Typography::UI)
-        .padding("0.6rem 0.7rem")
+        .padding(Spacing::MD)
         .property_fmt("border", format_args!("1px solid {}", light.border))
-        .border_radius(Radius::MD)
+        .border_radius(Radius::SM)
+        .background_color(light.surface)
         .property("resize", "vertical")
         .color(light.text)
         .build();
     let check_row_style = StyleBuilder::new()
         .display("flex")
         .align_items("center")
-        .gap("0.5rem")
-        .property("margin-top", "0.6rem")
+        .gap(Spacing::SM)
+        .property("margin-top", Spacing::MD)
         .font_size(Typography::UI)
-        .color(light.text3)
+        .color(light.text2)
         .build();
+    let line_unit = if line_count == 1 { "line" } else { "lines" };
 
     rsx! {
         div { style: card_style,
             div { style: header_style,
-                label { r#for: "smiles-input", style: StyleBuilder::new().font_size(Typography::UI).font_weight("600").color(light.text).build(), "SMILES list" }
-                span { style: StyleBuilder::new().font_size(Typography::LABEL).color(light.text3).build(), "{line_count} line(s)" }
+                label { r#for: "smiles-input", style: StyleBuilder::new().font_size(Typography::UI).font_weight("500").color(light.text).build(), "SMILES list" }
+                span { style: StyleBuilder::new().font_size(Typography::LABEL).color(light.text3).build(), "{line_count} {line_unit}" }
             }
             textarea {
                 id: "smiles-input",

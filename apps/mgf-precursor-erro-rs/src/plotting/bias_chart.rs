@@ -11,7 +11,10 @@ use plotters::prelude::*;
 use super::diag_charts::downsample_uniform;
 use super::ecdf_chart::{apply_mesh_theme, fallback_y_limit};
 use super::svg_helpers::embed_svg_legend;
-use super::{MESH_AXIS_RGB, MESH_LIGHT_RGB, adduct_family_color_hex, adduct_family_shape_style};
+use super::{
+    MESH_AXIS_RGB, PLOT_LEGEND_MARGIN, PLOT_SIZE, adduct_family_color_hex,
+    adduct_family_shape_style,
+};
 use crate::errors::PlotError;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -110,7 +113,6 @@ fn sample_family_series(
 }
 
 pub(crate) fn render_absolute_mass_bias_plot(
-    title: &str,
     points: &[PlotPoint],
     unit: ErrorUnit,
     ticks: &[f64],
@@ -121,20 +123,19 @@ pub(crate) fn render_absolute_mass_bias_plot(
 
     let mut svg = String::new();
     {
-        let root = SVGBackend::with_string(&mut svg, (900, 520)).into_drawing_area();
+        let root = SVGBackend::with_string(&mut svg, PLOT_SIZE).into_drawing_area();
         root.fill(&WHITE)?;
         let mut chart = ChartBuilder::on(&root)
-            .margin_top(28)
+            .margin_top(12)
             .margin_right(32)
-            .margin_bottom(36)
+            .margin_bottom(PLOT_LEGEND_MARGIN)
             .margin_left(48)
-            .caption(title, ("sans-serif", 18).into_font())
             .set_label_area_size(LabelAreaPosition::Left, 72)
             .set_label_area_size(LabelAreaPosition::Bottom, 64)
             .build_cartesian_2d(x_min..x_max, -y_limit..y_limit)?;
 
         let mut mesh = chart.configure_mesh();
-        apply_mesh_theme(&mut mesh, "Observed precursor 𝑚/𝑧", &y_desc);
+        apply_mesh_theme(&mut mesh, "Observed precursor m/z", &y_desc);
         mesh.draw()?;
 
         chart.draw_series(LineSeries::new(
@@ -146,7 +147,7 @@ pub(crate) fn render_absolute_mass_bias_plot(
                 for y in [tick, -tick] {
                     chart.draw_series(LineSeries::new(
                         [(x_min, y), (x_max, y)],
-                        ShapeStyle::from(&MESH_LIGHT_RGB).stroke_width(1),
+                        ShapeStyle::from(&MESH_AXIS_RGB).stroke_width(1),
                     ))?;
                 }
             }
@@ -165,7 +166,13 @@ pub(crate) fn render_absolute_mass_bias_plot(
     }
 
     Ok(ScatterPlotRender {
-        svg: embed_svg_legend(svg, &data.legend, "Adducts", 900.0, 520.0),
+        svg: embed_svg_legend(
+            svg,
+            &data.legend,
+            "Adducts",
+            f64::from(PLOT_SIZE.0),
+            f64::from(PLOT_SIZE.1),
+        ),
         out_of_range_count: data.out_of_range,
         y_limit,
     })
@@ -188,7 +195,7 @@ mod tests {
 
     #[test]
     fn render_absolute_mass_bias_svg_empty_points_returns_ok() -> Result<(), PlotError> {
-        let render = render_absolute_mass_bias_plot("test", &[], ErrorUnit::Ppm, &[])?;
+        let render = render_absolute_mass_bias_plot(&[], ErrorUnit::Ppm, &[])?;
         assert!(
             render.svg.contains("<svg"),
             "empty input should produce SVG canvas"
@@ -202,7 +209,7 @@ mod tests {
             sample_point(f64::NAN, f64::NAN),
             sample_point(f64::INFINITY, f64::INFINITY),
         ];
-        let render = render_absolute_mass_bias_plot("test", &points, ErrorUnit::Ppm, &[1.0, 5.0])?;
+        let render = render_absolute_mass_bias_plot(&points, ErrorUnit::Ppm, &[1.0, 5.0])?;
         assert!(
             render.svg.contains("<svg"),
             "all-non-finite input should produce SVG canvas"
@@ -223,7 +230,7 @@ mod tests {
             "scatter plot x_min should stay anchored near observed m/z (~500), got {}",
             plot_data.x_min
         );
-        let result = render_absolute_mass_bias_plot("test", &points, ErrorUnit::Ppm, &[1.0, 2.0]);
+        let result = render_absolute_mass_bias_plot(&points, ErrorUnit::Ppm, &[1.0, 2.0]);
         assert!(
             matches!(
                 &result,
@@ -236,8 +243,7 @@ mod tests {
     #[test]
     fn render_absolute_mass_bias_plot_counts_clamped_outliers() -> Result<(), PlotError> {
         let within = vec![sample_point(0.001, 2.0), sample_point(-0.002, -4.0)];
-        let ok_render =
-            render_absolute_mass_bias_plot("within", &within, ErrorUnit::Ppm, &[1.0, 5.0])?;
+        let ok_render = render_absolute_mass_bias_plot(&within, ErrorUnit::Ppm, &[1.0, 5.0])?;
         assert_eq!(
             ok_render.out_of_range_count, 0,
             "in-range points must report 0 outliers"
@@ -248,22 +254,14 @@ mod tests {
             sample_point(0.020, 15.0),
             sample_point(-0.015, -12.5),
         ];
-        let ppm_render = render_absolute_mass_bias_plot(
-            "outliers",
-            &with_outliers,
-            ErrorUnit::Ppm,
-            &[1.0, 10.0],
-        )?;
+        let ppm_render =
+            render_absolute_mass_bias_plot(&with_outliers, ErrorUnit::Ppm, &[1.0, 10.0])?;
         assert_eq!(
             ppm_render.out_of_range_count, 2,
             "points exceeding ±10 ppm must be counted as clamped outliers"
         );
-        let mda_render = render_absolute_mass_bias_plot(
-            "outliers",
-            &with_outliers,
-            ErrorUnit::Mda,
-            &[1.0, 5.0],
-        )?;
+        let mda_render =
+            render_absolute_mass_bias_plot(&with_outliers, ErrorUnit::Mda, &[1.0, 5.0])?;
         assert_eq!(
             mda_render.out_of_range_count, 2,
             "points exceeding ±5 mDa must be counted as clamped outliers"
@@ -278,7 +276,7 @@ mod tests {
             expected_mass: Some(249.999),
         }];
         let bias_render =
-            render_absolute_mass_bias_plot("ms1 bias", &shifted_ms2, ErrorUnit::Ppm, &[1.0, 5.0])?;
+            render_absolute_mass_bias_plot(&shifted_ms2, ErrorUnit::Ppm, &[1.0, 5.0])?;
         assert!(
             bias_render.svg.contains(">250<") || !bias_render.svg.contains(">850<"),
             "MS1 signed bias x-axis must use pepmass_header (250), not ms2_precursor_peak (850): {}",

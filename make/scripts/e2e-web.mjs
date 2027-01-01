@@ -406,8 +406,8 @@ async function verifyCxsmiles(page) {
 
 async function verifyLipidSelecto(page) {
   await page.eval(`(() => {
-    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Load Example SMILES'));
-    if (!btn) throw new Error('Load Example SMILES button missing');
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Load example SMILES'));
+    if (!btn) throw new Error('Load example SMILES button missing');
     btn.click();
   })()`);
   await page.waitFor(
@@ -425,9 +425,9 @@ async function verifyLipidSelecto(page) {
   );
 
   await page.eval(`(() => {
-    const lbl = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Select All'));
+    const lbl = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Select all'));
     const cb = lbl?.querySelector('input[type="checkbox"]');
-    if (!cb) throw new Error('Select All checkbox missing');
+    if (!cb) throw new Error('Select all checkbox missing');
     cb.click();
   })()`);
   await page.waitFor(
@@ -435,11 +435,11 @@ async function verifyLipidSelecto(page) {
       const m = document.body.innerText.match(/(\\d+)\\s+items matching filters/);
       return m && Number(m[1]) === 0;
     })()`,
-    "count dropping to 0 after unchecking Select All",
+    "count dropping to 0 after unchecking Select all",
   );
 
   await page.eval(`(() => {
-    const lbl = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Select All'));
+    const lbl = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Select all'));
     lbl?.querySelector('input[type="checkbox"]')?.click();
   })()`);
   await page.waitFor(
@@ -447,7 +447,7 @@ async function verifyLipidSelecto(page) {
       const m = document.body.innerText.match(/(\\d+)\\s+items matching filters/);
       return m && Number(m[1]) === ${initialCount};
     })()`,
-    "count restoring after re-checking Select All",
+    "count restoring after re-checking Select all",
   );
 }
 

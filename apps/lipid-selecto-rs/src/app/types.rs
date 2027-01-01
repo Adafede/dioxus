@@ -3,9 +3,9 @@
 
 //! Shared signal state for `lipid-selecto-rs` UI components.
 
-use dioxus::prelude::{ReadableExt, Signal};
+use dioxus::prelude::*;
 use lipid_core::{ClassMatchSet, FilterCriteria};
-use ui::{ColorScheme, StyleBuilder};
+use ui::{ColorScheme, Spacing, StyleBuilder, Typography};
 
 /// Maximum number of structure cards rendered in the interactive gallery grid.
 pub(super) const MAX_GALLERY_ITEMS: usize = 96;
@@ -13,10 +13,35 @@ pub(super) const MAX_GALLERY_ITEMS: usize = 96;
 /// Shared subheading style for summary and gallery panels.
 pub(super) fn section_subheading() -> String {
     StyleBuilder::new()
-        .margin("0 0 0.5rem")
-        .font_size("1.05rem")
+        .property_fmt("margin", format_args!("0 0 {}", Spacing::SM))
+        .font_size(Typography::H2)
         .color(ColorScheme::LIGHT.text)
         .build()
+}
+
+/// Swatch that carries the class color next to its name.
+pub(super) fn color_dot_style(color: &str) -> String {
+    StyleBuilder::new()
+        .display("inline-block")
+        .width("8px")
+        .height("8px")
+        .property("margin-right", Spacing::SM)
+        .border_radius("50%")
+        .property("background", color)
+        .build()
+}
+
+/// Class name with its bracketed LIPID MAPS code set in the monospace face.
+pub(super) fn class_name(name: &str) -> Element {
+    let (text, code) = name.rsplit_once(" [").unwrap_or((name, ""));
+    let code = code.trim_end_matches(']');
+    rsx! {
+        "{text}"
+        if !code.is_empty() {
+            " "
+            code { style: StyleBuilder::new().color(ColorScheme::LIGHT.text3).build(), "{code}" }
+        }
+    }
 }
 
 /// Resolve an optional UI numeric filter bound; blank or unparsable falls back to unbounded (`fallback`).

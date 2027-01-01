@@ -4,6 +4,9 @@
 
 Pre-release workspace; versioned release notes begin at the first tagged release.
 
+- All apps share one page layout and type scale. Inter and JetBrains Mono are
+  bundled with `ui`, so no font host is contacted. The upload area no longer
+  stays dimmed after a file has been read.
 - `lipid-core`: degenerate GA-evolved LMSD SMARTS (listed in
   `DISABLED_CLASS_CODES`) no longer assign classes. Structures that matched
   only those rules (e.g. fatty nitriles, acyltrehaloses) are now unclassified

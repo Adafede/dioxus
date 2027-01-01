@@ -8,7 +8,7 @@
     reason = "Dioxus Props derive macro generates an empty helper enum"
 )]
 
-use crate::theme::{Radius, Shadow, Spacing, StyleBuilder, Theme, Typography};
+use crate::theme::{Interaction, Radius, Shadow, Spacing, StyleBuilder, Theme, Typography};
 use dioxus::prelude::*;
 
 /// Button variant enumeration.
@@ -83,7 +83,8 @@ pub fn Button(props: ButtonProps) -> Element {
     };
     let button_style = button_style
         .box_shadow(box_shadow)
-        .property_fmt("padding", format_args!("{} {}", Spacing::MD, Spacing::LG))
+        .property_fmt("padding", format_args!("{} {}", Spacing::SM, Spacing::LG))
+        .min_height("40px")
         .border_radius(Radius::SM)
         .font_size(Typography::UI)
         .font_family(Typography::SANS)
@@ -94,7 +95,7 @@ pub fn Button(props: ButtonProps) -> Element {
             "pointer"
         })
         .opacity(if props.disabled { "0.6" } else { "1" })
-        .transition("transform 150ms")
+        .transition(Interaction::TRANSITION_DEFAULT)
         .build();
 
     let on_click = props.onclick;

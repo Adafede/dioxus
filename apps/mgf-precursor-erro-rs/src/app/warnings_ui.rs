@@ -5,9 +5,9 @@
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{HighErrorSmilesDetail, PrecursorStats, WarningDetail};
-use ui::StyleBuilder;
+use ui::{ColorScheme, StyleBuilder};
 
-use super::format_ui::{alert_banner_style, error_banner_style, fmt_num};
+use super::format_ui::{banner_style, fmt_num};
 
 #[derive(Clone, PartialEq)]
 struct WarningSnapshot {
@@ -30,15 +30,14 @@ fn owned_counts(rows: Vec<(&str, usize)>) -> Vec<(String, usize)> {
 
 fn count_list(title: &str, rows: &[(String, usize)]) -> Element {
     let list = StyleBuilder::new()
-        .margin("0.25rem 0 0 1.1rem")
+        .margin("4px 0 0 20px")
         .padding("0")
-        .font_size("0.86rem")
         .property("max-height", "160px")
         .property("overflow", "auto")
         .build();
     rsx! {
         if !rows.is_empty() {
-            p { style: StyleBuilder::new().margin("0.45rem 0 0").font_weight("700").font_size("0.86rem").build(), "{title}" }
+            p { style: StyleBuilder::new().margin("8px 0 0").font_weight("500").build(), "{title}" }
             ul {
                 style: list,
                 for (label, count) in rows {
@@ -52,16 +51,15 @@ fn count_list(title: &str, rows: &[(String, usize)]) -> Element {
 fn high_error_section(items: &[(String, HighErrorSmilesDetail)], heading: &str) -> Element {
     let fmt_opt = |v: Option<f64>| v.map_or_else(|| "n/a".to_owned(), fmt_num);
     let list_style = StyleBuilder::new()
-        .margin("0.25rem 0 0 1.1rem")
+        .margin("4px 0 0 20px")
         .padding("0")
-        .font_size("0.88rem")
         .property("max-height", "240px")
         .property("overflow", "auto")
         .build();
     rsx! {
         if !items.is_empty() {
             div {
-                style: error_banner_style("1rem"),
+                style: banner_style(ColorScheme::LIGHT.red, "0"),
                 p { style: heading.to_owned(), "SMILES for spectra above 20 ppm" }
                 ul {
                     style: list_style,
@@ -126,13 +124,12 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
         })
     });
     let bold_heading = StyleBuilder::new()
-        .margin("0 0 0.35rem")
-        .font_weight("700")
+        .margin("0 0 4px")
+        .font_weight("500")
         .build();
     let unparsed_list = StyleBuilder::new()
-        .margin("0.25rem 0 0 1.05rem")
+        .margin("4px 0 0 20px")
         .padding("0")
-        .font_size("0.84rem")
         .property("max-height", "160px")
         .property("overflow", "auto")
         .build();
@@ -144,30 +141,30 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
     rsx! {
         if data.skipped > 0 || !data.adducts.is_empty() || data.unterminated > 0 || data.assumed_protons > 0 || !data.mass_conflicts.is_empty() {
             div {
-                style: alert_banner_style("1px solid #fcd34d", "#fffbeb", "#92400e", "0.9rem"),
+                style: banner_style(ColorScheme::LIGHT.yellow, "0"),
                 p { style: bold_heading.clone(), "Warnings" }
-                p { style: StyleBuilder::new().margin("0").font_size("0.9rem").build(), "{data.skipped} spectra were skipped because the adduct or reference mass could not be resolved." }
+                p { style: StyleBuilder::new().margin("0").build(), "{data.skipped} spectra were skipped because the adduct or reference mass could not be resolved." }
                 if data.ms1_skipped > 0 {
-                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.ms1_skipped} MSLEVEL=1 blocks were skipped (no fragment spectrum)." }
+                    p { style: StyleBuilder::new().margin("8px 0 0").build(), "{data.ms1_skipped} MSLEVEL=1 blocks were skipped (no fragment spectrum)." }
                 }
                 if data.unresolved > 0 {
-                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unresolved} spectra had neither a charged adduct nor a polarity (CHARGE sign or IONMODE), so their expected m/z is unknown." }
+                    p { style: StyleBuilder::new().margin("8px 0 0").build(), "{data.unresolved} spectra had neither a charged adduct nor a polarity (CHARGE sign or IONMODE), so their expected m/z is unknown." }
                 }
                 if data.assumed_protons > 0 {
-                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.assumed_protons} spectra had no adduct and were scored as [M+zH]z+ or [M−zH]z− from their polarity, counting any charge the SMILES already carries; another ion (sodium, ammonium, an in-source loss) shows up here as a large error." }
+                    p { style: StyleBuilder::new().margin("8px 0 0").build(), "{data.assumed_protons} spectra had no adduct and were scored as [M+zH]z+ or [M−zH]z− from their polarity, counting any charge the SMILES already carries; another ion (sodium, ammonium, an in-source loss) shows up here as a large error." }
                 }
                 if data.unterminated > 0 {
-                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unterminated} blocks were closed by the next BEGIN IONS instead of END IONS; they were analysed, but the file is malformed." }
+                    p { style: StyleBuilder::new().margin("8px 0 0").build(), "{data.unterminated} blocks were closed by the next BEGIN IONS instead of END IONS; they were analysed, but the file is malformed." }
                 }
                 { count_list("CHARGE contradicts the adduct (skipped)", &data.charge_mismatches) }
                 { count_list("EXACTMASS, FORMULA and SMILES disagree by more than 1 mDa (scored with EXACTMASS first)", &data.mass_conflicts) }
                 if data.unparsed_count > 0 {
-                    p { style: StyleBuilder::new().margin("0.45rem 0 0").font_size("0.88rem").build(), "{data.unparsed_count} spectra had SMILES that could not be parsed into a reference mass." }
+                    p { style: StyleBuilder::new().margin("8px 0 0").build(), "{data.unparsed_count} spectra had SMILES that could not be parsed into a reference mass." }
                 }
                 if !data.unparsed.is_empty() {
                     div {
-                        style: alert_banner_style("1px solid #fde68a", "#fffbeb", "#92400e", "0.6rem"),
-                        p { style: StyleBuilder::new().margin("0 0 0.35rem").font_weight("700").font_size("0.86rem").build(), "Excluded unparsed SMILES" }
+                        style: StyleBuilder::new().property("margin-top", "8px").build(),
+                        p { style: StyleBuilder::new().margin("0 0 4px").font_weight("500").build(), "Excluded unparsed SMILES" }
                         ul {
                             style: unparsed_list,
                             for (smiles, detail) in &data.unparsed {
@@ -186,7 +183,7 @@ pub(super) fn WarningsPanel(metrics: Signal<Option<PrecursorStats>>) -> Element 
                 }
                 if !data.adducts.is_empty() {
                     ul {
-                        style: StyleBuilder::new().margin("0.45rem 0 0 1.1rem").padding("0").font_size("0.88rem").build(),
+                        style: StyleBuilder::new().margin("8px 0 0 20px").padding("0").build(),
                         for (adduct, count) in &data.adducts {
                             li { "{adduct}: {count}" }
                         }

@@ -5,38 +5,37 @@
 
 use dioxus::prelude::*;
 use mgf_analysis_core::{ErrorBucket, PrecursorStats, usize_to_f64};
-use ui::StyleBuilder;
+use ui::{ColorScheme, Radius, Spacing, StyleBuilder, Typography};
 
 use crate::plotting::tolerance_step_color;
 
-pub(super) fn surface_box(margin_top: &str, padding: &str, radius: &str) -> StyleBuilder {
+pub(super) fn surface_box() -> StyleBuilder {
+    let light = ColorScheme::LIGHT;
+    StyleBuilder::new()
+        .padding(Spacing::LG)
+        .property_fmt("border", format_args!("1px solid {}", light.border))
+        .border_radius(Radius::MD)
+        .background_color(light.surface)
+}
+
+/// Banner tinted from one of the [`ColorScheme`] status colors.
+pub(super) fn banner_style(tone: &str, margin_top: &str) -> String {
+    let light = ColorScheme::LIGHT;
     StyleBuilder::new()
         .property("margin-top", margin_top)
-        .padding(padding)
-        .border("1px solid #e2e8f0")
-        .border_radius(radius)
-        .property(
-            "background",
-            "linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)",
+        .padding(Spacing::MD)
+        .property_fmt(
+            "border",
+            format_args!("1px solid color-mix(in srgb, {tone} 24%, {})", light.border),
         )
-}
-
-pub(super) fn alert_banner_style(border: &str, bg: &str, fg: &str, margin_top: &str) -> String {
-    let mut sb = StyleBuilder::new()
-        .padding("0.75rem 0.9rem")
-        .border(border)
-        .border_radius("10px")
-        .property("background", bg)
-        .color(fg)
-        .font_size("0.88rem");
-    if !margin_top.is_empty() {
-        sb = sb.property("margin-top", margin_top);
-    }
-    sb.build()
-}
-
-pub(super) fn error_banner_style(margin_top: &str) -> String {
-    alert_banner_style("1px solid #fecaca", "#fef2f2", "#991b1b", margin_top)
+        .border_radius(Radius::SM)
+        .property_fmt(
+            "background",
+            format_args!("color-mix(in srgb, {tone} 4%, {})", light.surface),
+        )
+        .color(tone)
+        .font_size(Typography::UI)
+        .build()
 }
 
 pub(super) fn heading_style(margin: &str, size: &str, color: &str) -> String {
@@ -72,14 +71,14 @@ pub(super) fn fmt_bucket_cumul(
     fmt_count_pct(stats.cumulative_bucket_count(bucket), total)
 }
 
-fn band_tile_style(level: usize) -> String {
-    let tint = tolerance_step_color(level, 5);
+/// Palette swatch: the plot color identifies the band without carrying text.
+fn band_swatch_style(level: usize) -> String {
     StyleBuilder::new()
-        .padding("0.6rem 0.7rem")
-        .border_radius("12px")
-        .property_fmt("border", format_args!("1px solid {tint}"))
-        .property("background", "#f8fafc")
-        .color(&tint)
+        .property("flex", "0 0 auto")
+        .width("12px")
+        .height("12px")
+        .border_radius("4px")
+        .property("background", &tolerance_step_color(level, 5))
         .build()
 }
 
@@ -88,38 +87,46 @@ pub(super) fn compliance_grid(
     subtitle: &str,
     mut label_for: impl FnMut(ErrorBucket) -> String,
 ) -> Element {
-    let outer = surface_box("1rem", "0.95rem 1rem", "16px")
-        .box_shadow("0 10px 24px rgba(15, 23, 42, 0.06)")
-        .build();
+    let light = ColorScheme::LIGHT;
     let grid = StyleBuilder::new()
         .display("grid")
         .property(
             "grid-template-columns",
-            "repeat(auto-fit, minmax(150px, 1fr))",
+            "repeat(auto-fit, minmax(180px, 1fr))",
         )
-        .gap("0.6rem")
+        .property("gap", "16px 20px")
         .build();
-    let tile_label = StyleBuilder::new()
-        .display("block")
-        .font_size("0.8rem")
-        .property("margin-bottom", "0.25rem")
+    let band = StyleBuilder::new()
+        .property_fmt("border-top", format_args!("1px solid {}", light.border))
+        .property("padding-top", Spacing::SM)
         .build();
-    let tile_val = StyleBuilder::new()
-        .font_size("0.88rem")
-        .font_weight("700")
+    let label_style = StyleBuilder::new()
+        .display("flex")
+        .align_items("center")
+        .gap(Spacing::SM)
+        .font_size(Typography::UI)
+        .color(light.text2)
+        .build();
+    let figure_style = StyleBuilder::new()
+        .font_family(Typography::MONO)
+        .font_size(Typography::BODY)
+        .color(light.text)
         .build();
 
     rsx! {
         div {
-            style: outer,
-            h4 { style: heading_style("0 0 0.25rem", "0.95rem", "#0f172a"), "{title}" }
-            p { style: heading_style("0 0 0.7rem", "0.84rem", "#64748b"), "{subtitle}" }
+            style: surface_box().build(),
+            h3 { style: heading_style("0 0 4px", "1rem", light.text), "{title}" }
+            p { style: heading_style("0 0 16px", Typography::UI, light.text3), "{subtitle}" }
             div {
                 style: grid,
                 for bucket in ErrorBucket::ALL {
-                    div { key: "{bucket.label()}", style: band_tile_style(bucket.severity_level()),
-                        strong { style: tile_label.clone(), "{bucket.label()}" }
-                        span { style: tile_val.clone(), "{label_for(bucket)}" }
+                    div { key: "{bucket.label()}", style: band.clone(),
+                        div { style: label_style.clone(),
+                            span { aria_hidden: "true", style: band_swatch_style(bucket.severity_level()) }
+                            "{bucket.label()}"
+                        }
+                        div { style: figure_style.clone(), "{label_for(bucket)}" }
                     }
                 }
             }
@@ -180,8 +187,8 @@ mod tests {
         );
 
         assert!(
-            band_tile_style(0).contains("border: 1px solid #"),
-            "band tile style should include hex border color"
+            band_swatch_style(0).contains(&tolerance_step_color(0, 5)),
+            "swatch must use the plot palette color of its band"
         );
     }
 }

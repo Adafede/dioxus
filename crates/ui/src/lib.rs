@@ -46,6 +46,7 @@
 mod a11y;
 mod components;
 mod document;
+mod fonts;
 mod theme;
 mod url;
 mod webmcp;

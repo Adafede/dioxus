@@ -30,8 +30,8 @@ use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 use json_count_core::{ColumnResult, SortSpec};
 use ui::{
-    ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, Radius, Shadow, SimpleAnalyticsBadge,
-    Spacing, StyleBuilder, Typography, UploadZone, WebMcpConfig, skip_link,
+    ColorScheme, DocumentHead, EdamAnnotations, EdamTerm, Header, SimpleAnalyticsBadge, Spacing,
+    StyleBuilder, Typography, UploadZone, WebMcpConfig, skip_link,
 };
 
 use app_state::{JsonCountCtx, ResultsTable, handle_uploaded_files};
@@ -86,6 +86,9 @@ const WEBMCP_CONFIG: WebMcpConfig = WebMcpConfig {
     },
 };
 
+/// Width of the single reading column.
+const PAGE_WIDTH: &str = "800px";
+
 #[component]
 fn app() -> Element {
     let file_name = use_signal(String::new);
@@ -128,82 +131,50 @@ fn app() -> Element {
             title: "JSON Non-Empty Field Counter".to_string(),
             webmcp: Some(WEBMCP_CONFIG),
             lang: "en".to_string(),
-            theme_colors: Some((ColorScheme::LIGHT.bg, ColorScheme::DARK.bg)),
+            theme_colors: Some((ColorScheme::LIGHT.bg, ColorScheme::LIGHT.bg)),
         }
 
-        div {
-            style: StyleBuilder::new()
-                .min_height("100vh")
-                .property_fmt("padding", format_args!("{} {} 3rem", Spacing::XL, Spacing::LG))
-                .background_color(ColorScheme::LIGHT.bg)
-                .color(ColorScheme::LIGHT.text)
-                .font_family(Typography::SANS)
+        skip_link {}
+
+        Header {
+            title: "JSON Non-Empty Field Counter".to_string(),
+            subtitle: Some("Drop a JSON file into the upload area below or browse for it on disk. The scanner streams multi-gigabyte files in the browser while keeping memory bounded.".to_string()),
+            max_width: PAGE_WIDTH,
+        }
+
+        main {
+            id: "main-content",
+            style: StyleBuilder::page_column(PAGE_WIDTH)
+                .property("padding-block", Spacing::LG)
                 .build(),
 
-            skip_link {}
+            UploadZone {
+                file_name,
+                status,
+                busy,
+                drag_active,
+                on_file_change,
+                on_drop,
+                accept: ".json",
+                label: "Drop JSON file here or click to browse",
+                hint: ".json files only",
+            }
 
-            main {
-                id: "main-content",
+            p {
                 style: StyleBuilder::new()
-                    .property("max-width", "760px")
-                    .margin("0 auto")
-                    .background_color(ColorScheme::LIGHT.surface)
-                    .property_fmt("border", format_args!("1px solid {}", ColorScheme::LIGHT.border))
-                    .border_radius(Radius::LG)
-                    .box_shadow(Shadow::MD)
-                    .padding(Spacing::LG)
+                    .property_fmt("margin", format_args!("{} 0 0", Spacing::MD))
+                    .color(ColorScheme::LIGHT.text3)
+                    .font_size(Typography::UI)
                     .build(),
-
-                h1 {
-                    style: StyleBuilder::new()
-                        .margin("0 0 0.35rem 0")
-                        .font_size(Typography::H1)
-                        .font_weight("600")
-                        .color(ColorScheme::LIGHT.text)
-                        .build(),
-                    "JSON Non-Empty Field Counter"
-                }
-
-                p {
-                    style: StyleBuilder::new()
-                        .margin("0 0 1rem 0")
-                        .color(ColorScheme::LIGHT.text2)
-                        .font_size(Typography::BODY)
-                        .line_height(Typography::LINE_HEIGHT)
-                        .build(),
-                    "Drop a JSON file into the upload area below or browse for it on disk. The scanner streams multi-gigabyte files in the browser while keeping memory bounded."
-                }
-
-                p {
-                    style: StyleBuilder::new()
-                        .margin("0 0 1rem 0")
-                        .color(ColorScheme::LIGHT.text3)
-                        .font_size(Typography::LABEL)
-                        .line_height(Typography::LINE_HEIGHT)
-                        .build(),
-                    "Accepts .json files (top-level object or array of objects). Counts non-empty leaf values (null, \"\", [], and empty objects count as 0); duplicate keys sum in top-level objects and count at most once per row in arrays."
-                }
-
-                UploadZone {
-                    file_name,
-                    status,
-                    busy,
-                    drag_active,
-                    on_file_change,
-                    on_drop,
-                    accept: ".json",
-                    label: "Drop JSON file here or click to browse",
-                    hint: ".json files only",
-                    icon: "📁",
-                }
-
-                ResultsTable { results, sort_spec }
+                "Accepts .json files (top-level object or array of objects). Counts non-empty leaf values (null, \"\", [], and empty objects count as 0); duplicate keys sum in top-level objects and count at most once per row in arrays."
             }
 
-            SimpleAnalyticsBadge {
-                domain: "adafede.github.io".to_string(),
-                path: "/dioxus/json-count-rs/".to_string(),
-            }
+            ResultsTable { results, sort_spec }
+        }
+
+        SimpleAnalyticsBadge {
+            domain: "adafede.github.io".to_string(),
+            path: "/dioxus/json-count-rs/".to_string(),
         }
     }
 }

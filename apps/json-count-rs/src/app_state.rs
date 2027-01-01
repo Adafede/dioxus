@@ -51,8 +51,11 @@ pub(crate) fn handle_uploaded_files(ctx: JsonCountCtx, files: &[FileData]) {
 fn header_style(align: &str) -> String {
     StyleBuilder::new()
         .text_align(align)
-        .border(&format!("2px solid {}", ColorScheme::LIGHT.border))
-        .padding(Spacing::SM)
+        .property_fmt(
+            "border-bottom",
+            format_args!("1px solid {}", ColorScheme::LIGHT.text3),
+        )
+        .property_fmt("padding", format_args!("{} 0", Spacing::SM))
         .build()
 }
 
@@ -61,8 +64,9 @@ fn sort_button_style() -> String {
         .property("background", "transparent")
         .border("none")
         .padding("0")
-        .font_weight("600")
-        .color(ColorScheme::LIGHT.text)
+        .font_weight("500")
+        .font_size(Typography::UI)
+        .color(ColorScheme::LIGHT.text2)
         .cursor("pointer")
         .build()
 }
@@ -81,15 +85,18 @@ pub(crate) fn ResultsTable(
 
     let cell_border = format!("1px solid {}", ColorScheme::LIGHT.border);
     let key_cell_style = StyleBuilder::new()
-        .padding(Spacing::SM)
-        .border(&cell_border)
+        .property_fmt("padding", format_args!("{} 0", Spacing::SM))
+        .border_bottom(&cell_border)
+        .font_family(Typography::MONO)
+        .font_size(Typography::UI)
+        .property("overflow-wrap", "anywhere")
         .build();
     let count_cell_style = StyleBuilder::new()
-        .padding(Spacing::SM)
-        .border(&cell_border)
+        .property_fmt("padding", format_args!("{} 0", Spacing::SM))
+        .border_bottom(&cell_border)
         .text_align("right")
-        .color(ColorScheme::LIGHT.green)
-        .font_weight("600")
+        .font_family(Typography::MONO)
+        .font_size(Typography::UI)
         .build();
     let active_sort = *sort_spec.read();
 
@@ -99,7 +106,7 @@ pub(crate) fn ResultsTable(
             style: StyleBuilder::new()
                 .width("100%")
                 .property("border-collapse", "collapse")
-                .margin(&format!("{} 0 0", Spacing::LG))
+                .margin(&format!("{} 0 0", Spacing::XL))
                 .build(),
             caption {
                 id: "results-heading",

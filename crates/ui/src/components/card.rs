@@ -8,7 +8,7 @@
     reason = "Dioxus Props derive macro generates an empty helper enum"
 )]
 
-use crate::theme::{Interaction, Radius, Spacing, StyleBuilder, Theme, Typography};
+use crate::theme::{Radius, Spacing, StyleBuilder, Theme, Typography};
 use crate::url::is_safe_href;
 use dioxus::prelude::*;
 
@@ -63,7 +63,6 @@ pub fn Card(props: CardProps) -> Element {
         .border_radius(Radius::MD)
         .padding(Spacing::LG)
         .box_shadow(props.theme.card_shadow())
-        .transition(Interaction::TRANSITION_DEFAULT)
         .display("flex")
         .flex_direction("column")
         .gap(Spacing::MD)

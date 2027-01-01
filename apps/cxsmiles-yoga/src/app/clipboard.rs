@@ -85,13 +85,13 @@ pub(super) fn CopyCell(props: CopyCellProps) -> Element {
     let text = props.text;
     let light = ColorScheme::LIGHT;
     let btn_style = StyleBuilder::new()
-        .background_color(light.bg)
-        .color(light.text2)
+        .background_color(light.surface)
+        .color(light.text)
         .property_fmt("border", format_args!("1px solid {}", light.border))
-        .border_radius(Radius::MD)
-        .padding("2px 0.7rem")
+        .border_radius(Radius::SM)
+        .padding("4px 12px")
         .font_size(Typography::UI)
-        .font_weight("600")
+        .font_weight("500")
         .cursor("pointer")
         .build();
     let label = copy_label(*copy_state.read());
