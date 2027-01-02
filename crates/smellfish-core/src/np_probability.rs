@@ -75,17 +75,47 @@ impl NpFeatures {
     /// Returns the Ertl scoring error when the parent fragment has no heavy
     /// atoms or the model is empty.
     pub fn compute(ertl: &NpModel, molecule: &Molecule) -> Result<Self, SmellfishError> {
+        Self::compute_inner(ertl, molecule, None)
+    }
+
+    fn compute_inner(
+        ertl: &NpModel,
+        molecule: &Molecule,
+        precomputed_groups: Option<(u32, u32)>,
+    ) -> Result<Self, SmellfishError> {
         let parent = parent_fragment(molecule);
-        let mol = chematic::chem::hydrogen::remove_hydrogens(&parent);
+        let has_h = parent
+            .atoms()
+            .any(|(_, atom)| atom.element.atomic_number() == 1);
+        let mol: std::borrow::Cow<'_, Molecule> = if has_h {
+            std::borrow::Cow::Owned(chematic::chem::hydrogen::remove_hydrogens(&parent))
+        } else {
+            std::borrow::Cow::Borrowed(&parent)
+        };
         let ertl_score = ertl.score_molecule(&parent, NpScoringMode::default())?;
+        let mut has_aromatic = false;
+        for (_, atom) in mol.atoms() {
+            has_aromatic |= atom.aromatic;
+        }
+        let mut bond_count = 0usize;
+        for (_, bond) in mol.bonds() {
+            has_aromatic |= bond.order == chematic::core::BondOrder::Aromatic;
+            bond_count += 1;
+        }
+        let perceived: std::borrow::Cow<'_, Molecule> =
+            if has_aromatic || bond_count >= mol.atom_count() {
+                let mut owned = mol.clone().into_owned();
+                chematic::perception::aromatize(&mut owned);
+                std::borrow::Cow::Owned(owned)
+            } else {
+                std::borrow::Cow::Borrowed(&*mol)
+            };
         let mut heavy = 0_u32;
         let mut aromatic = 0_u32;
         let mut oxygen = 0_u32;
         let mut nitrogen = 0_u32;
         let mut halogen = 0_u32;
         let mut sulfur_phosphorus = 0_u32;
-        let mut perceived = mol.clone();
-        chematic::perception::aromatize(&mut perceived);
         for (_, atom) in perceived.atoms() {
             let z = atom.element.atomic_number();
             if z <= 1 {
@@ -102,15 +132,8 @@ impl NpFeatures {
             }
         }
         let heavy_f = f64::from(heavy.max(1));
-        let inspection = crate::motifs::inspect_molecule(&mol);
-        let count = |class: SourceClass| {
-            let n = inspection
-                .motifs
-                .iter()
-                .filter(|hit| hit.source_class == class)
-                .count();
-            f64::from(u32::try_from(n).unwrap_or(u32::MAX))
-        };
+        let (natural_groups, synthetic_groups) =
+            precomputed_groups.unwrap_or_else(|| crate::motifs::count_group_sources(&mol));
         let rings = u32::try_from(chematic::chem::ring_count(&mol)).unwrap_or(u32::MAX);
         Ok(Self {
             values: [
@@ -124,8 +147,8 @@ impl NpFeatures {
                 f64::from(halogen) / heavy_f,
                 f64::from(sulfur_phosphorus) / heavy_f,
                 heavy_f.ln(),
-                count(SourceClass::Natural),
-                count(SourceClass::Synthetic),
+                f64::from(natural_groups),
+                f64::from(synthetic_groups),
             ],
         })
     }
@@ -280,6 +303,49 @@ pub fn score_smiles(ertl: &NpModel, smiles: &str) -> Result<(NpScore, f64), Smel
         .map_err(|err| SmellfishError::InvalidSmiles(format!("{err:?}")))?;
     let features = NpFeatures::compute(ertl, &mol)?;
     Ok((
+        NpScore {
+            score: features.ertl_score(),
+            confidence: features.ertl_confidence(),
+        },
+        EMBEDDED_MODEL.probability(&features),
+    ))
+}
+
+/// Parses `smiles` once, computes its motif inspection, and scores its Ertl
+/// NP-likeness and calibrated probability using the embedded model.
+///
+/// For single-fragment molecules, the natural and synthetic group counts from
+/// the inspection are reused directly instead of running functional-group
+/// perception a second time.
+///
+/// # Errors
+///
+/// Returns [`SmellfishError::InvalidSmiles`] when `smiles` does not parse or
+/// exceeds size guards, and the Ertl scoring error otherwise.
+pub fn inspect_and_score_smiles(
+    ertl: &NpModel,
+    smiles: &str,
+) -> Result<(crate::motifs::MotifInspection, NpScore, f64), SmellfishError> {
+    let mol = chem_depict::parse_smiles_safe(smiles.trim())
+        .map_err(|err| SmellfishError::InvalidSmiles(err.to_string()))?;
+    let inspection = crate::motifs::inspect_molecule(&mol);
+    let precomputed = if mol.fragments().len() <= 1 {
+        let mut natural = 0_u32;
+        let mut synthetic = 0_u32;
+        for hit in &inspection.motifs {
+            if hit.source_class == SourceClass::Natural {
+                natural += 1;
+            } else {
+                synthetic += 1;
+            }
+        }
+        Some((natural, synthetic))
+    } else {
+        None
+    };
+    let features = NpFeatures::compute_inner(ertl, &mol, precomputed)?;
+    Ok((
+        inspection,
         NpScore {
             score: features.ertl_score(),
             confidence: features.ertl_confidence(),

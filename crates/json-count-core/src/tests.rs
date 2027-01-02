@@ -13,6 +13,7 @@ mod boundaries;
 mod escaping;
 mod sorting;
 mod streaming;
+mod validation;
 
 pub(super) fn cursor(bytes: &[u8], chunk: usize) -> BlobCursor<fn(u64, u64), SliceSource<'_>> {
     let on_progress: fn(u64, u64) = |_, _| {};

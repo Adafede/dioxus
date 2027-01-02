@@ -13,6 +13,17 @@ the primary guard on `panic = "abort"` targets (`wasm32-unknown-unknown` and
 `--release`), while `std::panic::catch_unwind` provides additional recovery on
 unwinding native targets.
 
+## Identity-Preserving Canonicalisation
+
+[`structure_keys`], [`isomeric_structure_key`], and
+[`connectivity_structure_key_from_isomeric`] run a single-pass `O(|V| + |E|)`
+feature scan into a 1-byte `MolFlags` bitmask (checking hydrogens, isotopes,
+atom tags, R-groups, aromatic flags, charges, neutralisable sites, chirality,
+bond directions, stereo groups, connectivity, and Euler cyclomatic rank
+`|E| + C - |V| = 0`). Normalisation passes whose preconditions are absent are
+skipped as exact mathematical identities, avoiding redundant graph clones while
+remaining byte-identical to running every stage unconditionally.
+
 ## Example
 
 ```rust

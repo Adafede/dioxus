@@ -13,6 +13,8 @@ use crate::{
     render_smiles_svg, render_smiles_svg_compact, render_smiles_svg_highlighted,
 };
 
+mod validation;
+
 #[test]
 fn parse_smiles_safe_handles_valid_empty_and_invalid_inputs() {
     assert!(

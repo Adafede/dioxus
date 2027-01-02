@@ -104,10 +104,34 @@ impl SetupError {
     }
 }
 
+/// Pre-parsed decoy pool shared across every class evolution task.
+#[derive(Debug, Clone)]
+pub struct PreparedDecoys {
+    targets: Arc<Vec<PreparedTarget>>,
+    total: usize,
+    failed: usize,
+}
+
+/// Reads and parses a decoy SMILES file once for reuse across class splits.
+///
+/// # Errors
+///
+/// Returns an I/O error if `path` cannot be read.
+pub fn prepare_decoys(path: &Path) -> io::Result<PreparedDecoys> {
+    let lines = read_smiles_lines(path)?;
+    let (targets, failed) = prepare_all(&lines);
+    Ok(PreparedDecoys {
+        targets: Arc::new(targets),
+        total: lines.len(),
+        failed,
+    })
+}
+
 fn setup_evolution(
     config: &Config,
     positive_path: &Path,
     negative_path: &Path,
+    preloaded_decoys: Option<&PreparedDecoys>,
 ) -> Result<EvolutionSetup, SetupError> {
     let positive_lines = read_smiles_lines(positive_path)
         .map_err(|_| SetupError::ReadError(ParseCounts::default()))?;
@@ -123,18 +147,22 @@ fn setup_evolution(
         negative_total: negative_lines.len(),
         ..ParseCounts::default()
     };
-    let decoy_lines = match &config.decoys {
-        Some(path) => read_smiles_lines(path).map_err(|_| SetupError::ReadError(partial))?,
-        None => Vec::new(),
+    let (decoys, decoy_total, decoy_failed) = if let Some(pre) = preloaded_decoys {
+        ((*pre.targets).clone(), pre.total, pre.failed)
+    } else if let Some(path) = &config.decoys {
+        let decoy_lines = read_smiles_lines(path).map_err(|_| SetupError::ReadError(partial))?;
+        let (parsed, failed) = prepare_all(&decoy_lines);
+        (parsed, decoy_lines.len(), failed)
+    } else {
+        (Vec::new(), 0, 0)
     };
 
     let (positive, positive_failed) = prepare_all(&positive_lines);
     let (negative, negative_failed) = prepare_all(&negative_lines);
-    let (decoys, decoy_failed) = prepare_all(&decoy_lines);
     let counts = ParseCounts {
         positive_failed,
         negative_failed,
-        decoy_total: decoy_lines.len(),
+        decoy_total,
         decoy_failed,
         ..partial
     };
@@ -191,8 +219,9 @@ fn evolve_inner(
     positive_path: &Path,
     negative_path: &Path,
     show_progress: bool,
+    preloaded_decoys: Option<&PreparedDecoys>,
 ) -> EvolutionResult {
-    let setup = match setup_evolution(config, positive_path, negative_path) {
+    let setup = match setup_evolution(config, positive_path, negative_path, preloaded_decoys) {
         Ok(v) => v,
         Err(e) => return e.into_evolution_result(),
     };
@@ -235,7 +264,18 @@ fn evolve_inner(
 /// Run evolution silently in batch mode for one class split.
 #[must_use]
 pub fn evolve_all(config: &Config, positive_path: &Path, negative_path: &Path) -> EvolutionResult {
-    evolve_inner(config, positive_path, negative_path, false)
+    evolve_inner(config, positive_path, negative_path, false, None)
+}
+
+/// Run evolution silently with pre-parsed decoys shared across classes.
+#[must_use]
+pub fn evolve_all_with_decoys(
+    config: &Config,
+    positive_path: &Path,
+    negative_path: &Path,
+    decoys: Option<&PreparedDecoys>,
+) -> EvolutionResult {
+    evolve_inner(config, positive_path, negative_path, false, decoys)
 }
 
 /// Run evolution with stderr progress output for one class split.
@@ -245,7 +285,18 @@ pub fn evolve_all_with_progress(
     positive_path: &Path,
     negative_path: &Path,
 ) -> EvolutionResult {
-    evolve_inner(config, positive_path, negative_path, true)
+    evolve_inner(config, positive_path, negative_path, true, None)
+}
+
+/// Run evolution with stderr progress output and pre-parsed decoys.
+#[must_use]
+pub fn evolve_all_with_progress_and_decoys(
+    config: &Config,
+    positive_path: &Path,
+    negative_path: &Path,
+    decoys: Option<&PreparedDecoys>,
+) -> EvolutionResult {
+    evolve_inner(config, positive_path, negative_path, true, decoys)
 }
 
 fn read_smiles_lines(path: &Path) -> io::Result<Vec<String>> {

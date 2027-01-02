@@ -7,15 +7,14 @@ use std::collections::HashMap;
 use std::hash::BuildHasher;
 
 use mgf::{MgfBlock, MgfLineParser, MspLineParser};
+use rustc_hash::FxHashMap;
 
 use crate::adduct::parse::{HYDROGEN_MASS, adduct_charge, header_charge_value};
 use crate::adduct::{
     AdductFamily, Polarity, effective_polarity, expected_precursor_mz_with_spec,
     normalize_adduct_label, resolve_adduct_mass_spec_cached,
 };
-use crate::mass::{
-    exact_mass_from_formula_cached, exact_mass_from_smiles_cached, smiles_net_charge,
-};
+use crate::mass::{SmilesInfo, exact_mass_from_formula_cached, smiles_info_cached};
 use crate::metrics::stats::PrecursorStats;
 use crate::metrics::{ErrorMeasurement, WarningDetail};
 use crate::numeric::da_to_ppm;
@@ -66,12 +65,12 @@ impl Default for Parser {
 pub struct LineIngestor {
     parser: Parser,
     stats: PrecursorStats,
-    smiles_cache: HashMap<String, Option<f64>>,
-    formula_cache: HashMap<String, Option<f64>>,
-    adduct_cache: HashMap<String, Option<(f64, f64)>>,
+    smiles_cache: FxHashMap<String, Option<SmilesInfo>>,
+    formula_cache: FxHashMap<String, Option<f64>>,
+    adduct_cache: FxHashMap<String, Option<(f64, f64)>>,
     /// Reservoir of annotated spectra, one slot per sampled spectrum.
     fragment_slots: Vec<Vec<crate::FragmentPoint>>,
-    /// Annotatable spectra seen so far.
+    /// Non-empty annotatable spectra seen so far.
     fragment_seen: usize,
 }
 
@@ -121,24 +120,39 @@ impl LineIngestor {
         }
     }
 
-    /// Reservoir sampling over annotatable spectra: the first
+    /// Reservoir sampling over annotatable spectra that yield at least one
+    /// unique even-electron fragment annotation: the first
     /// [`MAX_FRAGMENT_SPECTRA`](crate::MAX_FRAGMENT_SPECTRA) fill the slots,
-    /// and each later one replaces a slot with probability `k / seen`. Only
-    /// spectra entering the reservoir are annotated, so the work stays near
-    /// `k (1 + ln(n / k))` annotations for `n` spectra.
+    /// and each later one replaces a slot with probability `k / seen`.
     fn sample_fragments(&mut self, block: &MgfBlock) {
-        let Some((ion, adduct)) = crate::fragment_fit::annotatable_ion(block) else {
+        if block.peaks.is_empty() {
+            return;
+        }
+        let Some((ion, adduct)) =
+            crate::fragment_fit::annotatable_ion_cached(block, &mut self.smiles_cache)
+        else {
             return;
         };
-        self.fragment_seen += 1;
         if self.fragment_slots.len() < crate::MAX_FRAGMENT_SPECTRA {
-            self.fragment_slots
-                .push(crate::fragment_fit::annotate(block, &ion, &adduct));
-        } else if let Some(slot) = self
-            .fragment_slots
-            .get_mut(crate::numeric::reservoir_index(self.fragment_seen))
-        {
-            *slot = crate::fragment_fit::annotate(block, &ion, &adduct);
+            let pts = crate::fragment_fit::annotate(block, &ion, &adduct);
+            if !pts.is_empty() {
+                self.fragment_seen += 1;
+                self.fragment_slots.push(pts);
+            }
+        } else {
+            let next_seen = self.fragment_seen + 1;
+            let idx = crate::numeric::reservoir_index(next_seen);
+            if idx < self.fragment_slots.len() {
+                let pts = crate::fragment_fit::annotate(block, &ion, &adduct);
+                if !pts.is_empty() {
+                    self.fragment_seen = next_seen;
+                    if let Some(slot) = self.fragment_slots.get_mut(idx) {
+                        *slot = pts;
+                    }
+                }
+            } else {
+                self.fragment_seen = next_seen;
+            }
         }
     }
 
@@ -187,12 +201,12 @@ fn positive(mass: Option<f64>) -> Option<f64> {
 // Precedence: EXACTMASS (or MOLECULEMASS), then FORMULA, then SMILES. Every
 // available source is computed so that disagreement between them is reported
 // instead of silently resolved by the precedence.
-fn resolve_reference_mass<S: BuildHasher>(
+fn resolve_reference_mass<S: BuildHasher, S2: BuildHasher>(
     metrics: &mut PrecursorStats,
     block: &MgfBlock,
-    smiles_cache: &mut HashMap<String, Option<f64>, S>,
-    formula_cache: &mut HashMap<String, Option<f64>, S>,
-) -> Option<f64> {
+    smiles_cache: &mut HashMap<String, Option<SmilesInfo>, S>,
+    formula_cache: &mut HashMap<String, Option<f64>, S2>,
+) -> (Option<f64>, Option<SmilesInfo>) {
     let header = &block.header;
     let exact = positive(header.reference_mass());
     let formula = positive(
@@ -201,12 +215,11 @@ fn resolve_reference_mass<S: BuildHasher>(
             .as_deref()
             .and_then(|f| exact_mass_from_formula_cached(f, formula_cache)),
     );
-    let smiles = positive(
-        header
-            .smiles
-            .as_deref()
-            .and_then(|s| exact_mass_from_smiles_cached(s, smiles_cache)),
-    );
+    let info = header
+        .smiles
+        .as_deref()
+        .and_then(|s| smiles_info_cached(s, smiles_cache));
+    let smiles = positive(info.and_then(|i| i.neutral_mass));
     let sources = [exact, formula, smiles];
     let (lo, hi) = sources
         .iter()
@@ -224,7 +237,7 @@ fn resolve_reference_mass<S: BuildHasher>(
             .to_owned();
         *metrics.reference_mass_conflicts.entry(key).or_insert(0) += 1;
     }
-    exact.or(formula).or(smiles)
+    (exact.or(formula).or(smiles), info)
 }
 
 fn record_missing_mass(metrics: &mut PrecursorStats, block: &MgfBlock) {
@@ -266,9 +279,13 @@ fn record_unrecognized_adduct(metrics: &mut PrecursorStats, raw_adduct: &str) {
 // With no adduct the ion is taken to be the molecule brought to charge `z` by
 // protons alone, `[M+nH]z+` or `[M-nH]z-`. A structure drawn with a net charge
 // already carries part of it, so a quaternary ammonium at `1+` gains none.
-fn proton_only_spec(pol: Polarity, charge: Option<&str>, smiles: Option<&str>) -> (f64, f64) {
+fn proton_only_spec(
+    pol: Polarity,
+    charge: Option<&str>,
+    smiles_info: Option<SmilesInfo>,
+) -> (f64, f64) {
     let z = f64::from(header_charge_value(charge).unwrap_or(1));
-    let drawn = f64::from(smiles.and_then(smiles_net_charge).unwrap_or(0));
+    let drawn = f64::from(smiles_info.map_or(0, |info| info.net_charge));
     let protons = match pol {
         Polarity::Positive => z - drawn,
         Polarity::Negative => -z - drawn,
@@ -276,12 +293,12 @@ fn proton_only_spec(pol: Polarity, charge: Option<&str>, smiles: Option<&str>) -
     (1.0, protons * HYDROGEN_MASS)
 }
 
-pub(crate) fn record_block<S: BuildHasher>(
+pub(crate) fn record_block<S1: BuildHasher, S2: BuildHasher, S3: BuildHasher>(
     metrics: &mut PrecursorStats,
     block: &MgfBlock,
-    smiles_cache: &mut HashMap<String, Option<f64>, S>,
-    formula_cache: &mut HashMap<String, Option<f64>, S>,
-    adduct_cache: &mut HashMap<String, Option<(f64, f64)>, S>,
+    smiles_cache: &mut HashMap<String, Option<SmilesInfo>, S1>,
+    formula_cache: &mut HashMap<String, Option<f64>, S2>,
+    adduct_cache: &mut HashMap<String, Option<(f64, f64)>, S3>,
 ) {
     let Some(observed) = block
         .header
@@ -296,7 +313,9 @@ pub(crate) fn record_block<S: BuildHasher>(
         metrics.record_skipped();
         return;
     }
-    let Some(ref_mass) = resolve_reference_mass(metrics, block, smiles_cache, formula_cache) else {
+    let (Some(ref_mass), smiles_info) =
+        resolve_reference_mass(metrics, block, smiles_cache, formula_cache)
+    else {
         record_missing_mass(metrics, block);
         return;
     };
@@ -326,7 +345,7 @@ pub(crate) fn record_block<S: BuildHasher>(
 
     let adduct_spec = if raw_adduct.is_empty() {
         metrics.assumed_proton_adducts += 1;
-        pol.map(|pol| proton_only_spec(pol, charge, block.header.smiles.as_deref()))
+        pol.map(|pol| proton_only_spec(pol, charge, smiles_info))
     } else {
         let Some(spec) = resolve_adduct_mass_spec_cached(raw_adduct, pol, charge, adduct_cache)
         else {

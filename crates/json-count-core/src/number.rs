@@ -8,64 +8,137 @@ use crate::error::JsonCountError;
 /// Maximum length of a single bare scalar token (`64 KiB`).
 const MAX_SCALAR_BYTES: usize = 65_536;
 
-pub(crate) fn push_scalar_byte(token_buf: &mut Vec<u8>, byte: u8) -> Result<(), JsonCountError> {
-    if token_buf.len() >= MAX_SCALAR_BYTES {
-        return Err(JsonCountError::ScalarTooLong);
-    }
-    token_buf.push(byte);
-    Ok(())
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ScalarKind {
+    #[default]
+    Start,
+    Literal {
+        target: &'static [u8],
+        pos: u8,
+        count: u64,
+    },
+    Minus,
+    Zero,
+    Int,
+    FracStart,
+    Frac,
+    ExpStart,
+    ExpSign,
+    Exp,
+    Invalid,
 }
 
-pub(crate) fn validate_bare_scalar(token: &[u8]) -> Result<u64, JsonCountError> {
-    if token == b"null" {
-        return Ok(0);
-    }
-    if token == b"true" || token == b"false" {
-        return Ok(1);
-    }
-    if is_valid_json_number(token) {
-        return Ok(1);
-    }
-    Err(JsonCountError::InvalidBareScalar)
+/// Streaming O(1)-space RFC 8259 bare scalar (`null`, `true`, `false`, number) DFA.
+///
+/// Tracks token byte length so [`JsonCountError::ScalarTooLong`] retains exact
+/// precedence over [`JsonCountError::InvalidBareScalar`] at `MAX_SCALAR_BYTES`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ScalarDfa {
+    kind: ScalarKind,
+    len: usize,
 }
 
-fn consume_digits(bytes: &[u8]) -> Option<&[u8]> {
-    let count = bytes
-        .iter()
-        .position(|b| !b.is_ascii_digit())
-        .unwrap_or(bytes.len());
-    (count > 0).then(|| bytes.get(count..).unwrap_or_default())
-}
+impl ScalarDfa {
+    #[inline]
+    pub(crate) const fn reset(&mut self) {
+        self.kind = ScalarKind::Start;
+        self.len = 0;
+    }
 
-/// Validates whether `bytes` conforms to the RFC 8259 JSON number grammar.
-#[must_use]
-fn is_valid_json_number(bytes: &[u8]) -> bool {
-    let rest = bytes.strip_prefix(b"-").unwrap_or(bytes);
-    let Some(rest) = rest.strip_prefix(b"0").or_else(|| consume_digits(rest)) else {
-        return false;
-    };
-
-    let rest = if let Some(frac) = rest.strip_prefix(b".") {
-        let Some(after_frac) = consume_digits(frac) else {
-            return false;
+    #[inline]
+    pub(crate) const fn step(&mut self, byte: u8) -> Result<(), JsonCountError> {
+        if self.len >= MAX_SCALAR_BYTES {
+            return Err(JsonCountError::ScalarTooLong);
+        }
+        self.len += 1;
+        self.kind = match self.kind {
+            ScalarKind::Start => match byte {
+                b'n' => ScalarKind::Literal {
+                    target: b"null",
+                    pos: 1,
+                    count: 0,
+                },
+                b't' => ScalarKind::Literal {
+                    target: b"true",
+                    pos: 1,
+                    count: 1,
+                },
+                b'f' => ScalarKind::Literal {
+                    target: b"false",
+                    pos: 1,
+                    count: 1,
+                },
+                b'-' => ScalarKind::Minus,
+                b'0' => ScalarKind::Zero,
+                b'1'..=b'9' => ScalarKind::Int,
+                _ => ScalarKind::Invalid,
+            },
+            ScalarKind::Literal { target, pos, count } => {
+                let matched = matches!(
+                    (target, pos, byte),
+                    (b"null", 1, b'u')
+                        | (b"null", 2..=3, b'l')
+                        | (b"true", 1, b'r')
+                        | (b"true", 2, b'u')
+                        | (b"true", 3, b'e')
+                        | (b"false", 1, b'a')
+                        | (b"false", 2, b'l')
+                        | (b"false", 3, b's')
+                        | (b"false", 4, b'e')
+                );
+                if matched {
+                    ScalarKind::Literal {
+                        target,
+                        pos: pos + 1,
+                        count,
+                    }
+                } else {
+                    ScalarKind::Invalid
+                }
+            }
+            ScalarKind::Minus => match byte {
+                b'0' => ScalarKind::Zero,
+                b'1'..=b'9' => ScalarKind::Int,
+                _ => ScalarKind::Invalid,
+            },
+            ScalarKind::Zero => match byte {
+                b'.' => ScalarKind::FracStart,
+                b'e' | b'E' => ScalarKind::ExpStart,
+                _ => ScalarKind::Invalid,
+            },
+            ScalarKind::Int => match byte {
+                b'0'..=b'9' => ScalarKind::Int,
+                b'.' => ScalarKind::FracStart,
+                b'e' | b'E' => ScalarKind::ExpStart,
+                _ => ScalarKind::Invalid,
+            },
+            ScalarKind::FracStart | ScalarKind::Frac => match byte {
+                b'0'..=b'9' => ScalarKind::Frac,
+                b'e' | b'E' if matches!(self.kind, ScalarKind::Frac) => ScalarKind::ExpStart,
+                _ => ScalarKind::Invalid,
+            },
+            ScalarKind::ExpStart => match byte {
+                b'+' | b'-' => ScalarKind::ExpSign,
+                b'0'..=b'9' => ScalarKind::Exp,
+                _ => ScalarKind::Invalid,
+            },
+            ScalarKind::ExpSign | ScalarKind::Exp => match byte {
+                b'0'..=b'9' => ScalarKind::Exp,
+                _ => ScalarKind::Invalid,
+            },
+            ScalarKind::Invalid => ScalarKind::Invalid,
         };
-        after_frac
-    } else {
-        rest
-    };
+        Ok(())
+    }
 
-    let rest = if let Some(exp) = rest.strip_prefix(b"e").or_else(|| rest.strip_prefix(b"E")) {
-        let exp = exp
-            .strip_prefix(b"+")
-            .or_else(|| exp.strip_prefix(b"-"))
-            .unwrap_or(exp);
-        let Some(after_exp) = consume_digits(exp) else {
-            return false;
-        };
-        after_exp
-    } else {
-        rest
-    };
-
-    rest.is_empty()
+    #[inline]
+    pub(crate) const fn finish(self) -> Result<u64, JsonCountError> {
+        match self.kind {
+            ScalarKind::Literal { target, pos, count } if (pos as usize) == target.len() => {
+                Ok(count)
+            }
+            ScalarKind::Zero | ScalarKind::Int | ScalarKind::Frac | ScalarKind::Exp => Ok(1),
+            _ => Err(JsonCountError::InvalidBareScalar),
+        }
+    }
 }

@@ -169,3 +169,33 @@ fn a_damaged_index_is_refused() {
         "wrong magic bytes must not parse"
     );
 }
+
+#[test]
+fn lookup_molecule_checks_inchikey_exact_and_first_block_fallbacks() -> Result<(), String> {
+    let idx = index();
+    let water = chem_depict::parse_smiles_safe("O").map_err(|e| e.to_string())?;
+    let exact_ik = idx
+        .lookup_molecule(&water, Some("IPCSVZSSVZVIGE-UHFFFAOYSA-N"))
+        .ok_or("full InChIKey fallback must hit")?;
+    assert_eq!(
+        exact_ik.kind,
+        MatchKind::InChIKey,
+        "expected exact InChIKey"
+    );
+
+    let first_block = idx
+        .lookup_molecule(&water, Some("JVTAAEKCZFNVCJ-AAAAAAAAAA-N"))
+        .ok_or("first-block InChIKey fallback must hit")?;
+    assert_eq!(
+        first_block.kind,
+        MatchKind::InChIKeyFirstBlock,
+        "expected first-block fallback"
+    );
+
+    assert!(
+        idx.lookup_molecule(&water, Some("ZZZZZZZZZZZZZZ-AAAAAAAAAA-N"))
+            .is_none(),
+        "unknown molecule and InChIKey must return None"
+    );
+    Ok(())
+}

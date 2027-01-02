@@ -33,6 +33,14 @@ impl AdductFamily {
         const HALIDE: u8 = 0x10;
         const OTHER: u8 = 0x20;
 
+        match label {
+            "[M+H]+" | "[M+2H]2+" | "M+H" | "M+2H" => return Self::Protonated,
+            "[M-H]-" | "[M-2H]2-" | "M-H" | "M-2H" => return Self::Deprotonated,
+            "[M+Na]+" | "[M+K]+" | "[M+NH4]+" | "[M+2Na]2+" => return Self::AlkaliAmmonium,
+            "[M]+" | "[M]-" | "[M]2+" => return Self::Other,
+            _ => {}
+        }
+
         let upper = compact_ascii_upper(label);
         let body = upper
             .strip_prefix('[')

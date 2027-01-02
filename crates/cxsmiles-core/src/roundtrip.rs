@@ -15,6 +15,26 @@ use crate::types::{AttachmentTarget, ConstructKind, Coverage, RepeatUnit};
 pub(crate) const MAX_ARRANGEMENTS: usize = 10_000;
 pub(crate) const MAX_MOLECULE_ATOMS: usize = 512;
 
+struct BuildScratch {
+    rem_h: Vec<u8>,
+    added_cost: Vec<u8>,
+    resolved_edges: Vec<(usize, usize)>,
+    sc: Vec<AtomIdx>,
+    parts: Vec<Vec<AtomIdx>>,
+}
+
+impl BuildScratch {
+    fn new(atom_count: usize, def_count: usize) -> Self {
+        Self {
+            rem_h: Vec::with_capacity(atom_count),
+            added_cost: vec![0u8; atom_count],
+            resolved_edges: Vec::with_capacity(def_count),
+            sc: Vec::with_capacity(atom_count),
+            parts: Vec::with_capacity(def_count),
+        }
+    }
+}
+
 /// Enumerate every distinct molecule implied by a positional CX-SMILES.
 pub(crate) fn enumerate(
     scaffold: &Molecule,
@@ -22,13 +42,13 @@ pub(crate) fn enumerate(
     targets: &[AttachmentTarget],
 ) -> Result<Vec<String>, CxError> {
     let ranges: Vec<&[usize]> = targets.iter().map(|t| t.0.as_slice()).collect();
-    let mut rem_h = Vec::with_capacity(scaffold.atom_count());
+    let mut scratch = BuildScratch::new(scaffold.atom_count(), defs.len());
     let base_rem_h: Vec<u8> = (0..scaffold.atom_count())
         .map(|i| scaffold.implicit_hydrogen_count(atom_idx(i)))
         .collect();
     if ranges.is_empty() {
         return Ok(dedup_sort(
-            build_one(scaffold, defs, targets, &[], &base_rem_h, &mut rem_h)
+            build_one(scaffold, defs, targets, &[], &base_rem_h, &mut scratch)
                 .into_iter()
                 .map(|m| canonical_smiles(&m))
                 .collect(),
@@ -46,7 +66,7 @@ pub(crate) fn enumerate(
                 });
             }
         }
-        if let Some(mol) = build_one(scaffold, defs, targets, &combo, &base_rem_h, &mut rem_h) {
+        if let Some(mol) = build_one(scaffold, defs, targets, &combo, &base_rem_h, &mut scratch) {
             out.push(canonical_smiles(&mol));
         }
         if !next_combo(&mut combo, &ranges) {
@@ -116,63 +136,64 @@ fn build_one(
     targets: &[AttachmentTarget],
     combo: &[usize],
     base_rem_h: &[u8],
-    rem_h: &mut Vec<u8>,
+    scratch: &mut BuildScratch,
 ) -> Option<Molecule> {
-    rem_h.clear();
-    rem_h.extend_from_slice(base_rem_h);
-    let mut added_cost = vec![0u8; scaffold.atom_count()];
-    let mut resolved_edges: Vec<(usize, usize)> = Vec::new();
+    scratch.rem_h.clear();
+    scratch.rem_h.extend_from_slice(base_rem_h);
+    scratch.added_cost.fill(0);
+    scratch.resolved_edges.clear();
     let mut choices = combo.iter();
     for (idx, target) in targets.iter().enumerate().take(defs.len()) {
         let pos = *choices.next().and_then(|&c| target.0.get(c))?;
-        let slot = rem_h.get_mut(pos)?;
+        let slot = scratch.rem_h.get_mut(pos)?;
         if *slot == 0 {
             return None;
         }
         *slot -= 1;
-        if let Some(acc) = added_cost.get_mut(pos) {
+        if let Some(acc) = scratch.added_cost.get_mut(pos) {
             *acc = acc.saturating_add(1);
         }
-        resolved_edges.push((idx, pos));
+        scratch.resolved_edges.push((idx, pos));
     }
 
     let mut b = MoleculeBuilder::new();
-    let sc: Vec<AtomIdx> = scaffold
-        .atoms()
-        .enumerate()
-        .map(|(i, (_, atom))| {
-            let mut atom = atom.clone();
-            let attached = added_cost.get(i).copied().unwrap_or(0);
-            if attached > 0 {
-                atom.chirality = Chirality::None;
-                atom.cip_code = None;
-                if let Some(h) = atom.hydrogen_count {
-                    atom.hydrogen_count = Some(h.saturating_sub(attached));
-                }
+    scratch.sc.clear();
+    for (i, (_, atom)) in scaffold.atoms().enumerate() {
+        let mut atom = atom.clone();
+        let attached = scratch.added_cost.get(i).copied().unwrap_or(0);
+        if attached > 0 {
+            atom.chirality = Chirality::None;
+            atom.cip_code = None;
+            if let Some(h) = atom.hydrogen_count {
+                atom.hydrogen_count = Some(h.saturating_sub(attached));
             }
-            b.add_atom(atom)
-        })
-        .collect();
+        }
+        scratch.sc.push(b.add_atom(atom));
+    }
     for (_, be) in scaffold.bonds() {
-        if let (Some(&ma), Some(&mc)) = (sc.get(atom_usize(be.atom1)), sc.get(atom_usize(be.atom2)))
-        {
+        if let (Some(&ma), Some(&mc)) = (
+            scratch.sc.get(atom_usize(be.atom1)),
+            scratch.sc.get(atom_usize(be.atom2)),
+        ) {
             let _ = b.add_bond(ma, mc, be.order);
         }
     }
-    for (i, &idx) in sc.iter().enumerate() {
+    for (i, &idx) in scratch.sc.iter().enumerate() {
         if let Some(order) = scaffold.stereo_neighbor_order(atom_idx(i))
-            && added_cost.get(i) == Some(&0)
+            && scratch.added_cost.get(i) == Some(&0)
         {
             b.set_stereo_neighbor_order(idx, order.to_vec());
         }
     }
-    let mut parts: Vec<Vec<AtomIdx>> = defs
-        .iter()
-        .map(|def| add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds))
-        .collect();
-    for (idx, pos) in resolved_edges {
-        let (def, part) = (defs.get(idx)?, parts.get_mut(idx)?);
-        let p = *sc.get(pos)?;
+    scratch.parts.clear();
+    for def in defs {
+        scratch
+            .parts
+            .push(add_atoms_and_bonds(&mut b, &def.atoms, &def.bonds));
+    }
+    for &(idx, pos) in &scratch.resolved_edges {
+        let (def, part) = (defs.get(idx)?, scratch.parts.get_mut(idx)?);
+        let p = *scratch.sc.get(pos)?;
         let _ = b.add_bond(*part.get(def.attachment)?, p, BondOrder::Single);
         part.push(p);
         set_fragment_stereo(&mut b, def, part);

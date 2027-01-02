@@ -1,13 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: Contributors to the dioxus-apps project
 
-//! Streaming MGF (`Mascot Generic Format`) block parser and spectrum model,
-//! with readers for NIST MSP libraries ([`MspLineParser`]) and mzML 1.1
-//! ([`read_mzml`]) that produce the same [`MgfBlock`] records.
+//! Streaming MGF (`Mascot Generic Format`), NIST MSP ([`MspLineParser`]), and
+//! mzML 1.1 ([`read_mzml`]) spectrum readers producing uniform [`MgfBlock`]
+//! records.
 //!
-//! Provides `BEGIN IONS ... END IONS` line-by-line parsing with first-line
-//! UTF-8 BOM stripping, case-insensitive header keys, positive-m/z peak
-//! validation, returning completed blocks at `END IONS` or a nested `BEGIN IONS`.
+//! # Parsing Invariants & Safety Bounds
+//!
+//! - **MGF (`MgfLineParser`)**: line-by-line `BEGIN IONS ... END IONS` state
+//!   machine with first-line UTF-8 BOM stripping, case-insensitive header keys,
+//!   and finite positive-`m/z` peak validation.
+//! - **MSP (`MspLineParser`)**: zero-allocation `[u8; 32]` stack key
+//!   normalisation and retention-time parsing with attached units (for example
+//!   `"12.5s"` and `"1.5min"`).
+//! - **mzML (`MzmlReader`)**: separates `Event::Start` from `Event::Empty` so
+//!   self-closing tags cannot corrupt the XML stack, defers `MS:1000041` charge
+//!   sign application until `<scanList>` polarity is finalized in
+//!   `into_block()`, compacts base64 in place, and caps zlib inflation at
+//!   256 MiB via `decompress_to_vec_zlib_with_limit`.
+//!
+//! # Complexity & Memory Layout
+//!
+//! Line-oriented parsers run in `O(bytes)` time and hold only the current
+//! spectrum block in memory; mzML processes one `<spectrum>` element at a time.
+//!
 //!
 //! # Example
 //!

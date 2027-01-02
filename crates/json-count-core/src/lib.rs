@@ -12,6 +12,20 @@
 //! - Top-level arrays of row objects (`[{...}, ...]`) count each key at most once
 //!   per row object when at least one non-empty leaf appears under that key.
 //!
+//! # Algorithmic Method & Bounds
+//!
+//! - **`O(1)`-space bare scalar DFA (`number::ScalarDfa`)**: validates `null`,
+//!   `true`, `false`, and RFC 8259 numbers byte-by-byte without heap buffering
+//!   while tracking byte length so `ScalarTooLong` preserves exact precedence
+//!   over `InvalidBareScalar` at `65_536` bytes.
+//! - **Chunk-local fast path (`scanner`)**: parses complete plain-ASCII object
+//!   pairs synchronously directly from the cursor slice, avoiding per-byte
+//!   async polling. Homogeneous row arrays probe `fields[expected_col].key`
+//!   before falling back to an `FxHashMap` lookup on borrowed `&str` keys.
+//! - **Depth & key caps**: container nesting is bounded to `1_024` levels and
+//!   key length to `1_048_576` bytes. Output is invariant across chunk sizes
+//!   `>= 1`.
+//!
 //! # Example
 //!
 //! ```rust

@@ -153,3 +153,36 @@ fn parse_sdf_ignores_angle_brackets_before_m_end_and_handles_mdl_prefix() {
     assert_eq!(rec2[0].get("LM_ID"), Some("LMFA00000007"));
     assert_eq!(rec2[0].get("SMILES"), Some("CCC"));
 }
+
+#[test]
+fn parse_sdf_covers_all_19_columns_and_three_line_values() {
+    let sdf = concat!(
+        "> <LM_ID>\nLMFA1\n\n",
+        "> <NAME>\nn\n\n",
+        "> <SYSTEMATIC_NAME>\nsn\n\n",
+        "> <SYNONYMS>\na\nb\nc\n\n",
+        "> <CATEGORY>\ncat\n\n",
+        "> <MAIN_CLASS>\nmc\n\n",
+        "> <SUB_CLASS>\nsc\n\n",
+        "> <EXACT_MASS>\n100.0\n\n",
+        "> <FORMULA>\nC6H12\n\n",
+        "> <INCHI_KEY>\nIK\n\n",
+        "> <INCHI>\nInChI=1S/C\n\n",
+        "> <SMILES>\nCC\n\n",
+        "> <PUBCHEM_CID>\n1\n\n",
+        "> <CHEBI_ID>\n2\n\n",
+        "> <KEGG_ID>\n3\n\n",
+        "> <HMDB_ID>\n4\n\n",
+        "> <SWISSLIPIDS_ID>\n5\n\n",
+        "> <LIPIDBANK_ID>\n6\n\n",
+        "> <PLANTFA_ID>\n7\n\n",
+        "$$$$\n",
+    );
+    let (tsv, count) = to_lmsd_tsv(sdf);
+    assert_eq!(count, 1);
+    let row = tsv.lines().nth(1).unwrap();
+    let cols: Vec<&str> = row.split('\t').collect();
+    assert_eq!(cols.len(), COLUMNS.len());
+    assert_eq!(cols[3], "a; b; c");
+    assert_eq!(cols[18], "7");
+}

@@ -27,7 +27,7 @@ LOCAL_OVERRIDES=(
 LOCAL_CI_GATES=(license-headers readme-check feature-powerset)
 
 # Ratchet: may only go up (./mk ratchet). Set with ./mk coverage-baseline.
-COVERAGE_FAIL_UNDER_LINES="84"
+COVERAGE_FAIL_UNDER_LINES="88"
 # Science ratchets: per mille agreement with the pinned RDKit oracle on
 # oracle/panel.tsv, enforced by `cargo test -p bench` and reported in
 # docs/benchmarks/parity.md. May only go up; raise them when a fix lands.

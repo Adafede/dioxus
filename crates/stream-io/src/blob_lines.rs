@@ -3,6 +3,8 @@
 
 //! Line-oriented chunked reader for text-based file formats.
 
+use std::borrow::Cow;
+
 use crate::DEFAULT_CHUNK_SIZE;
 use crate::buffer::ChunkBuffer;
 use crate::bytes::ChunkSource;
@@ -11,6 +13,11 @@ use crate::progress::{PROGRESS_BYTE_INTERVAL, PROGRESS_TIME_INTERVAL_MS, Progres
 
 /// Default cap on a single buffered line (`64 MiB`).
 const DEFAULT_MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
+
+#[inline]
+fn decode_utf8_cow(bytes: &[u8]) -> Cow<'_, str> {
+    std::str::from_utf8(bytes).map_or_else(|_| String::from_utf8_lossy(bytes), Cow::Borrowed)
+}
 
 /// A line-oriented, chunked reader yielding lines without trailing `\n` or `\r\n`.
 ///
@@ -70,16 +77,20 @@ where
         self.total_bytes
     }
 
-    /// Returns the next line from the stream, or `Ok(None)` at end-of-stream.
+    /// Returns the next line as a borrowed `&str` when valid UTF-8, or `Ok(None)` at end-of-stream.
+    ///
+    /// Invalid UTF-8 sequences fall back to [`String::from_utf8_lossy`].
     ///
     /// # Errors
     ///
     /// Returns [`StreamError`] if reading the next chunk fails or a line
     /// exceeds the configured maximum byte length.
-    pub async fn next_line(&mut self) -> Result<Option<String>, StreamError> {
-        loop {
-            if let Some(line) = self.take_line_from_buffer()? {
-                return Ok(Some(line));
+    pub async fn next_line_borrowed(&mut self) -> Result<Option<Cow<'_, str>>, StreamError> {
+        let (start, content_end) = loop {
+            if let Some((start, content_end, next_pos)) = self.locate_line_in_buffer()? {
+                self.inner.pos = next_pos;
+                self.scan_offset = next_pos;
+                break (start, content_end);
             }
             let buffered = self.inner.buf.get(self.inner.pos..).unwrap_or_default();
             // Exclude a trailing `\r` mid-stream because `\r\n` may straddle a chunk boundary.
@@ -96,16 +107,16 @@ where
             }
 
             if self.inner.source_read >= self.total_bytes {
-                let remaining = self.inner.buf.get(self.inner.pos..).unwrap_or_default();
-                if remaining.is_empty() {
+                let start = self.inner.pos;
+                let end = self.inner.buf.len();
+                if start >= end {
                     self.progress
                         .force_report(self.total_bytes, self.total_bytes);
                     return Ok(None);
                 }
-                let remaining = String::from_utf8_lossy(remaining).into_owned();
-                self.inner.pos = self.inner.buf.len();
-                self.scan_offset = self.inner.pos;
-                return Ok(Some(remaining));
+                self.inner.pos = end;
+                self.scan_offset = end;
+                break (start, end);
             }
 
             let prev_read = self.inner.source_read;
@@ -113,11 +124,25 @@ where
             if self.inner.source_read == prev_read {
                 return Err(StreamError::io("chunk load made no forward progress"));
             }
-        }
+        };
+        let bytes = self.inner.buf.get(start..content_end).unwrap_or_default();
+        Ok(Some(decode_utf8_cow(bytes)))
+    }
+
+    /// Returns the next line from the stream, or `Ok(None)` at end-of-stream.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StreamError`] if reading the next chunk fails or a line
+    /// exceeds the configured maximum byte length.
+    pub async fn next_line(&mut self) -> Result<Option<String>, StreamError> {
+        self.next_line_borrowed()
+            .await
+            .map(|opt| opt.map(Cow::into_owned))
     }
 
     #[inline]
-    fn take_line_from_buffer(&mut self) -> Result<Option<String>, StreamError> {
+    fn locate_line_in_buffer(&mut self) -> Result<Option<(usize, usize, usize)>, StreamError> {
         let search_start = self.scan_offset.max(self.inner.pos);
         let Some(search_slice) = self.inner.buf.get(search_start..) else {
             self.scan_offset = self.inner.buf.len();
@@ -125,19 +150,21 @@ where
         };
         if let Some(rel_nl) = search_slice.iter().position(|b| *b == b'\n') {
             let nl_idx = search_start + rel_nl;
-            let Some(line_bytes) = self.inner.buf.get(self.inner.pos..nl_idx) else {
+            let start = self.inner.pos;
+            let Some(line_bytes) = self.inner.buf.get(start..nl_idx) else {
                 return Ok(None);
             };
-            let content_bytes = line_bytes.strip_suffix(b"\r").unwrap_or(line_bytes);
-            if content_bytes.len() > self.max_line_bytes {
+            let content_end = if line_bytes.ends_with(b"\r") {
+                nl_idx.saturating_sub(1)
+            } else {
+                nl_idx
+            };
+            if content_end.saturating_sub(start) > self.max_line_bytes {
                 return Err(StreamError::LineTooLong {
                     max_bytes: self.max_line_bytes,
                 });
             }
-            let line = String::from_utf8_lossy(content_bytes).into_owned();
-            self.inner.pos = nl_idx + 1;
-            self.scan_offset = self.inner.pos;
-            Ok(Some(line))
+            Ok(Some((start, content_end, nl_idx + 1)))
         } else {
             self.scan_offset = self.inner.buf.len();
             Ok(None)

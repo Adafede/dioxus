@@ -9,7 +9,7 @@
 //! one fold of spectra and scored on the held-out fold, so the reported
 //! "after" error is an estimate for spectra the fit has not seen.
 
-use stats_core::{LineFit, theil_sen};
+use stats_core::{LineFit, RegressionWorkspace, theil_sen_with_workspace};
 
 use crate::metrics::PlotPoint;
 
@@ -98,15 +98,18 @@ pub(crate) fn precursor_fit_xy(
     if folds < 2 || data.len() < folds * MIN_POINTS_PER_FOLD {
         return None;
     }
+    let mut ws = RegressionWorkspace::with_capacity(data.len());
+    let mut train = Vec::with_capacity(data.len());
     let mut held_out = Vec::with_capacity(data.len());
     for fold in 0..folds {
-        let train: Vec<(f64, f64)> = data
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| i % folds != fold)
-            .map(|(_, p)| *p)
-            .collect();
-        let line = theil_sen(&train)?;
+        train.clear();
+        train.extend(
+            data.iter()
+                .enumerate()
+                .filter(|(i, _)| i % folds != fold)
+                .map(|(_, p)| *p),
+        );
+        let line = theil_sen_with_workspace(&train, &mut ws)?;
         held_out.extend(
             data.iter()
                 .enumerate()
@@ -116,7 +119,7 @@ pub(crate) fn precursor_fit_xy(
     }
     let mut before: Vec<f64> = data.iter().map(|(_, y)| y.abs()).collect();
     Some(PrecursorRecalibration {
-        fit: theil_sen(data)?,
+        fit: theil_sen_with_workspace(data, &mut ws)?,
         spectra: data.len(),
         folds,
         before_median_abs_ppm: median(&mut before),

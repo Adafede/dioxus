@@ -40,33 +40,37 @@ impl Adduct {
 }
 
 fn parse_charge(text: &str) -> Option<i32> {
-    let sign = match text.chars().last()? {
-        '+' => 1,
-        '-' => -1,
+    let bytes = text.as_bytes();
+    let &last = bytes.last()?;
+    let sign = match last {
+        b'+' => 1,
+        b'-' => -1,
         _ => return None,
     };
     let body = text.get(..text.len() - 1)?;
-    if body.chars().all(|c| c == '+' || c == '-') && !body.is_empty() {
-        // `++` or `--`.
+    if !body.is_empty() && body.bytes().all(|b| b == last) {
+        // Uniform `++` or `--` (reject mixed-sign forms such as `-+`).
         return i32::try_from(text.len()).ok().map(|n| sign * n);
     }
     let magnitude: i32 = if body.is_empty() {
         1
-    } else {
+    } else if body.bytes().all(|b| b.is_ascii_digit()) {
         body.parse().ok()?
+    } else {
+        return None;
     };
     (magnitude > 0).then_some(sign * magnitude)
 }
 
 /// Splits `n` + `Formula` (`2H`, `H2O`, `NH4`) into count and formula.
 fn parse_term(term: &str) -> Option<(u32, Formula)> {
-    let digits: String = term.chars().take_while(char::is_ascii_digit).collect();
-    let count = if digits.is_empty() {
+    let digit_len = term.bytes().take_while(u8::is_ascii_digit).count();
+    let count = if digit_len == 0 {
         1
     } else {
-        digits.parse().ok()?
+        term.get(..digit_len)?.parse().ok()?
     };
-    let formula: Formula = term.get(digits.len()..)?.parse().ok()?;
+    let formula: Formula = term.get(digit_len..)?.parse().ok()?;
     formula.checked_mul(count).map(|f| (count, f))
 }
 

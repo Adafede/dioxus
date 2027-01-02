@@ -128,4 +128,53 @@ mod cases {
             Some("nan_mcc")
         );
     }
+
+    #[test]
+    fn evolve_all_variants_cover_decoys_and_progress() {
+        let dir = tempdir().unwrap();
+        let pos = dir.path().join("pos.smiles");
+        let neg = dir.path().join("neg.smiles");
+        let decoys_path = dir.path().join("decoys.smiles");
+        std::fs::write(&pos, "CC(=O)O\nCCC(=O)O\n").unwrap();
+        std::fs::write(&neg, "CCO\nCCCO\n").unwrap();
+        std::fs::write(&decoys_path, "c1ccccc1\nc1ccncc1\n").unwrap();
+
+        let preloaded = prepare_decoys(&decoys_path).unwrap();
+        let config = Config {
+            population_size: 4,
+            generation_limit: 1,
+            stagnation_limit: 1,
+            seed: Some(7),
+            match_time_limit: Some(Duration::from_secs(2)),
+            folds: 2,
+            decoys: Some(decoys_path),
+        };
+
+        let r1 = evolve_all(&config, &pos, &neg);
+        assert!(r1.as_task_result().is_some(), "evolve_all: {r1:?}");
+        let r2 = evolve_all_with_decoys(&config, &pos, &neg, Some(&preloaded));
+        assert!(
+            r2.as_task_result().is_some(),
+            "evolve_all_with_decoys: {r2:?}"
+        );
+        let r3 = evolve_all_with_progress(&config, &pos, &neg);
+        assert!(
+            r3.as_task_result().is_some(),
+            "evolve_all_with_progress: {r3:?}"
+        );
+        let r4 = evolve_all_with_progress_and_decoys(&config, &pos, &neg, Some(&preloaded));
+        assert!(
+            r4.as_task_result().is_some(),
+            "evolve_all_with_progress_and_decoys: {r4:?}"
+        );
+        let no_decoys = Config {
+            decoys: None,
+            ..config
+        };
+        let r5 = evolve_all(&no_decoys, &pos, &neg);
+        assert!(
+            r5.as_task_result().is_some(),
+            "evolve_all without decoys: {r5:?}"
+        );
+    }
 }

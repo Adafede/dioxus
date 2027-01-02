@@ -4,19 +4,38 @@
 license](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
 [![CI](https://github.com/Adafede/dioxus/actions/workflows/ci.yml/badge.svg)](https://github.com/Adafede/dioxus/actions/workflows/ci.yml)
 
-Formula algebra and sub-formula annotation for small-molecule mass spectra.
+Formula algebra and pruned sub-formula annotation for small-molecule mass
+spectra.
 
-- [`Formula`] holds element counts, computes monoisotopic masses, ion `m/z` and
-  the ring-and-double-bond count, and reads and writes Hill notation (C and H
-  first, then alphabetical).
-- [`Adduct`] reads precursor types such as `[M+H]+`, `[2M+Na]+`, `[M+H-H2O]+` or
-  `[M+2H]2+` and builds the ion formula.
-- [`annotate_spectrum`] explains each fragment peak by the sub-formulas of the
-  precursor ion within a [`Tolerance`], dropping impossible ones
-  (ring-and-double-bond count below −0.5) and ranking even-electron ions first.
+- [`Formula`] stores a fixed 15-element count vector
+  (`C, H, N, O, P, S, F, Cl, Br, I, Si, B, Na, K, Se`), computes monoisotopic
+  masses via a 15-lane AME2012 dot product, evaluates exact integer
+  ring-and-double-bond parity, and reads/writes Hill notation without
+  intermediate heap `String`s.
+- [`Adduct`] parses precursor notations such as `[M+H]+`, `[2M+Na]+`,
+  `[M+H-H2O]+`, or `[M+2H]2+` (rejecting mixed-sign charge suffixes) and
+  constructs the corresponding ion formula.
+- [`annotate_spectrum`] and [`unique_even_electron_peaks`] enumerate
+  sub-formulas of the precursor ion within a [`Tolerance`], rejecting impossible
+  ions and ranking even-electron ions ahead of radical ones.
 
-Masses are those of the most abundant isotopes (AME2012); isotope peaks are not
-modelled.
+## Governing Equations & Validity Regime
+
+- Monoisotopic mass: `M(n) = sum_e n_e * m_e` (AME2012 most-abundant isotopes;
+  isotopic envelopes are not modelled).
+- Ion `m/z` for formal charge `z != 0`: `(M(n) - z * m_electron) / |z|`.
+- Exact integer RDBE (`twice_rdbe`): `2 * RDBE = 2 + sum_e n_e * (v_e - 2)`.
+  Feasibility enforces `twice_rdbe >= -1`; odd `twice_rdbe` marks even-electron
+  ions without floating-point rounding drift.
+
+## Algorithmic Method & Complexity
+
+Multi-peak annotation sorts target windows ascending and executes the
+heavy-element Diophantine recursion once in a stack-allocated `HeavyPlan`,
+applying two-sided suffix-maximum mass bounds (`m_cur > M_max` and
+`m_cur + R_d < M_min`) and solving feasible hydrogen counts directly by
+division. Time scales with feasible sub-formulas instead of multiplying the full
+DFS by peak count.
 
 ## Example
 

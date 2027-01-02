@@ -15,12 +15,15 @@
 //! not seen. Errors larger than the search window are not seen at all, and a
 //! peak with two even-electron candidates is left out rather than guessed.
 
+use std::collections::HashMap;
+use std::hash::BuildHasher;
 use std::str::FromStr;
 
 use mgf::MgfBlock;
 use ms::{Adduct, Formula, Tolerance};
-use stats_core::{LineFit, theil_sen};
+use stats_core::{LineFit, RegressionWorkspace, theil_sen_with_workspace};
 
+use crate::mass::{SmilesInfo, parse_smiles_info, smiles_info_cached};
 use crate::precursor_fit::median;
 
 /// Window used to find each peak's formula.
@@ -58,8 +61,22 @@ fn neutral_formula(block: &MgfBlock) -> Option<Formula> {
     {
         return Some(formula);
     }
-    let mol = chem_depict::parse_smiles_safe(header.smiles.as_deref()?.trim()).ok()?;
-    Formula::from_str(&chematic::chem::calc_mol_formula(&mol)).ok()
+    parse_smiles_info(header.smiles.as_deref()?.trim()).and_then(|info| info.ms_formula)
+}
+
+fn neutral_formula_cached<S: BuildHasher>(
+    block: &MgfBlock,
+    smiles_cache: &mut HashMap<String, Option<SmilesInfo>, S>,
+) -> Option<Formula> {
+    let header = &block.header;
+    if let Some(formula) = header
+        .formula
+        .as_deref()
+        .and_then(|f| Formula::from_str(f.trim()).ok())
+    {
+        return Some(formula);
+    }
+    smiles_info_cached(header.smiles.as_deref()?, smiles_cache).and_then(|info| info.ms_formula)
 }
 
 /// Precursor ion formula and adduct of `block`, when its structure is known
@@ -75,6 +92,21 @@ pub(crate) fn annotatable_ion(block: &MgfBlock) -> Option<(Formula, Adduct)> {
     Some((ion, adduct))
 }
 
+/// Cached variant of [`annotatable_ion`] reusing `smiles_cache`.
+#[must_use]
+pub(crate) fn annotatable_ion_cached<S: BuildHasher>(
+    block: &MgfBlock,
+    smiles_cache: &mut HashMap<String, Option<SmilesInfo>, S>,
+) -> Option<(Formula, Adduct)> {
+    let adduct = block
+        .header
+        .effective_adduct()
+        .and_then(|a| Adduct::from_str(a).ok())
+        .filter(|a| a.charge.abs() == 1)?;
+    let ion = neutral_formula_cached(block, smiles_cache).and_then(|n| adduct.ion_formula(&n))?;
+    Some((ion, adduct))
+}
+
 /// Annotated fragment points of `block`; empty when its structure, adduct or
 /// charge is unknown or not singly charged.
 #[must_use]
@@ -84,26 +116,26 @@ pub fn fragment_points(block: &MgfBlock) -> Vec<FragmentPoint> {
 
 /// Fragment points of `block` against the precursor ion formula `ion`.
 pub(crate) fn annotate(block: &MgfBlock, ion: &Formula, adduct: &Adduct) -> Vec<FragmentPoint> {
+    if block.peaks.is_empty() {
+        return Vec::new();
+    }
     let mut peaks: Vec<(f64, f64)> = block
         .peaks
         .iter()
         .map(|p| (p.mz, p.intensity.unwrap_or(0.0)))
         .collect();
+    if peaks.len() > TOP_PEAKS {
+        peaks.select_nth_unstable_by(TOP_PEAKS - 1, |a, b| b.1.total_cmp(&a.1));
+        peaks.truncate(TOP_PEAKS);
+    }
     peaks.sort_by(|a, b| b.1.total_cmp(&a.1));
-    peaks
+    let mzs: Vec<f64> = peaks.into_iter().map(|(mz, _)| mz).collect();
+    ms::unique_even_electron_peaks(ion, adduct.charge, &mzs, SEARCH)
         .into_iter()
-        .take(TOP_PEAKS)
-        .filter_map(|(mz, _)| {
-            let found = ms::candidates(ion, adduct.charge, mz, SEARCH);
-            let mut even = found.iter().filter(|c| c.even_electron);
-            match (even.next(), even.next()) {
-                (Some(only), None) => Some(FragmentPoint {
-                    spectrum: block.index,
-                    mz,
-                    ppm: only.ppm,
-                }),
-                _ => None,
-            }
+        .map(|(mz, cand)| FragmentPoint {
+            spectrum: block.index,
+            mz,
+            ppm: cand.ppm,
         })
         .collect()
 }
@@ -143,11 +175,14 @@ impl FragmentRecalibration {
     }
 }
 
-/// Fits fragment ppm error against `m/z` with `folds`-fold cross-validation
-/// grouped by spectrum (`spectrum % folds`).
+/// Fits fragment ppm error against `m/z` with `folds`-fold cross-validation.
 ///
-/// Returns `None` with fewer than two folds, a fold with fewer than three
-/// spectra, or a training set with a single `m/z`.
+/// Grouped by spectrum (`spectrum % folds`, falling back to sorted spectrum
+/// `rank % folds` when scan-cycle resonance such as Top-4 DDA leaves a fold
+/// below three spectra).
+///
+/// Returns `None` with fewer than two folds, fewer than `folds * 3` spectra,
+/// or a training set with a single `m/z`.
 ///
 /// ```rust
 /// use mgf_analysis_core::{FragmentPoint, cross_validated_fragment_fit};
@@ -181,21 +216,29 @@ pub fn cross_validated_fragment_fit(
     let mut spectra: Vec<usize> = data.iter().map(|p| p.spectrum).collect();
     spectra.sort_unstable();
     spectra.dedup();
-    let fold_of = |p: &FragmentPoint| p.spectrum % folds;
-    for fold in 0..folds {
-        let in_fold = spectra.iter().filter(|s| *s % folds == fold).count();
-        if in_fold < MIN_SPECTRA_PER_FOLD {
-            return None;
-        }
+    if spectra.len() < folds * MIN_SPECTRA_PER_FOLD {
+        return None;
     }
+    let use_rank_folds = (0..folds)
+        .any(|fold| spectra.iter().filter(|s| *s % folds == fold).count() < MIN_SPECTRA_PER_FOLD);
+    let fold_of = |p: &FragmentPoint| {
+        if use_rank_folds {
+            spectra.binary_search(&p.spectrum).unwrap_or(0) % folds
+        } else {
+            p.spectrum % folds
+        }
+    };
+    let mut ws = RegressionWorkspace::with_capacity(data.len());
+    let mut train = Vec::with_capacity(data.len());
     let mut lines = Vec::with_capacity(folds);
     for fold in 0..folds {
-        let train: Vec<(f64, f64)> = data
-            .iter()
-            .filter(|p| fold_of(p) != fold)
-            .map(|p| (p.mz, p.ppm))
-            .collect();
-        lines.push(theil_sen(&train)?);
+        train.clear();
+        train.extend(
+            data.iter()
+                .filter(|p| fold_of(p) != fold)
+                .map(|p| (p.mz, p.ppm)),
+        );
+        lines.push(theil_sen_with_workspace(&train, &mut ws)?);
     }
     let residuals_ppm: Vec<(f64, f64, f64)> = data
         .iter()
@@ -207,10 +250,11 @@ pub fn cross_validated_fragment_fit(
         })
         .collect();
     let mut held_out: Vec<f64> = residuals_ppm.iter().map(|r| r.2.abs()).collect();
-    let all: Vec<(f64, f64)> = data.iter().map(|p| (p.mz, p.ppm)).collect();
+    train.clear();
+    train.extend(data.iter().map(|p| (p.mz, p.ppm)));
     let mut before: Vec<f64> = data.iter().map(|p| p.ppm.abs()).collect();
     Some(FragmentRecalibration {
-        fit: theil_sen(&all)?,
+        fit: theil_sen_with_workspace(&train, &mut ws)?,
         points: data.len(),
         spectra: spectra.len(),
         folds,

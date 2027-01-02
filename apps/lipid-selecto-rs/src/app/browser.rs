@@ -286,20 +286,24 @@ async fn run_source<S: ChunkSource>(
     });
     let mut extractor = BlockExtractor::with_format(initial_format);
     let mut line_count = 0usize;
+    let mut slice_start = js_sys::Date::now();
     loop {
-        match reader.next_line().await {
+        match reader.next_line_borrowed().await {
             Ok(Some(line)) => {
                 if is_stale(ctx, expected_gen) {
                     return;
                 }
                 line_count += 1;
                 extractor.push_line(&line);
-                if line_count.is_multiple_of(500) {
+                if line_count.is_multiple_of(64)
+                    && js_sys::Date::now() - slice_start >= FRAME_BUDGET_MS
+                {
                     status.set(format!("Reading file… {line_count} lines parsed"));
                     TimeoutFuture::new(0).await;
                     if is_stale(ctx, expected_gen) {
                         return;
                     }
+                    slice_start = js_sys::Date::now();
                 }
             }
             Ok(None) => break,

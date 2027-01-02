@@ -2122,6 +2122,7 @@ name = "json-count-core"
 version = "0.1.0"
 dependencies = [
  "futures-executor",
+ "rustc-hash 2.1.5",
  "stream-io",
  "thiserror 2.0.27",
 ]
@@ -2413,6 +2414,7 @@ dependencies = [
  "mgf",
  "molecular-formulas",
  "ms",
+ "rustc-hash 2.1.5",
  "stats-core",
 ]
 

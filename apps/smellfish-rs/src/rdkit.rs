@@ -60,19 +60,29 @@ pub(crate) async fn bridge_warnings() -> Vec<String> {
     }
 }
 
-/// Scores a SMILES string with the pure-Rust Ertl model (`npscorer` convention)
-/// and returns it with the calibrated natural-product probability.
-///
-/// # Errors
-///
-/// Returns a human-readable error when the NP model is unloaded or Rust scoring fails.
-pub(crate) fn score_smiles_rust(smiles: &str) -> Result<(NpScore, f64), String> {
+/// Parses `smiles` once to compute motifs and (when the Ertl model is loaded)
+/// the NP-likeness score and calibrated natural-product probability.
+pub(crate) fn inspect_and_score_smiles_rust(
+    smiles: &str,
+) -> (
+    Result<smellfish_core::motifs::MotifInspection, String>,
+    Result<(NpScore, f64), String>,
+) {
     NP_MODEL.with(|cell| {
         let borrow = cell.borrow();
         let Some(model) = borrow.as_ref() else {
-            return Err("Ertl NP model is not loaded".to_string());
+            return (
+                smellfish_core::motifs::inspect_smiles(smiles),
+                Err("Ertl NP model is not loaded".to_string()),
+            );
         };
-        smellfish_core::np_probability::score_smiles(model, smiles).map_err(|err| err.to_string())
+        match smellfish_core::np_probability::inspect_and_score_smiles(model, smiles) {
+            Ok((inspection, np, probability)) => (Ok(inspection), Ok((np, probability))),
+            Err(err) => (
+                smellfish_core::motifs::inspect_smiles(smiles),
+                Err(err.to_string()),
+            ),
+        }
     })
 }
 

@@ -9,6 +9,7 @@ mod ingestor;
 mod mass;
 mod metrics;
 mod precursor_fit;
+mod validation;
 
 pub(crate) fn assert_close(actual: f64, expected: f64, tol: f64, label: &str) {
     let diff = (actual - expected).abs();

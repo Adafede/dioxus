@@ -24,6 +24,7 @@ pub(crate) mod ifg;
 pub(crate) mod library;
 pub(crate) mod pattern;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
@@ -246,17 +247,44 @@ fn covers_exactly(
     })
 }
 
+fn atom_capacity(mol: &Molecule) -> usize {
+    mol.atoms()
+        .map(|(idx, _)| (idx.0 as usize).saturating_add(1))
+        .max()
+        .unwrap_or(0)
+}
+
+fn without_explicit_hydrogens(molecule: &Molecule) -> Cow<'_, Molecule> {
+    let has_h = molecule
+        .atoms()
+        .any(|(_, atom)| atom.element.atomic_number() == 1);
+    if has_h {
+        Cow::Owned(chematic::chem::hydrogen::remove_hydrogens(molecule))
+    } else {
+        Cow::Borrowed(molecule)
+    }
+}
+
 struct Painter {
-    atoms: BTreeMap<usize, ([f32; 3], u8)>,
+    atoms: Vec<Option<([f32; 3], u8)>>,
     bonds: BTreeMap<[usize; 2], ([f32; 3], u8)>,
 }
 
 impl Painter {
+    fn new(atom_cap: usize) -> Self {
+        Self {
+            atoms: vec![None; atom_cap],
+            bonds: BTreeMap::new(),
+        }
+    }
+
     fn paint(&mut self, mol: &Molecule, atoms: &[usize], (colour, priority): ([f32; 3], u8)) {
         for &atom in atoms {
-            let slot = self.atoms.entry(atom).or_insert((colour, 0));
-            if priority >= slot.1 {
-                *slot = (colour, priority);
+            if let Some(slot) = self.atoms.get_mut(atom) {
+                match slot {
+                    Some((_, current_prio)) if priority < *current_prio => {}
+                    _ => *slot = Some((colour, priority)),
+                }
             }
         }
         for (i, &a) in atoms.iter().enumerate() {
@@ -317,26 +345,83 @@ fn find_groups(lib: &Library, mol: &Molecule, painter: &mut Painter) -> Vec<Rdki
         .collect()
 }
 
-/// Atoms on the side of `start` after cutting its bond to `anchor`.
-fn far_side(mol: &Molecule, anchor: usize, start: usize) -> Vec<usize> {
-    let mut seen = BTreeSet::from([anchor, start]);
-    let mut stack = vec![start];
-    while let Some(here) = stack.pop() {
+/// Counts distinct natural and synthetic Ertl functional groups in `molecule`
+/// without evaluating substituents, LOTUS scaffolds, or depiction highlights.
+#[must_use]
+pub(crate) fn count_group_sources(molecule: &Molecule) -> (u32, u32) {
+    let lib = &*LIBRARY;
+    let mol = without_explicit_hydrogens(molecule);
+    chematic::smarts::with_perceived_target(&mol, |view| {
+        let mut cache: HashMap<usize, Vec<Vec<usize>>> = HashMap::new();
+        let mut seen = vec![false; lib.groups.len()];
+        let mut natural = 0_u32;
+        let mut synthetic = 0_u32;
+        for members in ifg::functional_groups(view) {
+            let Some(candidates) = lib.groups_by_signature.get(&signature(view, &members)) else {
+                continue;
+            };
+            for &g in candidates {
+                if seen.get(g).copied().unwrap_or(true) {
+                    continue;
+                }
+                let Some(group) = lib.groups.get(g) else {
+                    continue;
+                };
+                let hits = cache
+                    .entry(g)
+                    .or_insert_with(|| embeddings(&group.pattern, view));
+                if hits
+                    .iter()
+                    .any(|e| covers_exactly(&group.pattern, e, &members, view))
+                {
+                    if let Some(flag) = seen.get_mut(g) {
+                        *flag = true;
+                    }
+                    if group.source_class == SourceClass::Natural {
+                        natural += 1;
+                    } else {
+                        synthetic += 1;
+                    }
+                }
+            }
+        }
+        (natural, synthetic)
+    })
+}
+
+/// Atoms on the side of `start` after cutting its bond to `anchor`, sorted ascending.
+fn far_side(mol: &Molecule, anchor: usize, start: usize, seen: &mut [bool]) -> Vec<usize> {
+    seen.fill(false);
+    if let Some(slot) = seen.get_mut(anchor) {
+        *slot = true;
+    }
+    if let Some(slot) = seen.get_mut(start) {
+        *slot = true;
+    }
+    let mut members = vec![start];
+    let mut cursor = 0usize;
+    while let Some(&here) = members.get(cursor) {
+        cursor += 1;
         for (next, _) in mol.neighbors(AtomIdx(index_u32(here))) {
             let next = next.0 as usize;
-            if mol.atom(AtomIdx(index_u32(next))).element.atomic_number() > 1 && seen.insert(next) {
-                stack.push(next);
+            if mol.atom(AtomIdx(index_u32(next))).element.atomic_number() > 1
+                && let Some(slot) = seen.get_mut(next)
+                && !*slot
+            {
+                *slot = true;
+                members.push(next);
             }
         }
     }
-    seen.remove(&anchor);
-    seen.into_iter().collect()
+    members.sort_unstable();
+    members
 }
 
-fn find_substituents(lib: &Library, mol: &Molecule) -> Vec<String> {
+fn find_substituents(lib: &Library, mol: &Molecule, atom_cap: usize) -> Vec<String> {
     let ring_atoms = chematic::perception::ring_atom_flags(mol);
     let ring_bonds = chematic::perception::ring_bond_flags(mol);
     let mut cache: HashMap<usize, Vec<Vec<usize>>> = HashMap::new();
+    let mut seen = vec![false; atom_cap];
     let mut labels = Vec::new();
     for (bond_idx, bond) in mol.bonds() {
         if ring_bonds.get(bond_idx.0 as usize).copied().unwrap_or(true) {
@@ -349,7 +434,7 @@ fn find_substituents(lib: &Library, mol: &Molecule) -> Vec<String> {
             {
                 continue;
             }
-            let side = far_side(mol, anchor, start);
+            let side = far_side(mol, anchor, start, &mut seen);
             let Some(candidates) = lib.substituents_by_signature.get(&signature(mol, &side)) else {
                 continue;
             };
@@ -408,14 +493,12 @@ fn find_lotus(lib: &Library, mol: &Molecule, painter: &mut Painter) -> Vec<Strin
 #[must_use]
 pub fn inspect_molecule(molecule: &Molecule) -> MotifInspection {
     let lib = &*LIBRARY;
-    let mol = chematic::chem::hydrogen::remove_hydrogens(molecule);
+    let mol = without_explicit_hydrogens(molecule);
     chematic::smarts::with_perceived_target(&mol, |view| {
-        let mut painter = Painter {
-            atoms: BTreeMap::new(),
-            bonds: BTreeMap::new(),
-        };
+        let cap = atom_capacity(view);
+        let mut painter = Painter::new(cap);
         let motifs = find_groups(lib, view, &mut painter);
-        let substituents = find_substituents(lib, view);
+        let substituents = find_substituents(lib, view, cap);
         let lotus_scaffolds = find_lotus(lib, view, &mut painter);
         MotifInspection {
             motifs,
@@ -429,7 +512,10 @@ pub fn inspect_molecule(molecule: &Molecule) -> MotifInspection {
                 atoms: painter
                     .atoms
                     .into_iter()
-                    .map(|(atom, (colour, _))| AtomColour { atom, colour })
+                    .enumerate()
+                    .filter_map(|(atom, entry)| {
+                        entry.map(|(colour, _)| AtomColour { atom, colour })
+                    })
                     .collect(),
                 bonds: painter
                     .bonds

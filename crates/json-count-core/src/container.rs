@@ -6,7 +6,7 @@
 use stream_io::{BlobCursor, ChunkSource};
 
 use crate::error::JsonCountError;
-use crate::number::{push_scalar_byte, validate_bare_scalar};
+use crate::number::ScalarDfa;
 use crate::unescape::StringValidator;
 
 /// Maximum supported container nesting depth inside a JSON value.
@@ -29,7 +29,7 @@ pub(crate) enum ContainerFrame {
 pub(crate) struct ScanBuffers {
     pub(crate) raw_key: Vec<u8>,
     pub(crate) key: String,
-    pub(crate) scalar: Vec<u8>,
+    pub(crate) scalar: ScalarDfa,
     pub(crate) stack: Vec<ContainerFrame>,
     row_seen: Vec<u64>,
     row_gen: u64,
@@ -90,11 +90,11 @@ enum ContainerState {
     Token,
 }
 
-const fn is_scalar_delimiter(byte: u8) -> bool {
+pub(crate) const fn is_scalar_delimiter(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b',' | b'}' | b']')
 }
 
-const fn is_json_ws(byte: u8) -> bool {
+pub(crate) const fn is_json_ws(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
 }
 
@@ -113,7 +113,7 @@ const fn mark_value_complete(stack: &mut [ContainerFrame]) {
 fn start_value(
     byte: u8,
     stack: &mut Vec<ContainerFrame>,
-    scalar: &mut Vec<u8>,
+    scalar: &mut ScalarDfa,
 ) -> Result<ContainerState, JsonCountError> {
     match byte {
         b'"' => Ok(ContainerState::String {
@@ -138,8 +138,8 @@ fn start_value(
         b'}' | b']' => Err(JsonCountError::MismatchedClosingDelimiter),
         b',' | b':' => Err(JsonCountError::InvalidBareScalar),
         _ => {
-            scalar.clear();
-            push_scalar_byte(scalar, byte)?;
+            scalar.reset();
+            scalar.step(byte)?;
             Ok(ContainerState::Token)
         }
     }
@@ -157,7 +157,7 @@ fn close_top_frame(stack: &mut Vec<ContainerFrame>) -> (ContainerState, bool) {
 fn step_in_container(
     byte: u8,
     stack: &mut Vec<ContainerFrame>,
-    scalar: &mut Vec<u8>,
+    scalar: &mut ScalarDfa,
 ) -> Result<(ContainerState, bool), JsonCountError> {
     if is_json_ws(byte) {
         return Ok((ContainerState::Container, false));
@@ -281,8 +281,8 @@ fn scan_container_chunk(
                 };
                 rest = after;
                 if is_scalar_delimiter(byte) {
-                    *count += validate_bare_scalar(&bufs.scalar)?;
-                    bufs.scalar.clear();
+                    *count += bufs.scalar.finish()?;
+                    bufs.scalar.reset();
                     mark_value_complete(&mut bufs.stack);
                     let (next_state, closed) =
                         step_in_container(byte, &mut bufs.stack, &mut bufs.scalar)?;
@@ -291,7 +291,7 @@ fn scan_container_chunk(
                         return Ok(Some(tail.len() - rest.len()));
                     }
                 } else {
-                    push_scalar_byte(&mut bufs.scalar, byte)?;
+                    bufs.scalar.step(byte)?;
                 }
             }
             ContainerState::Container => {
@@ -327,7 +327,7 @@ pub(crate) async fn scan_container<F: FnMut(u64, u64), S: ChunkSource>(
 
     bufs.stack.clear();
     bufs.stack.push(initial_frame);
-    bufs.scalar.clear();
+    bufs.scalar.reset();
     let mut state = ContainerState::Container;
     let mut count = 0u64;
 
@@ -341,23 +341,46 @@ pub(crate) async fn scan_container<F: FnMut(u64, u64), S: ChunkSource>(
     ))
 }
 
+/// Synchronously counts a nested container (`{...}` or `[...]`) if it closes
+/// within `tail`; returns `Ok(None)` when it crosses a chunk boundary.
+pub(crate) fn scan_container_slice(
+    tail: &[u8],
+    bufs: &mut ScanBuffers,
+) -> Result<Option<(usize, u64)>, JsonCountError> {
+    let Some((&open, after)) = tail.split_first() else {
+        return Ok(None);
+    };
+    let initial_frame = match open {
+        b'{' => ContainerFrame::ObjectExpectKeyOrEnd,
+        b'[' => ContainerFrame::ArrayExpectValueOrEnd,
+        _ => return Err(JsonCountError::ExpectedTopLevelObject),
+    };
+    bufs.stack.clear();
+    bufs.stack.push(initial_frame);
+    bufs.scalar.reset();
+    let mut state = ContainerState::Container;
+    let mut count = 0u64;
+    Ok(scan_container_chunk(after, &mut state, bufs, &mut count)?
+        .map(|consumed| (consumed + 1, count)))
+}
+
 /// Scans a top-level bare scalar token starting with `first`.
 pub(crate) async fn scan_bare_scalar<F: FnMut(u64, u64), S: ChunkSource>(
     cursor: &mut BlobCursor<F, S>,
     bufs: &mut ScanBuffers,
     first: u8,
 ) -> Result<u64, JsonCountError> {
-    bufs.scalar.clear();
-    push_scalar_byte(&mut bufs.scalar, first)?;
+    bufs.scalar.reset();
+    bufs.scalar.step(first)?;
     cursor.advance(1);
 
     if let Some(count) = drive_cursor_chunks(cursor, |tail| {
         for (i, &byte) in tail.iter().enumerate() {
             if is_scalar_delimiter(byte) {
-                let count = validate_bare_scalar(&bufs.scalar)?;
+                let count = bufs.scalar.finish()?;
                 return Ok(Some((i, count)));
             }
-            push_scalar_byte(&mut bufs.scalar, byte)?;
+            bufs.scalar.step(byte)?;
         }
         Ok(None)
     })
@@ -365,7 +388,7 @@ pub(crate) async fn scan_bare_scalar<F: FnMut(u64, u64), S: ChunkSource>(
     {
         Ok(count)
     } else {
-        validate_bare_scalar(&bufs.scalar)
+        bufs.scalar.finish()
     }
 }
 

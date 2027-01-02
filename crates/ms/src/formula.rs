@@ -120,10 +120,6 @@ impl Element {
         }
     }
 
-    fn from_symbol(symbol: &str) -> Option<Self> {
-        ELEMENTS.into_iter().find(|e| e.symbol() == symbol)
-    }
-
     const fn slot(self) -> usize {
         self as usize
     }
@@ -157,6 +153,39 @@ impl fmt::Display for FormulaError {
 }
 
 impl std::error::Error for FormulaError {}
+
+/// Monoisotopic masses (Da) aligned with [`ELEMENTS`].
+const MASSES: [f64; 15] = [
+    12.0,
+    1.007_825_032_23,
+    11.009_305_36,
+    78.918_337_6,
+    34.968_852_682,
+    18.998_403_162_73,
+    126.904_471_9,
+    38.963_706_486_4,
+    14.003_074_004_43,
+    22.989_769_282_0,
+    15.994_914_619_57,
+    30.973_761_998_42,
+    31.972_071_174_4,
+    79.916_521_8,
+    27.976_926_534_65,
+];
+
+/// `valence - 2` aligned with [`ELEMENTS`] for exact integer `2 * RDBE`.
+const VALENCE_MINUS_TWO: [i64; 15] = [2, -1, 1, -1, -1, -1, -1, -1, 1, -1, 0, 1, 0, 0, 2];
+
+fn i64_to_f64_exact(val: i64) -> f64 {
+    if let Ok(small) = i32::try_from(val) {
+        return f64::from(small);
+    }
+    let mag = val.unsigned_abs().min(1_u64 << 53);
+    let hi = u32::try_from(mag >> 32).unwrap_or(0);
+    let lo = u32::try_from(mag & u64::from(u32::MAX)).unwrap_or(0);
+    let f = f64::from(hi).mul_add(4_294_967_296.0, f64::from(lo));
+    if val < 0 { -f } else { f }
+}
 
 impl Formula {
     /// The empty formula.
@@ -192,12 +221,14 @@ impl Formula {
         self.counts.iter().all(|&n| n == 0)
     }
 
-    /// Monoisotopic mass of the neutral atoms (Da).
+    /// Monoisotopic mass of the neutral atoms (Da), evaluated as a branchless
+    /// 15-lane dot product.
     #[must_use]
     pub fn monoisotopic_mass(&self) -> f64 {
-        self.elements()
-            .map(|(e, n)| e.monoisotopic_mass() * f64::from(n))
-            .sum()
+        self.counts
+            .iter()
+            .zip(MASSES)
+            .fold(0.0_f64, |acc, (&n, m)| m.mul_add(f64::from(n), acc))
     }
 
     /// `m/z` of this formula carrying `charge` (electrons removed for a
@@ -211,14 +242,26 @@ impl Formula {
         Some((self.monoisotopic_mass() - z * ELECTRON_MASS) / z.abs())
     }
 
+    /// Exact integer `2 * RDBE = 2 + Σ n_i (v_i − 2)`.
+    ///
+    /// An even-electron ion has odd `twice_rdbe`; a closed-shell neutral has
+    /// even `twice_rdbe`. Evaluating parity in integer arithmetic avoids
+    /// floating-point rounding drift.
+    #[must_use]
+    pub fn twice_rdbe(&self) -> i64 {
+        self.counts
+            .iter()
+            .zip(VALENCE_MINUS_TWO)
+            .fold(2_i64, |acc, (&n, dv)| {
+                acc.saturating_add(i64::from(n).saturating_mul(dv))
+            })
+    }
+
     /// Rings plus double bonds, `1 + Σ n (v − 2) / 2`. An even-electron ion
     /// has a half-integer value, a neutral closed-shell molecule an integer.
     #[must_use]
     pub fn rdbe(&self) -> f64 {
-        1.0 + self
-            .elements()
-            .map(|(e, n)| f64::from(n) * (f64::from(e.valence()) - 2.0) / 2.0)
-            .sum::<f64>()
+        0.5 * i64_to_f64_exact(self.twice_rdbe())
     }
 
     /// Element-wise sum; `None` on overflow.
@@ -258,49 +301,109 @@ impl Formula {
     }
 }
 
+const fn element_from_bytes(symbol: &[u8]) -> Option<Element> {
+    match symbol {
+        b"C" => Some(Element::C),
+        b"H" => Some(Element::H),
+        b"B" => Some(Element::B),
+        b"Br" => Some(Element::Br),
+        b"Cl" => Some(Element::Cl),
+        b"F" => Some(Element::F),
+        b"I" => Some(Element::I),
+        b"K" => Some(Element::K),
+        b"N" => Some(Element::N),
+        b"Na" => Some(Element::Na),
+        b"O" => Some(Element::O),
+        b"P" => Some(Element::P),
+        b"S" => Some(Element::S),
+        b"Se" => Some(Element::Se),
+        b"Si" => Some(Element::Si),
+        _ => None,
+    }
+}
+
+fn skip_ws_bytes(bytes: &[u8], mut idx: usize) -> usize {
+    while let Some(&b) = bytes.get(idx) {
+        if b.is_ascii_whitespace() {
+            idx += 1;
+        } else {
+            break;
+        }
+    }
+    idx
+}
+
+fn parse_formula_bytes(text: &str) -> Result<Formula, FormulaError> {
+    let bytes = text.as_bytes();
+    let mut out = Formula::empty();
+    let mut idx = skip_ws_bytes(bytes, 0);
+    if idx >= bytes.len() {
+        return Err(FormulaError::Syntax(text.to_string()));
+    }
+    while idx < bytes.len() {
+        let Some(&first) = bytes.get(idx) else {
+            break;
+        };
+        if !first.is_ascii_uppercase() {
+            // Fall back to Unicode whitespace skipping if a multi-byte char appears.
+            if first >= 0x80
+                && let Some(ch) = text.get(idx..).and_then(|s| s.chars().next())
+                && ch.is_whitespace()
+            {
+                idx = skip_ws_bytes(bytes, idx + ch.len_utf8());
+                continue;
+            }
+            return Err(FormulaError::Syntax(text.to_string()));
+        }
+        let sym_start = idx;
+        idx += 1;
+        let next_after_ws = skip_ws_bytes(bytes, idx);
+        let sym_buf;
+        let sym_slice = if let Some(&lower) = bytes.get(next_after_ws)
+            && lower.is_ascii_lowercase()
+        {
+            sym_buf = [first, lower];
+            idx = next_after_ws + 1;
+            sym_buf.as_slice()
+        } else {
+            bytes.get(sym_start..idx).unwrap_or_default()
+        };
+        let element = element_from_bytes(sym_slice).ok_or_else(|| {
+            FormulaError::UnknownElement(String::from_utf8_lossy(sym_slice).into_owned())
+        })?;
+        idx = skip_ws_bytes(bytes, idx);
+        let mut count = 0_u32;
+        let mut saw_digit = false;
+        while let Some(&b) = bytes.get(idx) {
+            if b.is_ascii_digit() {
+                saw_digit = true;
+                count = count
+                    .checked_mul(10)
+                    .and_then(|c| c.checked_add(u32::from(b - b'0')))
+                    .ok_or(FormulaError::Overflow)?;
+                idx += 1;
+                idx = skip_ws_bytes(bytes, idx);
+            } else {
+                break;
+            }
+        }
+        let n = if saw_digit { count } else { 1 };
+        let total = out
+            .count(element)
+            .checked_add(n)
+            .ok_or(FormulaError::Overflow)?;
+        out.set(element, total);
+    }
+    Ok(out)
+}
+
 impl FromStr for Formula {
     type Err = FormulaError;
 
     /// Reads element symbols with optional counts, such as `C8H10N4O2`.
     /// Whitespace is ignored and a symbol may repeat (`CH3COOH`).
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let mut out = Self::empty();
-        let mut chars = text.chars().filter(|c| !c.is_whitespace()).peekable();
-        if chars.peek().is_none() {
-            return Err(FormulaError::Syntax(text.to_string()));
-        }
-        while let Some(c) = chars.next() {
-            if !c.is_ascii_uppercase() {
-                return Err(FormulaError::Syntax(text.to_string()));
-            }
-            let mut symbol = c.to_string();
-            if let Some(&lower) = chars.peek()
-                && lower.is_ascii_lowercase()
-            {
-                symbol.push(lower);
-                chars.next();
-            }
-            let element = Element::from_symbol(&symbol)
-                .ok_or_else(|| FormulaError::UnknownElement(symbol.clone()))?;
-            let mut digits = String::new();
-            while let Some(&d) = chars.peek()
-                && d.is_ascii_digit()
-            {
-                digits.push(d);
-                chars.next();
-            }
-            let n: u32 = if digits.is_empty() {
-                1
-            } else {
-                digits.parse().map_err(|_| FormulaError::Overflow)?
-            };
-            let total = out
-                .count(element)
-                .checked_add(n)
-                .ok_or(FormulaError::Overflow)?;
-            out.set(element, total);
-        }
-        Ok(out)
+        parse_formula_bytes(text)
     }
 }
 

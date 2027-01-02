@@ -7,8 +7,17 @@
 //! coupling to browser or UI frameworks:
 //!
 //! - [`BlobCursor`] — byte-level chunked lookahead, slice access, and cursor advancement.
-//! - [`BlobLines`] — line-oriented `\n`/`\r\n` streaming reader with line length caps.
+//! - [`BlobLines`] — line-oriented `\n`/`\r\n` streaming reader with line length
+//!   caps and zero-copy [`BlobLines::next_line_borrowed`] returning
+//!   `Cow::Borrowed(&str)` on valid UTF-8 chunks without per-line allocation.
 //! - [`SliceSource`] — in-memory [`ChunkSource`] for host execution and tests.
+//!
+//! # Complexity & Chunk-Boundary Invariants
+//!
+//! Each byte is scanned at most once for `\n` using a monotonic `scan_offset`.
+//! Trailing `\r` bytes mid-stream are excluded from pending length checks so
+//! `\r\n` sequences straddling arbitrary chunk boundaries (`>= 1` byte) produce
+//! identical lines.
 //!
 //! # Example
 //!

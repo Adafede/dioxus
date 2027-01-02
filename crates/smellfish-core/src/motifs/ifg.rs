@@ -5,7 +5,6 @@
 //! the `RDKit` contribution `Contrib/IFG/ifg.py`: mark every heteroatom and four kinds of
 //! carbon, then merge connected marked atoms into one group each.
 
-use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use chematic::core::{AtomIdx, Molecule};
@@ -39,32 +38,54 @@ pub(crate) fn marking_pattern_count() -> usize {
 ///
 /// `mol` must already be the aromatic view SMARTS matching uses.
 pub(crate) fn functional_groups(mol: &Molecule) -> Vec<Vec<usize>> {
-    let mut marked: BTreeSet<usize> = mol
-        .atoms()
-        .filter(|(_, atom)| !matches!(atom.element.atomic_number(), 1 | 6))
-        .map(|(idx, _)| idx.0 as usize)
-        .collect();
+    let mut cap = 0usize;
+    for (idx, _) in mol.atoms() {
+        cap = cap.max((idx.0 as usize).saturating_add(1));
+    }
+    let mut marked = vec![false; cap];
+    for (idx, atom) in mol.atoms() {
+        if !matches!(atom.element.atomic_number(), 1 | 6)
+            && let Some(slot) = marked.get_mut(idx.0 as usize)
+        {
+            *slot = true;
+        }
+    }
     let config = MatchConfig {
         uniquify: true,
         ..MatchConfig::default()
     };
     for query in MARKING_QUERIES.iter() {
         for mapping in find_matches_with_config(query, mol, &config) {
-            marked.extend(mapping.values().map(|target| target.0 as usize));
+            for target in mapping.values() {
+                if let Some(slot) = marked.get_mut(target.0 as usize) {
+                    *slot = true;
+                }
+            }
         }
     }
 
-    // `pop_first` takes the lowest unassigned atom, so groups come out in
-    // order of their lowest atom.
+    // Scanning `start` ascending takes the lowest unassigned atom, so groups
+    // come out in order of their lowest atom.
     let mut groups = Vec::new();
-    while let Some(start) = marked.pop_first() {
+    for start in 0..marked.len() {
+        let Some(slot) = marked.get_mut(start) else {
+            continue;
+        };
+        if !*slot {
+            continue;
+        }
+        *slot = false;
         let mut members = vec![start];
         let mut cursor = 0;
         while let Some(&here) = members.get(cursor) {
             cursor += 1;
             for (next, _) in mol.neighbors(AtomIdx(index_u32(here))) {
-                if marked.remove(&(next.0 as usize)) {
-                    members.push(next.0 as usize);
+                let ni = next.0 as usize;
+                if let Some(next_slot) = marked.get_mut(ni)
+                    && *next_slot
+                {
+                    *next_slot = false;
+                    members.push(ni);
                 }
             }
         }

@@ -10,11 +10,26 @@ filtering.
 Moves the core chemistry, SMARTS matching, MGF block state machine, metadata
 tagging, and export builders out of the Dioxus browser shell.
 
-Classification looks a structure up in an LMSD index first
-([`lookup::LmsdIndex`], via [`classify_blocks_with_index`]) and falls back to an
-ordered list of curated LIPID MAPS main-class rules. The older genetic-algorithm
-SMARTS are kept in [`legacy`] for comparison (ADR-0006; accuracy in
-`docs/benchmarks/lipid.md`).
+## Lookup-First Classification & Memory Layout
+
+Classification checks an LMSD index first ([`lookup::LmsdIndex`], via
+[`classify_blocks_with_index`]) and falls back to an ordered list of curated
+LIPID MAPS main-class rules. The older genetic-algorithm SMARTS are kept in
+[`legacy`] for comparison (ADR-0006; accuracy in `docs/benchmarks/lipid.md`).
+
+- **Contiguous arena (`LmsdIndex`)**: stores every LM identifier inside one
+  packed `String` arena indexed by `(offset: u32, len: u16)` entries rather than
+  allocating one `String` per lipid record, paired with sorted 64-bit FNV-1a key
+  tables queried in `O(log N)` time.
+- **Exact-first keying**: `LmsdIndex::lookup_molecule` skips connectivity key
+  construction whenever an exact isomeric or full-`InChIKey` match hits.
+- **Deduplicated curated SMARTS**: `curated.rules` compiles unique expanded
+  SMARTS expressions once into a shared query pool, memoises per-molecule
+  results in a stack `[u8; 128]` array (falling back to heap only past 128
+  unique queries), and skips `aromatize` when `|E| < |V|` with no aromatic
+  flags.
+- **Column-order heuristic**: `parse_smiles_line` tests the second column first
+  when the first column is identifier-shaped and the second is not.
 
 ## Example
 

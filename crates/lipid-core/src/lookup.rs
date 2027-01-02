@@ -37,7 +37,11 @@
 
 use std::fmt;
 
-use chem_depict::{StructureKeys, key_hash, parse_smiles_safe, structure_keys};
+use chem_depict::{
+    StructureKeys, connectivity_structure_key_from_isomeric, isomeric_structure_key, key_hash,
+    parse_smiles_safe, structure_keys,
+};
+use chematic::core::Molecule;
 
 const MAGIC: &[u8; 8] = b"LMSDIDX1";
 const NO_SUB_CLASS: u16 = u16::MAX;
@@ -128,11 +132,16 @@ impl fmt::Display for IndexError {
 
 impl std::error::Error for IndexError {}
 
-#[derive(Clone, Debug)]
+fn checked_arena_offset(len: usize) -> Result<u32, IndexError> {
+    u32::try_from(len).map_err(|_| IndexError("LM ID arena exceeds 4 GiB".to_string()))
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Entry {
     main: u16,
     sub: u16,
-    lm_id: String,
+    lm_offset: u32,
+    lm_len: u16,
 }
 
 /// In-memory LMSD lookup index.
@@ -140,6 +149,7 @@ struct Entry {
 pub struct LmsdIndex {
     source: String,
     classes: Vec<(String, String)>,
+    lm_ids: String,
     entries: Vec<Entry>,
     keys: [Vec<(u64, u32)>; KEY_KINDS],
 }
@@ -256,10 +266,14 @@ impl<'a> Reader<'a> {
         self.array().map(u64::from_le_bytes)
     }
 
-    fn string(&mut self) -> Result<String, IndexError> {
+    fn str_slice(&mut self) -> Result<&'a str, IndexError> {
         let len = usize::from(self.u16()?);
-        String::from_utf8(self.take(len)?.to_vec())
+        std::str::from_utf8(self.take(len)?)
             .map_err(|_| IndexError(format!("invalid UTF-8 near byte {}", self.pos)))
+    }
+
+    fn string(&mut self) -> Result<String, IndexError> {
+        self.str_slice().map(str::to_owned)
     }
 }
 
@@ -281,17 +295,23 @@ impl LmsdIndex {
             .map(|_| Ok((r.string()?, r.string()?)))
             .collect::<Result<Vec<_>, IndexError>>()?;
         let n_entries = r.u32()?;
-        let mut entries = Vec::with_capacity(n_entries.min(bytes.len() / 40));
+        let cap = n_entries.min(bytes.len() / 40);
+        let mut entries = Vec::with_capacity(cap);
+        let mut lm_ids = String::with_capacity(cap.saturating_mul(12));
         let mut keys: [Vec<(u64, u32)>; KEY_KINDS] = Default::default();
         for i in 0..n_entries {
             let main = r.u16()?;
             let sub = r.u16()?;
-            let lm_id = r.string()?;
+            let lm_id = r.str_slice()?;
             if usize::from(main) >= classes.len()
                 || (sub != NO_SUB_CLASS && usize::from(sub) >= classes.len())
             {
                 return Err(IndexError(format!("entry {i} names an unknown class")));
             }
+            let lm_offset = checked_arena_offset(lm_ids.len())?;
+            let lm_len =
+                u16::try_from(lm_id.len()).map_err(|_| IndexError("LM ID too long".to_string()))?;
+            lm_ids.push_str(lm_id);
             let row = u32::try_from(i).map_err(|_| IndexError("too many entries".to_string()))?;
             for list in &mut keys {
                 let hash = r.u64()?;
@@ -299,7 +319,12 @@ impl LmsdIndex {
                     list.push((hash, row));
                 }
             }
-            entries.push(Entry { main, sub, lm_id });
+            entries.push(Entry {
+                main,
+                sub,
+                lm_offset,
+                lm_len,
+            });
         }
         if r.pos != bytes.len() {
             return Err(IndexError(format!(
@@ -313,6 +338,7 @@ impl LmsdIndex {
         Ok(Self {
             source,
             classes,
+            lm_ids,
             entries,
             keys,
         })
@@ -353,6 +379,12 @@ impl LmsdIndex {
         self.classes.get(usize::from(id))
     }
 
+    fn lm_id(&self, entry: &Entry) -> &str {
+        let start = usize::try_from(entry.lm_offset).unwrap_or(usize::MAX);
+        let end = start.saturating_add(usize::from(entry.lm_len));
+        self.lm_ids.get(start..end).unwrap_or("")
+    }
+
     fn hit(&self, kind: MatchKind, rows: &[(u64, u32)]) -> Option<LmsdHit> {
         let entry_of = |row: u32| usize::try_from(row).ok().and_then(|i| self.entries.get(i));
         let first = rows.first().and_then(|&(_, row)| entry_of(row))?;
@@ -362,7 +394,7 @@ impl LmsdIndex {
             .filter_map(|&(_, row)| entry_of(row))
             .any(|e| e.main != first.main);
         Some(LmsdHit {
-            lm_id: first.lm_id.clone(),
+            lm_id: self.lm_id(first).to_owned(),
             main_code,
             main_name,
             sub_class: self.class(first.sub).cloned(),
@@ -389,12 +421,75 @@ impl LmsdIndex {
             .find_map(|(kind, hash)| self.hit(kind, self.rows(kind, hash)))
     }
 
+    /// Looks up `molecule` and optional `inchikey`, skipping connectivity key
+    /// generation whenever an exact isomeric or full-`InChIKey` match succeeds.
+    #[must_use]
+    pub fn lookup_molecule(&self, molecule: &Molecule, inchikey: Option<&str>) -> Option<LmsdHit> {
+        let iso = isomeric_structure_key(molecule);
+        if let Some(ref iso_key) = iso {
+            let iso_hash = key_hash(iso_key);
+            if iso_hash != 0
+                && let Some(hit) = self.hit(
+                    MatchKind::Isomeric,
+                    self.rows(MatchKind::Isomeric, iso_hash),
+                )
+            {
+                return Some(hit);
+            }
+        }
+        let (ik, ik14) = inchikey.map_or((0, 0), inchikey_hashes);
+        if ik != 0
+            && let Some(hit) = self.hit(MatchKind::InChIKey, self.rows(MatchKind::InChIKey, ik))
+        {
+            return Some(hit);
+        }
+        if let Some(ref iso_key) = iso
+            && let Some(conn_key) = connectivity_structure_key_from_isomeric(molecule, iso_key)
+        {
+            let conn_hash = key_hash(&conn_key);
+            if conn_hash != 0
+                && let Some(hit) = self.hit(
+                    MatchKind::Connectivity,
+                    self.rows(MatchKind::Connectivity, conn_hash),
+                )
+            {
+                return Some(hit);
+            }
+        }
+        (ik14 != 0)
+            .then(|| {
+                self.hit(
+                    MatchKind::InChIKeyFirstBlock,
+                    self.rows(MatchKind::InChIKeyFirstBlock, ik14),
+                )
+            })
+            .flatten()
+    }
+
     /// Parses `smiles` and looks it up; `None` when it does not parse or is not indexed.
     #[must_use]
     pub fn lookup_smiles(&self, smiles: &str) -> Option<LmsdHit> {
-        let keys = parse_smiles_safe(smiles)
-            .ok()
-            .and_then(|mol| structure_keys(&mol))?;
-        self.lookup(Some(&keys), None)
+        let mol = parse_smiles_safe(smiles).ok()?;
+        self.lookup_molecule(&mol, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checked_arena_offset;
+
+    #[test]
+    fn arena_offset_rejects_overflow_past_u32_max() {
+        assert_eq!(
+            checked_arena_offset(12).ok(),
+            Some(12),
+            "small offset succeeds"
+        );
+        if let Ok(too_big) = usize::try_from(u64::from(u32::MAX) + 1) {
+            assert!(
+                checked_arena_offset(too_big).is_err(),
+                "offset past u32::MAX must fail"
+            );
+        }
     }
 }

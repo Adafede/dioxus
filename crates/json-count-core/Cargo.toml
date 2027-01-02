@@ -12,6 +12,7 @@ categories = ["parsing"]
 publish = false
 
 [dependencies]
+rustc-hash = { workspace = true }
 stream-io = { path = "../stream-io", version = "0.1" }
 thiserror = { workspace = true }
 

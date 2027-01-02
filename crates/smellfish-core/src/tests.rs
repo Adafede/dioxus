@@ -12,4 +12,5 @@ mod query;
 mod ring_family;
 mod sparql;
 mod svg;
+mod validation;
 mod verdict;

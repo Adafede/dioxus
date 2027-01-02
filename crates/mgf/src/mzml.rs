@@ -67,11 +67,14 @@ struct ArrayState {
     text: Vec<u8>,
 }
 
+const MAX_BINARY_BYTES: usize = 256 * 1024 * 1024;
+
 #[derive(Debug, Default)]
 struct SpectrumState {
     block: MgfBlock,
     in_selected_ion: bool,
     precursor_seen: bool,
+    pending_charge: Option<String>,
     array: Option<ArrayState>,
     in_binary: bool,
     mz: Vec<f64>,
@@ -111,21 +114,16 @@ impl CvParam {
     }
 }
 
-fn decode_array(array: &ArrayState) -> Result<Vec<f64>, MzmlError> {
-    if let Some(name) = &array.unsupported {
-        return Err(MzmlError::Unsupported(name.clone()));
+fn decode_array(mut array: ArrayState) -> Result<Vec<f64>, MzmlError> {
+    if let Some(name) = array.unsupported {
+        return Err(MzmlError::Unsupported(name));
     }
-    let compact: Vec<u8> = array
-        .text
-        .iter()
-        .copied()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
+    array.text.retain(|b| !b.is_ascii_whitespace());
     let raw = base64::engine::general_purpose::STANDARD
-        .decode(&compact)
+        .decode(&array.text)
         .map_err(|e| MzmlError::Decode(e.to_string()))?;
     let bytes = if array.zlib {
-        miniz_oxide::inflate::decompress_to_vec_zlib(&raw)
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&raw, MAX_BINARY_BYTES)
             .map_err(|e| MzmlError::Decode(format!("zlib: {e:?}")))?
     } else {
         raw
@@ -158,42 +156,43 @@ impl SpectrumState {
     fn cv_param(&mut self, param: &CvParam) {
         let value = &param.value;
         if let Some(array) = self.array.as_mut() {
-            match param.accession.as_str() {
-                "MS:1000514" => array.kind = ArrayKind::Mz,
-                "MS:1000515" => array.kind = ArrayKind::Intensity,
-                "MS:1000523" => array.double = true,
-                "MS:1000521" => array.double = false,
-                "MS:1000574" => array.zlib = true,
-                other if is_integer(other) || is_compression(other) => {
-                    array.unsupported =
-                        Some(param.name.clone().unwrap_or_else(|| other.to_string()));
+            match param.accession.as_bytes() {
+                b"MS:1000514" => array.kind = ArrayKind::Mz,
+                b"MS:1000515" => array.kind = ArrayKind::Intensity,
+                b"MS:1000523" => array.double = true,
+                b"MS:1000521" => array.double = false,
+                b"MS:1000574" => array.zlib = true,
+                _ if is_integer(param.accession.as_str())
+                    || is_compression(param.accession.as_str()) =>
+                {
+                    array.unsupported = Some(
+                        param
+                            .name
+                            .clone()
+                            .unwrap_or_else(|| param.accession.clone()),
+                    );
                 }
                 _ => {}
             }
             return;
         }
         let header = &mut self.block.header;
-        match param.accession.as_str() {
-            "MS:1000511" => header.ms_level = value.parse().ok(),
-            "MS:1000130" => header.ion_mode = Some("positive".to_string()),
-            "MS:1000129" => header.ion_mode = Some("negative".to_string()),
-            "MS:1000016" => {
+        match param.accession.as_bytes() {
+            b"MS:1000511" => header.ms_level = value.parse().ok(),
+            b"MS:1000130" => header.ion_mode = Some("positive".to_string()),
+            b"MS:1000129" => header.ion_mode = Some("negative".to_string()),
+            b"MS:1000016" => {
                 let minutes = param.unit.as_deref() == Some("UO:0000031");
                 header.rt_seconds = value
                     .parse::<f64>()
                     .ok()
                     .map(|t| if minutes { t * 60.0 } else { t });
             }
-            "MS:1000744" if self.in_selected_ion && !self.precursor_seen => {
+            b"MS:1000744" if self.in_selected_ion && !self.precursor_seen => {
                 header.latest_precursor_mz = value.parse().ok();
             }
-            "MS:1000041" if self.in_selected_ion && !self.precursor_seen => {
-                let sign = match header.ion_mode.as_deref() {
-                    Some("negative") => "-",
-                    Some(_) => "+",
-                    None => "",
-                };
-                header.charge = Some(format!("{value}{sign}"));
+            b"MS:1000041" if self.in_selected_ion && !self.precursor_seen => {
+                self.pending_charge = Some(value.clone());
             }
             _ => {}
         }
@@ -203,14 +202,15 @@ impl SpectrumState {
         let Some(array) = self.array.take() else {
             return;
         };
-        match decode_array(&array) {
-            Ok(values) => match array.kind {
+        let kind = array.kind;
+        match decode_array(array) {
+            Ok(values) => match kind {
                 ArrayKind::Mz => self.mz = values,
                 ArrayKind::Intensity => self.intensity = values,
                 ArrayKind::Other => {}
             },
             Err(err) => {
-                if array.kind != ArrayKind::Other {
+                if kind != ArrayKind::Other {
                     self.error.get_or_insert(err);
                 }
             }
@@ -220,6 +220,14 @@ impl SpectrumState {
     fn into_block(mut self) -> Result<MgfBlock, MzmlError> {
         if let Some(err) = self.error {
             return Err(err);
+        }
+        if let Some(raw_charge) = self.pending_charge {
+            let sign = match self.block.header.ion_mode.as_deref() {
+                Some("negative") => "-",
+                Some(_) => "+",
+                None => "",
+            };
+            self.block.header.charge = Some(format!("{raw_charge}{sign}"));
         }
         if !self.intensity.is_empty() && self.intensity.len() != self.mz.len() {
             return Err(MzmlError::Decode(format!(
@@ -305,6 +313,32 @@ pub fn read_mzml<R: BufRead>(input: R) -> MzmlReader<R> {
     }
 }
 
+fn apply_param_or_ref(
+    groups: &HashMap<String, Vec<CvParam>>,
+    state: &mut SpectrumState,
+    tag: &str,
+    e: &BytesStart<'_>,
+) {
+    match tag {
+        "cvParam" => state.cv_param(&CvParam::read(e)),
+        "referenceableParamGroupRef" => {
+            let group = attribute(e, "ref").and_then(|id| groups.get(&id));
+            for param in group.into_iter().flatten() {
+                state.cv_param(param);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn new_spectrum(index: &mut usize, e: &BytesStart<'_>) -> SpectrumState {
+    *index += 1;
+    let mut fresh = SpectrumState::default();
+    fresh.block.index = *index;
+    fresh.block.header.title = attribute(e, "id");
+    fresh
+}
+
 impl<R: BufRead> MzmlReader<R> {
     fn next_spectrum(&mut self) -> Option<Result<MgfBlock, MzmlError>> {
         let mut state: Option<SpectrumState> = None;
@@ -322,18 +356,38 @@ impl<R: BufRead> MzmlReader<R> {
                     self.done = true;
                     return None;
                 }
-                Event::Start(e) | Event::Empty(e) => {
+                Event::Empty(e) => {
                     let name = e.local_name();
                     let tag = name.as_ref();
                     if tag == "spectrum" {
-                        self.index += 1;
-                        let mut fresh = SpectrumState::default();
-                        fresh.block.index = self.index;
-                        fresh.block.header.title = attribute(&e, "id");
-                        state = Some(fresh);
+                        return Some(new_spectrum(&mut self.index, &e).into_block());
+                    }
+                    if let Some(s) = state.as_mut() {
+                        apply_param_or_ref(&self.groups, s, tag, &e);
+                    } else if tag == "cvParam"
+                        && let Some(id) = &self.open_group
+                    {
+                        self.groups
+                            .entry(id.clone())
+                            .or_default()
+                            .push(CvParam::read(&e));
+                    }
+                }
+                Event::Start(e) => {
+                    let name = e.local_name();
+                    let tag = name.as_ref();
+                    if tag == "spectrum" {
+                        state = Some(new_spectrum(&mut self.index, &e));
                         continue;
                     }
-                    let Some(s) = state.as_mut() else {
+                    if let Some(s) = state.as_mut() {
+                        match tag {
+                            "selectedIon" => s.in_selected_ion = true,
+                            "binaryDataArray" => s.array = Some(ArrayState::default()),
+                            "binary" => s.in_binary = true,
+                            _ => apply_param_or_ref(&self.groups, s, tag, &e),
+                        }
+                    } else {
                         match tag {
                             "referenceableParamGroup" => {
                                 self.open_group = attribute(&e, "id");
@@ -348,20 +402,6 @@ impl<R: BufRead> MzmlReader<R> {
                             }
                             _ => {}
                         }
-                        continue;
-                    };
-                    match tag {
-                        "cvParam" => s.cv_param(&CvParam::read(&e)),
-                        "referenceableParamGroupRef" => {
-                            let group = attribute(&e, "ref").and_then(|id| self.groups.get(&id));
-                            for param in group.into_iter().flatten() {
-                                s.cv_param(param);
-                            }
-                        }
-                        "selectedIon" => s.in_selected_ion = true,
-                        "binaryDataArray" => s.array = Some(ArrayState::default()),
-                        "binary" => s.in_binary = true,
-                        _ => {}
                     }
                 }
                 Event::Text(t) => {

@@ -6,6 +6,8 @@ use crate::{
     parser::{parse_mgf_lines, parse_peak_line},
 };
 
+mod validation;
+
 #[test]
 fn strips_bom_and_parses_case_insensitive_headers() -> Result<(), &'static str> {
     let mgf =

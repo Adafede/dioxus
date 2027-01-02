@@ -2,16 +2,36 @@
 // SPDX-FileCopyrightText: Contributors to the mgf-precursor-erro-rs project
 
 //! Pure-Rust MGF precursor mass-error analysis, adduct grammar, fragment
-//! recalibration from annotated peaks, and summary statistics.
+//! recalibration from annotated peaks, and bounded streaming statistics.
 //!
-//! Zero Dioxus, browser, or plotter dependencies: feeds the thin WASM shell and
-//! native/host CLI or example runners with deterministic math and streaming
-//! block ingestion backed by [`mgf`].
+//! Zero Dioxus, browser, or plotter dependencies: feeds both the WASM UI and
+//! native CLI with deterministic math backed by [`mgf`], [`ms`], and
+//! [`stats_core`].
 //!
-//! Fragment recalibration ([`cross_validated_fragment_fit`]) fits the ppm
-//! error of fragment peaks against their sub-formula annotation ([`ms`]),
-//! cross-validated across spectra, and [`generate_recalibrated_mgf`] applies
-//! the fitted line to every fragment of the file.
+//! # Governing Formulation & Numerical Method
+//!
+//! Relative error is `ppm = 1e6 * (mz_obs - mz_ref) / mz_ref`. Fragment
+//! recalibration ([`cross_validated_fragment_fit`]) annotates up to
+//! [`TOP_PEAKS`] (30) most intense peaks per spectrum (selected in `O(P)` via
+//! `select_nth_unstable_by` before sorting those 30) and retains peaks with a
+//! unique even-electron sub-formula within [`FRAGMENT_SEARCH`] (20 ppm, 5 mDa
+//! floor). It fits `ppm(m/z) = intercept + slope * m/z` using exact
+//! `stats_core::theil_sen_with_workspace` inside reusable buffers and applies
+//! the cross-validated line via [`generate_recalibrated_mgf`].
+//!
+//! # Validity Regime & Acquisition Safeguards
+//!
+//! - **DDA fold resonance**: when `spectrum % folds` leaves any fold with fewer
+//!   than 3 spectra (for example Top-4 DDA where `spectrum % 5 == 0` is always
+//!   MS1), cross-validation partitions by distinct spectrum rank (`rank % folds`)
+//!   while keeping every spectrum's peaks strictly in one fold.
+//! - **Reservoir protection**: empty MS2 peak lists exit before entering the
+//!   [`MAX_FRAGMENT_SPECTRA`] (2,000-slot) Algorithm R reservoir.
+//! - **Unified SMILES cache**: `SmilesInfo` caches neutral mass, net charge,
+//!   and `Option<ms::Formula>` in an `FxHashMap` so precursor and fragment
+//!   stages parse each unique SMILES at most once (including formally charged
+//!   ions). Canonical adduct strings hit fast paths before grammar parsing.
+//!
 //!
 //! # Example
 //!
@@ -64,7 +84,9 @@ pub use fragment_fit::{
 };
 pub use ingestor::{LineIngestor, MAX_RAW_RETENTION_BYTES, append_retained_line};
 pub use metrics::stats::PrecursorStats;
-pub use metrics::{ErrorBucket, ErrorUnit, HighErrorSmilesDetail, PlotPoint, WarningDetail};
+pub use metrics::{
+    ErrorBucket, ErrorUnit, HighErrorSmilesDetail, PlotPoint, SignedErrorSummary, WarningDetail,
+};
 pub use numeric::{floor_to_usize, usize_to_f64};
 pub use precursor_fit::{PrecursorRecalibration, cross_validated_precursor_fit};
 pub use recalibration::generator::generate_recalibrated_mgf;

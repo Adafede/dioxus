@@ -224,12 +224,9 @@ impl SpectrumBlock {
         self.lmsd_hit = None;
         if let Some(molecule) = mol_opt {
             self.exact_mass = chem::exact_mass(&molecule);
-            if let Some(hit) = index.and_then(|idx| {
-                idx.lookup(
-                    chem_depict::structure_keys(&molecule).as_ref(),
-                    self.inchikey.as_deref(),
-                )
-            }) {
+            if let Some(hit) =
+                index.and_then(|idx| idx.lookup_molecule(&molecule, self.inchikey.as_deref()))
+            {
                 self.apply_lmsd_hit(hit, classes, Some(molecule));
                 return;
             }

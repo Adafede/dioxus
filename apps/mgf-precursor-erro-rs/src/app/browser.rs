@@ -131,7 +131,7 @@ async fn scan_blob(
     let mut retained = String::new();
     let mut capped = false;
 
-    while let Some(line) = lines.next_line().await? {
+    while let Some(line) = lines.next_line_borrowed().await? {
         ingestor.feed_line(&line);
         // The recalibrated download rewrites MGF text; an MSP library keeps
         // nothing, which hides the download.

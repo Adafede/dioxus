@@ -14,51 +14,62 @@
 use crate::parser::parse_leading_float;
 use crate::types::{MgfBlock, MgfHeader, MgfPeak};
 
-fn key_is(key: &str, names: &[&str]) -> bool {
-    let normalised: String = key
-        .chars()
-        .filter(|c| !matches!(c, '_' | ' ' | '-'))
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    names.contains(&normalised.as_str())
+fn normalize_key<'a>(key: &str, buf: &'a mut [u8; 32]) -> Option<&'a [u8]> {
+    let mut len = 0_usize;
+    for b in key.bytes() {
+        if matches!(b, b'_' | b' ' | b'-') {
+            continue;
+        }
+        let slot = buf.get_mut(len)?;
+        *slot = b.to_ascii_lowercase();
+        len += 1;
+    }
+    buf.get(..len)
 }
 
-fn assign(header: &mut MgfHeader, key: &str, value: &str) {
+fn assign(header: &mut MgfHeader, norm_key: &[u8], value: &str) {
     let value = value.trim();
     let text = || Some(value.to_string()).filter(|v| !v.is_empty());
-    if key_is(key, &["name", "title"]) {
-        header.title = text();
-    } else if key_is(key, &["precursormz", "pepmass", "precursor"]) {
-        header.latest_precursor_mz = parse_leading_float(value);
-    } else if key_is(key, &["precursortype", "adduct", "ionizationtype"]) {
-        header.precursor_type = text();
-    } else if key_is(key, &["charge"]) {
-        header.charge = text();
-    } else if key_is(key, &["ionmode", "polarity"]) {
-        header.ion_mode = text();
-    } else if key_is(key, &["formula"]) {
-        header.formula = text();
-    } else if key_is(key, &["inchikey"]) {
-        header.inchikey = text().map(|v| v.to_ascii_uppercase());
-    } else if key_is(key, &["smiles"]) {
-        header.smiles = text();
-    } else if key_is(key, &["exactmass"]) {
-        header.exact_mass = parse_leading_float(value);
-    } else if key_is(key, &["retentiontime", "rt"]) {
-        header.rt_seconds = parse_retention_seconds(value);
-    } else if key_is(key, &["spectrumtype", "mslevel"]) {
-        header.ms_level = value
-            .trim_start_matches(|c: char| c.is_ascii_alphabetic())
-            .parse()
-            .ok();
+    match norm_key {
+        b"name" | b"title" => header.title = text(),
+        b"precursormz" | b"pepmass" | b"precursor" => {
+            header.latest_precursor_mz = parse_leading_float(value);
+        }
+        b"precursortype" | b"adduct" | b"ionizationtype" => header.precursor_type = text(),
+        b"charge" => header.charge = text(),
+        b"ionmode" | b"polarity" => header.ion_mode = text(),
+        b"formula" => header.formula = text(),
+        b"inchikey" => header.inchikey = text().map(|v| v.to_ascii_uppercase()),
+        b"smiles" => header.smiles = text(),
+        b"exactmass" => header.exact_mass = parse_leading_float(value),
+        b"retentiontime" | b"rt" => header.rt_seconds = parse_retention_seconds(value),
+        b"spectrumtype" | b"mslevel" => {
+            header.ms_level = value
+                .trim_start_matches(|c: char| c.is_ascii_alphabetic())
+                .parse()
+                .ok();
+        }
+        _ => {}
     }
 }
 
 /// MSP retention times are minutes unless a unit says otherwise.
+/// Supports both whitespace-separated (`"12.5 s"`) and unit-attached (`"12.5s"`, `"1.5min"`).
 fn parse_retention_seconds(value: &str) -> Option<f64> {
-    let number = parse_leading_float(value)?;
-    let unit = value.to_ascii_lowercase();
-    let seconds = !unit.contains("min") && (unit.contains("sec") || unit.trim_end().ends_with('s'));
+    let trimmed = value.trim();
+    let bytes = trimmed.as_bytes();
+    let mut end = 0_usize;
+    while let Some(&b) = bytes.get(end) {
+        if b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E') {
+            end += 1;
+        } else {
+            break;
+        }
+    }
+    let num_str = trimmed.get(..end)?;
+    let number = num_str.parse::<f64>().ok().filter(|v| v.is_finite())?;
+    let tail = trimmed.get(end..).unwrap_or("").trim().to_ascii_lowercase();
+    let seconds = !tail.contains("min") && (tail.contains("sec") || tail.ends_with('s'));
     Some(if seconds { number } else { number * 60.0 })
 }
 
@@ -142,12 +153,19 @@ impl MspLineParser {
             return None;
         }
         let (key, value) = trimmed.split_once(':')?;
-        let finished = if key_is(key, &["name"]) && self.current.is_some() {
+        let mut key_buf = [0_u8; 32];
+        let Some(norm_key) = normalize_key(key, &mut key_buf) else {
+            if self.current.is_none() {
+                self.open();
+            }
+            return None;
+        };
+        let finished = if norm_key == b"name" && self.current.is_some() {
             self.close()
         } else {
             None
         };
-        if key_is(key, &["numpeaks"]) {
+        if norm_key == b"numpeaks" {
             if self.current.is_some() {
                 self.in_peaks = true;
             }
@@ -159,7 +177,7 @@ impl MspLineParser {
         let Some(block) = self.current.as_mut() else {
             return finished;
         };
-        assign(&mut block.header, key, value);
+        assign(&mut block.header, norm_key, value);
         finished
     }
 

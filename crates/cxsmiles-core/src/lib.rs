@@ -16,6 +16,14 @@
 //! reader; `crates/bench` also has `RDKit` parse and enumerate the output
 //! (`docs/benchmarks/markush.md`).
 //!
+//! # Bounds, Complexity & Memory Layout
+//!
+//! Positional enumeration checks `prod_i |range_i| <= 10_000` and total expanded
+//! atom count `<= 512`, reusing a single `BuildScratch` arena (`rem_h`,
+//! `added_cost`, `resolved_edges`, `sc`, and `parts`) across every generated
+//! arrangement. Coverage recall uses `O(log M)` binary search over sorted
+//! canonical SMILES strings.
+//!
 //! # Example
 //!
 //! ```rust

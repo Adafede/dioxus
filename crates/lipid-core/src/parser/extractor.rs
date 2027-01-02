@@ -192,18 +192,17 @@ fn parse_smiles_line(index: usize, trimmed: &str) -> Option<SpectrumBlock> {
     let (smiles_str, id_str, parsed) = second.map_or_else(
         || (first, "", try_parse_smiles(first)),
         |sec| {
-            let Some(first_mol) = try_parse_smiles(first) else {
-                return try_parse_smiles(sec)
-                    .map_or((first, sec, None), |mol| (sec, first, Some(mol)));
-            };
             if looks_like_id(first)
                 && !looks_like_id(sec)
                 && let Some(sec_mol) = try_parse_smiles(sec)
             {
-                (sec, first, Some(sec_mol))
-            } else {
-                (first, sec, Some(first_mol))
+                return (sec, first, Some(sec_mol));
             }
+            let Some(first_mol) = try_parse_smiles(first) else {
+                return try_parse_smiles(sec)
+                    .map_or((first, sec, None), |mol| (sec, first, Some(mol)));
+            };
+            (first, sec, Some(first_mol))
         },
     );
 
@@ -231,4 +230,31 @@ fn split_smiles_columns(trimmed: &str) -> Option<(&str, Option<&str>)> {
         (trimmed.trim(), None)
     };
     (!first.is_empty()).then_some((first, second))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_smiles_line_prefers_second_column_when_first_looks_like_id() -> Result<(), &'static str>
+    {
+        let block =
+            parse_smiles_line(1, "LMFA01010001\tCCCCCCCC(=O)O").ok_or("expected parsed block")?;
+        assert_eq!(
+            block.psm_smiles.as_deref(),
+            Some("CCCCCCCC(=O)O"),
+            "second column should be selected as SMILES when first column looks like an ID"
+        );
+        assert_eq!(
+            block.title.as_deref(),
+            Some("LMFA01010001"),
+            "first column should be retained as block title"
+        );
+        assert!(
+            block.parsed_molecule.is_some(),
+            "parsed molecule should be populated for valid SMILES"
+        );
+        Ok(())
+    }
 }

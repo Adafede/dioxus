@@ -112,6 +112,11 @@ impl<'a> SplitEmitter<'a> {
     }
 
     fn emit(&mut self, specs: Vec<SplitSpec<'_>>) {
+        let mut pos_keys: HashSet<&str> = HashSet::new();
+        let mut neg_pool: Vec<&str> = Vec::new();
+        let mut all_pos_smiles: Vec<&str> = Vec::new();
+        let mut remaining: Vec<&str> = Vec::new();
+
         for spec in specs {
             let skip_label = if spec.level == Level::Subclass {
                 format!("{}/{}", spec.main_class, spec.subclass)
@@ -127,23 +132,26 @@ impl<'a> SplitEmitter<'a> {
                 continue;
             }
             // Exclude every member of the uncapped positive pool (by InChIKey block / SMILES) so capped-out or isomeric positives never leak into negatives.
-            let pos_keys: HashSet<&str> = spec.positives.iter().map(|&(_, key)| key).collect();
-            let neg_pool: Vec<&str> = spec
-                .neg_pool_source
-                .iter()
-                .copied()
-                .filter(|&(_, key)| !pos_keys.contains(key))
-                .map(|(smi, _)| smi)
-                .collect();
-            let all_pos_smiles: Vec<&str> = spec.positives.iter().map(|&(smi, _)| smi).collect();
+            pos_keys.clear();
+            pos_keys.extend(spec.positives.iter().map(|&(_, key)| key));
+            neg_pool.clear();
+            neg_pool.extend(
+                spec.neg_pool_source
+                    .iter()
+                    .copied()
+                    .filter(|&(_, key)| !pos_keys.contains(key))
+                    .map(|(smi, _)| smi),
+            );
+            all_pos_smiles.clear();
+            all_pos_smiles.extend(spec.positives.iter().map(|&(smi, _)| smi));
             let positive = match self.max_positives {
                 Some(cap) if all_pos_smiles.len() > cap => {
-                    sample_strs(&all_pos_smiles, cap, &mut self.rng)
+                    sample_strs_into(&all_pos_smiles, cap, &mut self.rng, &mut remaining)
                 }
-                _ => all_pos_smiles.into_iter().map(str::to_string).collect(),
+                _ => all_pos_smiles.iter().copied().map(str::to_string).collect(),
             };
             let target = target_negative_count(positive.len(), self.config);
-            let negative = sample_strs(&neg_pool, target, &mut self.rng);
+            let negative = sample_strs_into(&neg_pool, target, &mut self.rng, &mut remaining);
             if positive.is_empty() || negative.is_empty() {
                 self.skipped.push(SkippedClass {
                     level: spec.level,
@@ -337,8 +345,14 @@ fn index_dataset(dataset: &Dataset) -> SplitIndex<'_> {
     (all_smiles, by_cat, by_main, by_sub, main_to_cat)
 }
 
-fn sample_strs(pool: &[&str], k: usize, rng: &mut StdRng) -> Vec<String> {
-    let mut remaining = pool.to_vec();
+fn sample_strs_into<'a>(
+    pool: &[&'a str],
+    k: usize,
+    rng: &mut StdRng,
+    remaining: &mut Vec<&'a str>,
+) -> Vec<String> {
+    remaining.clear();
+    remaining.extend_from_slice(pool);
     let count = k.min(remaining.len());
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {

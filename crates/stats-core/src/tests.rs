@@ -3,6 +3,8 @@
 
 use crate::{QuantileSketch, Reservoir, RunningMoments, SplitMix64, huber_line, theil_sen};
 
+mod validation;
+
 fn uniform(rng: &mut SplitMix64) -> f64 {
     let bits = rng.next_u64() >> 11;
     f64::from(u32::try_from(bits >> 21).unwrap_or(0)) / f64::from(u32::MAX)

@@ -6,7 +6,7 @@
 
 use crate::app::browser::ImportSignals;
 use crate::rdkit::{
-    bridge_warnings, ensure_np_model, inspect_smiles, read_file_text, score_smiles_rust,
+    bridge_warnings, ensure_np_model, inspect_and_score_smiles_rust, inspect_smiles, read_file_text,
 };
 use dioxus::prelude::{Signal, WritableExt, spawn};
 use lotus_search::reqwest_client::ReqwestClient;
@@ -15,6 +15,8 @@ use smellfish_core::model::{EndpointStatus, Enrichment, EnrichmentOutcome, Rdkit
 use smellfish_core::pipeline::{ImportOutcome, RowInspection, finalize_pass2, prepare_pass1};
 use smellfish_core::qlever::enrich_sources;
 use upload::UploadGen;
+
+const FRAME_BUDGET_MS: f64 = 8.0;
 
 pub(crate) enum ImportSource {
     Blob(upload::Blob),
@@ -80,8 +82,8 @@ impl RowFailures {
     }
 }
 
-/// Finds motifs in Rust, depicts the structure with their highlights in
-/// `RDKit.js`, and scores it with the Rust Ertl model.
+/// Finds motifs and NP score in a single Rust parse, then depicts the structure
+/// with highlights in `RDKit.js`.
 #[expect(
     clippy::future_not_send,
     reason = "wasm32 JS bridge futures are single-threaded (!Send)"
@@ -90,7 +92,7 @@ async fn inspect_row(
     smiles: &str,
     failures: &mut RowFailures,
 ) -> Result<RdkitInspectResponse, String> {
-    let motifs = smellfish_core::motifs::inspect_smiles(smiles);
+    let (motifs, scored) = inspect_and_score_smiles_rust(smiles);
     let highlight = motifs
         .as_ref()
         .map_or_else(|_| "{}".to_string(), |found| found.highlight.to_json());
@@ -106,7 +108,7 @@ async fn inspect_row(
             }
             Err(_) => failures.motifs += 1,
         }
-        if let Ok((np, probability)) = score_smiles_rust(smiles) {
+        if let Ok((np, probability)) = scored {
             inspect.np_score = Some(np.score);
             inspect.np_confidence = Some(np.confidence);
             inspect.np_probability = Some(probability);
@@ -149,20 +151,24 @@ async fn run_import(
     }
     let mut failures = RowFailures::default();
     let mut inspections = Vec::with_capacity(total);
+    let mut slice_start = js_sys::Date::now();
     for (idx, raw) in raw_rows.into_iter().enumerate() {
         if !generation.is_current(expected_gen) {
             return Err("cancelled".to_string());
         }
-        let current = idx + 1;
-        set_status_if_current(
-            status,
-            generation,
-            expected_gen,
-            &format!("Inspecting structure {current}/{total}…"),
-        );
-        gloo_timers::future::TimeoutFuture::new(0).await;
-        if !generation.is_current(expected_gen) {
-            return Err("cancelled".to_string());
+        if js_sys::Date::now() - slice_start >= FRAME_BUDGET_MS {
+            let current = idx + 1;
+            set_status_if_current(
+                status,
+                generation,
+                expected_gen,
+                &format!("Inspecting structure {current}/{total}…"),
+            );
+            gloo_timers::future::TimeoutFuture::new(0).await;
+            if !generation.is_current(expected_gen) {
+                return Err("cancelled".to_string());
+            }
+            slice_start = js_sys::Date::now();
         }
         let outcome = inspect_row(&raw.smiles, &mut failures).await;
         if !generation.is_current(expected_gen) {

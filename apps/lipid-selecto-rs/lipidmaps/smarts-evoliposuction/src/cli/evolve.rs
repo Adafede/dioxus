@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 use smarts_evoliposuction::{
-    CliError, Config, EvolutionResult, ManifestRow, RESULTS_HEADERS, ResultsOpenMode, already_done,
-    evolve_all, evolve_all_with_progress, is_safe_slug, open_results_writer, read_manifest,
+    CliError, Config, EvolutionResult, ManifestRow, PreparedDecoys, RESULTS_HEADERS,
+    ResultsOpenMode, already_done, evolve_all_with_decoys, evolve_all_with_progress_and_decoys,
+    is_safe_slug, open_results_writer, prepare_decoys, read_manifest,
 };
 
 use super::LevelFilter;
@@ -72,12 +73,27 @@ pub(crate) fn evolve_step(opts: &EvolveOptions<'_>) -> Result<(), CliError> {
         folds: opts.folds,
         decoys: opts.decoys.map(Path::to_path_buf),
     };
+    let preloaded_decoys = opts.decoys.map(prepare_decoys).transpose()?;
 
     eprintln!(" Evolving SMARTS for {} classes...", rows.len());
     if opts.show_progress {
-        run_sequential(&rows, &done, &config, &mut writer, &tested_smarts_dir)?;
+        run_sequential(
+            &rows,
+            &done,
+            &config,
+            preloaded_decoys.as_ref(),
+            &mut writer,
+            &tested_smarts_dir,
+        )?;
     } else {
-        run_parallel(&rows, &done, &config, &mut writer, &tested_smarts_dir)?;
+        run_parallel(
+            &rows,
+            &done,
+            &config,
+            preloaded_decoys.as_ref(),
+            &mut writer,
+            &tested_smarts_dir,
+        )?;
     }
     eprintln!("[OK] Results: {}", opts.output.display());
     Ok(())
@@ -107,6 +123,7 @@ fn evolve_one_row(
     total: usize,
     row: &ManifestRow,
     config: &Config,
+    decoys: Option<&PreparedDecoys>,
     show_progress: bool,
 ) -> (EvolutionResult, f64) {
     let pos_path = Path::new(&row.positive_path);
@@ -115,10 +132,10 @@ fn evolve_one_row(
     let result = if show_progress {
         eprintln!("[{idx}/{total}] {} ", row.slug);
         drop(std::io::stderr().flush());
-        evolve_all_with_progress(config, pos_path, neg_path)
+        evolve_all_with_progress_and_decoys(config, pos_path, neg_path, decoys)
     } else {
         eprintln!("[{idx}/{total}] {} evolving...", row.slug);
-        evolve_all(config, pos_path, neg_path)
+        evolve_all_with_decoys(config, pos_path, neg_path, decoys)
     };
     let elapsed = start.elapsed().as_secs_f64();
     if show_progress {
@@ -133,6 +150,7 @@ fn run_sequential(
     rows: &[ManifestRow],
     done: &HashSet<String>,
     config: &Config,
+    decoys: Option<&PreparedDecoys>,
     writer: &mut csv::Writer<fs::File>,
     tested_smarts_dir: &Path,
 ) -> Result<(), CliError> {
@@ -142,7 +160,7 @@ fn run_sequential(
             eprintln!("[{i}/{len}] {} skipped (already done)", row.slug);
             continue;
         }
-        let (result, elapsed) = evolve_one_row(i, len, row, config, true);
+        let (result, elapsed) = evolve_one_row(i, len, row, config, decoys, true);
         let fields = process_evolution_result(&result, row, tested_smarts_dir)?;
         write_evolution_fields(writer, row, elapsed, &fields)?;
     }
@@ -153,6 +171,7 @@ fn run_parallel(
     rows: &[ManifestRow],
     done: &HashSet<String>,
     config: &Config,
+    decoys: Option<&PreparedDecoys>,
     writer: &mut csv::Writer<fs::File>,
     tested_smarts_dir: &Path,
 ) -> Result<(), CliError> {
@@ -165,11 +184,86 @@ fn run_parallel(
         .par_iter()
         .enumerate()
         .try_for_each(|(i, row)| -> Result<(), CliError> {
-            let (result, elapsed) = evolve_one_row(i, total, row, config, false);
+            let (result, elapsed) = evolve_one_row(i, total, row, config, decoys, false);
             let fields = process_evolution_result(&result, row, tested_smarts_dir)?;
             let mut guard = writer_mutex
                 .lock()
                 .map_err(|_| CliError::Io(std::io::Error::other("results writer lock poisoned")))?;
             write_evolution_fields(&mut guard, row, elapsed, &fields)
         })
+}
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests unwrap controlled fixtures")]
+mod tests {
+    use super::*;
+    use smarts_evoliposuction::write_manifest;
+    use tempfile::tempdir;
+
+    #[test]
+    fn evolve_step_runs_sequential_and_parallel_with_decoys() {
+        let dir = tempdir().unwrap();
+        let pos = dir.path().join("pos.smiles");
+        let neg = dir.path().join("neg.smiles");
+        let decoys = dir.path().join("decoys.smiles");
+        let manifest = dir.path().join("manifest.csv");
+        let out_seq = dir.path().join("results_seq.tsv");
+        let out_par = dir.path().join("results_par.tsv");
+
+        fs::write(&pos, "CC(=O)O\nCCC(=O)O\n").unwrap();
+        fs::write(&neg, "CCO\nCCCO\n").unwrap();
+        fs::write(&decoys, "c1ccccc1\nc1ccncc1\n").unwrap();
+
+        let rows = vec![ManifestRow {
+            level: "category".to_owned(),
+            label: "FA".to_owned(),
+            category: "FA".to_owned(),
+            main_class: String::new(),
+            subclass: String::new(),
+            slug: "fa_test".to_owned(),
+            positive_path: pos.to_string_lossy().into_owned(),
+            negative_path: neg.to_string_lossy().into_owned(),
+            positive_count: "2".to_owned(),
+            negative_count: "2".to_owned(),
+        }];
+        write_manifest(&manifest, &rows).unwrap();
+
+        let seq_opts = EvolveOptions {
+            manifest: &manifest,
+            output: &out_seq,
+            population: 4,
+            generations: 1,
+            stagnation: 1,
+            seed: Some(11),
+            resume: false,
+            level: None,
+            match_timeout_secs: 2,
+            show_progress: true,
+            with_subclasses: false,
+            folds: 2,
+            decoys: Some(&decoys),
+        };
+        assert!(
+            evolve_step(&seq_opts).is_ok(),
+            "sequential evolve_step should succeed"
+        );
+        assert!(
+            out_seq.exists(),
+            "sequential evolve_step should create output file"
+        );
+
+        let par_opts = EvolveOptions {
+            output: &out_par,
+            show_progress: false,
+            ..seq_opts
+        };
+        assert!(
+            evolve_step(&par_opts).is_ok(),
+            "parallel evolve_step should succeed"
+        );
+        assert!(
+            out_par.exists(),
+            "parallel evolve_step should create output file"
+        );
+    }
 }

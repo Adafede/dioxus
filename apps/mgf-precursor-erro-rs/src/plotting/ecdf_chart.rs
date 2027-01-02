@@ -7,7 +7,6 @@ use mgf_analysis_core::{ErrorUnit, usize_to_f64};
 use plotters::chart::MeshStyle;
 use plotters::prelude::*;
 
-use super::diag_charts::downsample_uniform;
 use super::svg_helpers::embed_svg_legend;
 use super::{
     ACCENT_RGB, MESH_AXIS_RGB, MESH_BOLD_RGB, MESH_LIGHT_RGB, PLOT_LEGEND_MARGIN, PLOT_SIZE,
@@ -15,7 +14,8 @@ use super::{
 };
 use crate::errors::PlotError;
 
-const MAX_ECDF_RAW: usize = 50_000;
+const ECDF_COALESCE_THRESHOLD: usize = 2_048;
+const ECDF_LOG_X_BUCKETS: f64 = 1_600.0;
 
 pub(super) fn apply_mesh_theme<X: Ranged, Y: Ranged, DB: DrawingBackend>(
     mesh: &mut MeshStyle<'_, '_, X, Y, DB>,
@@ -44,18 +44,42 @@ fn ecdf_polyline(values: &[f64], x_min: f64, x_max: f64) -> Vec<(f64, f64)> {
         return Vec::new();
     }
     sorted.sort_by(f64::total_cmp);
-    if sorted.len() > MAX_ECDF_RAW {
-        sorted = downsample_uniform(&sorted, MAX_ECDF_RAW);
-    }
 
     let total = usize_to_f64(sorted.len());
-    let mut pts = Vec::with_capacity(sorted.len().saturating_mul(2) + 2);
+    let coalesce = sorted.len() > ECDF_COALESCE_THRESHOLD && x_min > 0.0 && x_max > x_min;
+    let log_min = x_min.ln();
+    let inv_log_span = if coalesce {
+        ECDF_LOG_X_BUCKETS / (x_max.ln() - log_min)
+    } else {
+        0.0
+    };
+    let cap = if coalesce {
+        3_204
+    } else {
+        sorted.len().saturating_mul(2) + 2
+    };
+    let mut pts = Vec::with_capacity(cap);
     pts.push((x_min, 0.0));
     let mut i = 0usize;
     let mut prev_y = 0.0;
     let mut last_x = x_min;
+    let mut active_bucket: Option<(u32, f64, f64, f64)> = None;
+    let flush_bucket = |pts: &mut Vec<(f64, f64)>,
+                        prev_y: &mut f64,
+                        last_x: &mut f64,
+                        bucket: (u32, f64, f64, f64)| {
+        let (_, x_lo, x_hi, y_hi) = bucket;
+        pts.push((x_lo, *prev_y));
+        pts.push((x_hi, y_hi));
+        *prev_y = y_hi;
+        *last_x = x_hi;
+    };
+
     while let Some(&v) = sorted.get(i) {
         if v > x_max {
+            if let Some(bucket) = active_bucket.take() {
+                flush_bucket(&mut pts, &mut prev_y, &mut last_x, bucket);
+            }
             pts.push((x_max, prev_y));
             last_x = x_max;
             break;
@@ -66,11 +90,34 @@ fn ecdf_polyline(values: &[f64], x_min: f64, x_max: f64) -> Vec<(f64, f64)> {
         }
         let y = usize_to_f64(next) / total;
         let x = v.max(x_min);
-        pts.push((x, prev_y));
-        pts.push((x, y));
-        prev_y = y;
-        last_x = x;
+        if coalesce {
+            let scaled = ((x.ln() - log_min) * inv_log_span).clamp(0.0, ECDF_LOG_X_BUCKETS);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "scaled is explicitly clamped to 0.0..=1600.0"
+            )]
+            let bucket_id = scaled as u32;
+            match active_bucket {
+                Some((id, x_lo, _, _)) if id == bucket_id => {
+                    active_bucket = Some((id, x_lo, x, y));
+                }
+                Some(prev_bucket) => {
+                    flush_bucket(&mut pts, &mut prev_y, &mut last_x, prev_bucket);
+                    active_bucket = Some((bucket_id, x, x, y));
+                }
+                None => active_bucket = Some((bucket_id, x, x, y)),
+            }
+        } else {
+            pts.push((x, prev_y));
+            pts.push((x, y));
+            prev_y = y;
+            last_x = x;
+        }
         i = next;
+    }
+    if let Some(bucket) = active_bucket.take() {
+        flush_bucket(&mut pts, &mut prev_y, &mut last_x, bucket);
     }
     if last_x < x_max {
         pts.push((x_max, prev_y));
@@ -230,6 +277,14 @@ mod tests {
         assert!(
             ecdf.is_sorted_by(|a, b| a.0 <= b.0 && a.1 <= b.1),
             "ecdf must be non-decreasing in both axes"
+        );
+        let bounded: Vec<f64> = (1..=3_000).map(|i| f64::from(i) * 0.001).collect();
+        let bounded_ecdf = ecdf_polyline(&bounded, 0.001, 10.0);
+        assert!(
+            bounded_ecdf
+                .last()
+                .is_some_and(|&(x, y)| x >= 10.0 && y >= 0.999),
+            "coalesced ECDF must flush trailing bucket and reach x_max"
         );
     }
 }

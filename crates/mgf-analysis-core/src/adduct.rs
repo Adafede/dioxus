@@ -111,6 +111,20 @@ pub(crate) fn expected_precursor_mz(
     expected_precursor_mz_with_spec(neutral_mass, spec, adduct, charge, ion_mode)
 }
 
+fn fast_canonical_adduct_spec(trimmed: &str) -> Option<(f64, f64)> {
+    match trimmed {
+        "[M+H]+" | "M+H" => Some((1.0, parse::HYDROGEN_MASS)),
+        "[M-H]-" | "M-H" => Some((1.0, -parse::HYDROGEN_MASS)),
+        "[M+Na]+" | "M+Na" => Some((1.0, parse::SODIUM_MASS)),
+        "[M+K]+" | "M+K" => Some((1.0, parse::POTASSIUM_MASS)),
+        "[M+NH4]+" | "M+NH4" => Some((1.0, parse::AMMONIUM_MASS)),
+        "[M+2H]2+" | "[M+2H]++" | "M+2H" => Some((1.0, 2.0 * parse::HYDROGEN_MASS)),
+        "[M-2H]2-" | "[M-2H]--" | "M-2H" => Some((1.0, -2.0 * parse::HYDROGEN_MASS)),
+        "[M]+" | "[M]-" | "[M]2+" => Some((1.0, 0.0)),
+        _ => None,
+    }
+}
+
 pub(crate) fn resolve_adduct_mass_spec_cached(
     adduct: &str,
     ion_polarity: Option<Polarity>,
@@ -120,6 +134,9 @@ pub(crate) fn resolve_adduct_mass_spec_cached(
     let trimmed = adduct.trim();
     if trimmed.is_empty() {
         return None;
+    }
+    if let Some(spec) = fast_canonical_adduct_spec(trimmed) {
+        return Some(spec);
     }
     let compact: String = trimmed.chars().filter(|c| !c.is_whitespace()).collect();
     let tag = match ion_polarity {
